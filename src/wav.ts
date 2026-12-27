@@ -76,7 +76,14 @@ function metadata(meta: WavMeta) {
   return join(list, tag)
 }
 
-export function encodeWav(x: Float32Array, sr: number, meta: WavMeta) {
+// The archive renders directly into these views. Reserve room for a RIFF
+// header so wrapping long stems does not duplicate their PCM before ZIP.
+export function wavBuffer(frames: number) {
+  const prefix = 2048
+  return new Float32Array(new ArrayBuffer(prefix + frames * 4), prefix, frames)
+}
+
+export function encodeWav(x: Float32Array, sr: number, meta: WavMeta, reusePrefix = false) {
   if (!Number.isInteger(sr) || sr < 8000 || sr > 384000) throw new RangeError('Invalid WAV sample rate')
   const fmt = new Uint8Array(18)
   const format = new DataView(fmt.buffer)
@@ -102,11 +109,13 @@ export function encodeWav(x: Float32Array, sr: number, meta: WavMeta) {
   const total = header.length + x.byteLength
   if (total - 8 > 0xffffffff) throw new RangeError('WAV exceeds the RIFF size limit')
 
-  const out = new Uint8Array(total)
-  const v = new DataView(out.buffer)
+  const reuse = reusePrefix && littleEndian && x.byteOffset >= header.length
+  const out = reuse ? new Uint8Array(x.buffer, x.byteOffset - header.length, total) : new Uint8Array(total)
+  const v = new DataView(out.buffer, out.byteOffset, out.byteLength)
   out.set(header)
   v.setUint32(4, total - 8, true)
   v.setUint32(header.length - 4, x.byteLength, true)
+  if (reuse) return out
   if (littleEndian) out.set(new Uint8Array(x.buffer, x.byteOffset, x.byteLength), header.length)
   else for (let i = 0; i < x.length; i++) v.setFloat32(header.length + i * 4, x[i], true)
   return out

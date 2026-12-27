@@ -1,7 +1,8 @@
 import { by, esc, icon, opts, pad, wave, type Icon } from './design.ts'
 import { demo, demoNames } from './catalog.ts'
-import { validateChain, type Chain, type renderChain } from './chain.ts'
+import { maxChainBars, validateChain, type Chain, type renderChain } from './chain.ts'
 import { songs, songs04, voiceOn04 } from './songs.ts'
+import { performanceSong } from './performance.ts'
 import { stressDemo } from './stress.ts'
 import { Player } from './player.ts'
 import { encodeWav } from './wav.ts'
@@ -44,8 +45,9 @@ export function mountChain(host: Host) {
     ${button('open', 'Open chain JSON', 'FolderOpen', 'Open')}
     <input hidden type="file" accept=".json" id="chainFile">
     ${button('save', 'Save chain JSON', 'Save', 'Save chain')}
-    ${button('zip', 'Export aligned WAV stems, master and project up to 32 bars', 'Download', 'Stems ZIP')}
+    ${button('zip', 'Export aligned WAV stems, master and project up to ' + maxChainBars + ' bars', 'Download', 'Stems ZIP')}
     <div class="spacer"></div><small>SONGS</small>
+    ${button('undertongue', 'Load Undertongue · 84 bars at 168 BPM', undefined, 'Undertongue', 'on')}
     ${bank.map((c, i) => button('song' + i, 'Load ' + c.name, undefined, c.name)).join('')}
   </div>
   <div class="chainDeck">
@@ -220,7 +222,7 @@ export function mountChain(host: Host) {
   function info() {
     const bars = chain.scenes.reduce((n, e) => n + (e.repeat * e.score.hits.length) / 4, 0)
     const size = bars + ' bars · ' + chain.scenes[0].score.sr / 1000 + ' kHz'
-    control('zip').disabled = !!zip || bars > 32
+    control('zip').disabled = !!zip
     if (zip) return status('Printing stems… · ' + size)
     status((job || timer ? 'Rendering… · ' : '') + size + (cached ? '' : ' · Cache full. Save a JSON copy.'))
   }
@@ -245,7 +247,7 @@ export function mountChain(host: Host) {
     }
     by('chainNeedle').style.left = (print ? (100 * pos) / print.out.length : 0) + '%'
     by('chainTime').textContent = print
-      ? time(pos / print.sr) + ' / ' + time(print.out.length / print.sr)
+      ? time(pos / print.sr) + ' / ' + time(Math.round(1000 * print.out.length / print.sr) / 1000)
       : '–:––'
     if (player.running && el.open) frame = requestAnimationFrame(position)
   }
@@ -480,6 +482,9 @@ export function mountChain(host: Host) {
         break
       case 'save':
         host.download(JSON.stringify(chain, null, 2) + '\n', chain.name + '.chain.json', 'application/json')
+        break
+      case 'undertongue':
+        commit(performanceSong())
         break
       case 'stress':
         commit(stressDemo())

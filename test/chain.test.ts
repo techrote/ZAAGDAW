@@ -82,8 +82,9 @@ test('chain validation rejects invalid nested scores, rates, repetitions and exc
   assert.throws(() => validateChain(c), /sample rate/)
   c.scenes[1].score.sr = 44100
   resize(c.scenes[0].score, 16)
-  c.scenes[0].repeat = 4
-  assert.throws(() => validateChain(c), /64 bars/)
+  c.scenes[0].repeat = 6
+  assert.equal(validateChain({ ...c, scenes: [c.scenes[0]] }).scenes[0].repeat, 6)
+  assert.throws(() => validateChain(c), /96 bars/)
   c.scenes[0].repeat = 3
   c.scenes[0].score.bpm = 0
   assert.throws(() => validateChain(c))

@@ -5,6 +5,7 @@ import { basename, join, resolve } from 'node:path'
 import { renderChain, validateChain } from '../src/chain.ts'
 import { chainArchive } from '../src/chainPrint.ts'
 import { measure } from '../src/meter.ts'
+import { performanceSong } from '../src/performance.ts'
 import { stressDemo } from '../src/stress.ts'
 import { songs } from '../src/songs.ts'
 import { encodeWav } from '../src/wav.ts'
@@ -14,7 +15,7 @@ const examples = join(project, 'examples')
 
 function exampleFiles(refresh: boolean) {
   mkdirSync(examples, { recursive: true })
-  return [...songs(), stressDemo()].map((c) => {
+  return [...songs(), stressDemo(), performanceSong()].map((c) => {
     const file = join(examples, c.name + '.chain.json')
     // Normal reruns should play hand edits to the examples.
     if (refresh || !existsSync(file)) writeFileSync(file, JSON.stringify(c, null, 2) + '\n')
@@ -91,13 +92,11 @@ function main(args: string[]) {
   const stems = args.includes('--stems')
   args = args.filter((arg) => arg !== '--stems')
   if (args.length > 1 || args[0] === '--help') {
-    console.log('npm run songs                       Print the two example chains to renders/songs')
+    console.log('npm run songs                       Print the example chains to renders/songs')
     console.log('npm run songs -- path/to/song.json  Print a saved chain to renders/songs/custom')
-    console.log('npm run songs -- --stems            Also print stem ZIPs for chains up to 32 bars')
+    console.log('npm run songs -- --stems            Also print stem ZIPs for chains up to 96 bars')
     console.log('npm run songs -- --stems path/to/song.json  Print a saved chain with stems')
-    console.log(
-      'npm run songs -- --refresh-examples Overwrite both examples with the built-in scores and print',
-    )
+    console.log('npm run songs -- --refresh-examples Overwrite examples with the built-in scores and print')
     if (args.length > 1) process.exitCode = 1
     return
   }

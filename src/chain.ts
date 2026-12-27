@@ -2,6 +2,10 @@ import { db, frame, master, pinReleaseSeconds, render, schedule, ticks } from '.
 import { lanes, validate, type Score } from './score.ts'
 import type { Lanes } from './mixer.ts'
 
+// Playback and stem export share a ceiling. At 100 BPM / 48 kHz the
+// largest allowed performance has 11,059,200 frames per channel.
+export const maxChainBars = 96
+
 export type Chain = {
   version: 'zaagdaw/chain-1'
   name: string
@@ -26,7 +30,8 @@ export function validateChain(c: Chain): Chain {
     validate(scene.score)
     if (scene.score.sr !== c.scenes[0].score.sr) throw Error('All scenes must use the same sample rate')
     bars += (scene.score.hits.length / 4) * scene.repeat
-    if (bars > 64) throw Error('A chain can contain at most 64 bars including repeats')
+    if (bars > maxChainBars)
+      throw Error('A chain can contain at most ' + maxChainBars + ' bars including repeats')
   }
   return c
 }
@@ -61,21 +66,26 @@ function material(s: Score, overlap: number, print: boolean, canCarry: boolean) 
   return { loop, opening, clean, tail, parts, prefix, free }
 }
 
-export function renderChain(c: Chain): { out: Float32Array; sr: number; starts: number[] } {
-  return assemble(c)
+type ChainPrint = { out: Float32Array; sr: number; starts: number[] }
+
+// The completed prefix [0,end) is final. The callback borrows this buffer,
+// so consumers may read it but must not transfer or modify it.
+export type OnScene = (end: number, print: ChainPrint) => void
+
+export function renderChain(c: Chain, onScene?: OnScene): ChainPrint {
+  return assemble(c, onScene)
 }
 
 // Only the archive path allocates full-length lanes. Keep the master
 // calculation independent of any track summation or export rounding.
-export function renderChainStems(c: Chain) {
+type Allocate = (frames: number) => Float32Array
+export function renderChainStems(c: Chain, onScene?: OnScene, allocate?: Allocate) {
   const stems = {} as Lanes
-  return { ...assemble(c, stems), stems }
+  return { ...assemble(c, onScene, stems, allocate), stems }
 }
 
-function assemble(c: Chain, stems?: Lanes) {
+function assemble(c: Chain, onScene?: OnScene, stems?: Lanes, allocate: Allocate = (n) => new Float32Array(n)) {
   validateChain(c)
-  if (stems && c.scenes.reduce((n, e) => n + e.score.hits.length * e.repeat, 0) > 32 * 4)
-    throw Error('Chain stem packs support up to 32 bars including repeats')
   const sr = c.scenes[0].score.sr
   let total = 0
   const starts = c.scenes.map(({ score, repeat }) => {
@@ -83,8 +93,9 @@ function assemble(c: Chain, stems?: Lanes) {
     total += frame(score.hits.length * ticks, sr, score.bpm) * repeat
     return start
   })
-  const out = new Float32Array(total)
-  if (stems) for (const name of lanes) stems[name] = new Float32Array(total)
+  const out = allocate(total)
+  const print = { out, sr, starts }
+  if (stems) for (const name of lanes) stems[name] = allocate(total)
   const exitFrames = Math.round(sr * pinReleaseSeconds)
   const attack = Math.round(sr * 0.00025),
     release = Math.round(sr * 0.002)
@@ -124,7 +135,11 @@ function assemble(c: Chain, stems?: Lanes) {
             src = parts[name]
           const first = j === 0 && prefix ? prefix[name] : undefined
           if (first) for (let k = 0; k < first.length; k++) dst[pos + k] = first[k] * gain
-          for (let k = first?.length ?? 0; k < src.length; k++) dst[pos + k] = src[k] * gain
+          // Leave fresh pages untouched when a voice drops out for several
+          // bars. Keep negative zero for bit-identical stem exports.
+          for (let k = first?.length ?? 0; k < src.length; k++) {
+            if (!Object.is(src[k], 0)) dst[pos + k] = src[k] * gain
+          }
           if (exit)
             for (let k = src.length - exitFrames; k < src.length; k++) dst[pos + k] = exit.stems[name][k] * gain
         }
@@ -182,6 +197,7 @@ function assemble(c: Chain, stems?: Lanes) {
       if (tails) for (const name of lanes) tails[name] = trim(tails[name])
     }
     if (!carry) ramp(pos - 1, -1, release)
+    onScene?.(pos, print)
   }
-  return { out, sr, starts }
+  return print
 }

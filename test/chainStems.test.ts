@@ -3,8 +3,9 @@ import { test } from 'node:test'
 import { strFromU8, unzipSync } from 'fflate'
 import { create, lanes, resize } from '../src/score.ts'
 import { render, frame, ticks, db, encode } from '../src/engine.ts'
-import { renderChain, validateChain, type Chain } from '../src/chain.ts'
+import { renderChain, renderChainStems, type Chain } from '../src/chain.ts'
 import { chainArchive } from '../src/chainPrint.ts'
+import { encodeWav, wavBuffer } from '../src/wav.ts'
 
 function pair(): Chain {
   return {
@@ -130,10 +131,58 @@ test('cut releases are printed per lane and the arrangement JSON is preserved', 
   assert.ok(read(m.residual.file).every((v) => Math.abs(v) < 1e-6))
 })
 
-test('a 33-bar score remains valid for playback but is rejected before stem allocation', () => {
+test('the 96-bar playback ceiling also exports stems and includes the last frame', () => {
   const c = pair()
-  resize(c.scenes[0].score, 16)
+  const { score } = c.scenes[0]
+  resize(score, 16)
+  score.bpm = 250
+  for (const h of score.hits) h.action = 'rest'
+  score.hits.at(-1)!.action = 'plain'
+  for (const lane of lanes) score.levels[lane] = lane === 'front' ? 1 : 0
+  c.scenes[0].repeat = 6
   c.scenes[1].repeat = 1
-  assert.equal(validateChain(c), c)
-  assert.throws(() => chainArchive(c), /32 bars/)
+  assert.throws(() => chainArchive(c), /96 bars/)
+  c.scenes.pop()
+  const files = unzipSync(chainArchive(c), { filter: (f) => f.name === 'manifest.json' })
+  const manifest = JSON.parse(strFromU8(files['manifest.json']))
+  assert.equal(manifest.bars, 96)
+  assert.equal(manifest.frames, frame(64 * ticks, score.sr, score.bpm) * 6)
+  assert.equal(manifest.scenes[0].end, manifest.frames)
+  assert.ok(manifest.stems.front.stem)
+  assert.equal(manifest.maxFloat32NullError, 0)
+})
+
+test('progress exposes final PCM through each repeat group, including carries and fades', () => {
+  const c = pair()
+  c.scenes[0].score.hits[3].action = 'drag'
+  const expected = renderChain(c)
+  for (const print of [renderChain, renderChainStems, chainArchive]) {
+    const ends: number[] = []
+    let first: Float32Array | undefined
+    print(c, (end, part) => {
+      first ??= part.out
+      assert.equal(first, part.out)
+      assert.equal(part.sr, expected.sr)
+      assert.deepEqual(part.starts, expected.starts)
+      assert.deepEqual(part.out.subarray(0, end), expected.out.subarray(0, end))
+      assert.ok(part.out.subarray(end).every((x) => x === 0))
+      ends.push(end)
+    })
+    assert.deepEqual(ends, [expected.starts[1], expected.out.length])
+  }
+})
+
+test('reserved WAV headers preserve exact metadata and float bits with a safe oversized fallback', () => {
+  const x = wavBuffer(5)
+  x.set([-0.125, -0, 0, 1, 1.2])
+  const meta = { artist: 'ZAAGDAW', album: 'À la dérive', track: 2, title: '低音', preset: 'test' }
+  for (const title of [meta.title, meta.title.repeat(1024)]) {
+    const expected = encodeWav(x, 48000, { ...meta, title })
+    const packed = encodeWav(x, 48000, { ...meta, title }, true)
+    assert.deepEqual(packed, expected)
+    assert.equal(
+      packed.buffer === x.buffer,
+      title === meta.title && new Uint8Array(new Uint16Array([1]).buffer)[0] === 1,
+    )
+  }
 })

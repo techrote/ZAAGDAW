@@ -3,6 +3,7 @@ import { applyPatch } from './stress.ts'
 import { create, curves, nextAttack, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
 import { applyBacking } from './backing.ts'
+import { performanceSong } from './performance.ts'
 import { mountChain } from './chainEditor.ts'
 import type { Chain } from './chain.ts'
 import { defaultVoice } from './voice.ts'
@@ -34,7 +35,8 @@ const ui: UI = {
   alt: false,
   character: false,
 }
-const store = 'zaagdaw-1:'
+const spotlight = location.hash === '#undertongue'
+const store = spotlight ? 'zaagdaw-undertongue-1:' : 'zaagdaw-1:'
 let saveTimer = 0
 function recover<T>(k: string, def: T): T {
   try {
@@ -1064,9 +1066,10 @@ const arrange = mountChain({
   volume: () => player.volume,
   worker: fresh,
   download,
-  recover: () => recover<Chain | null>('chain', null),
+  recover: () => recover<Chain | null>('chain', spotlight ? performanceSong() : null),
   save: (c) => cache('chain', c),
 })
 paint()
 queue()
 tick()
+if (spotlight) arrange.open()

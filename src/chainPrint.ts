@@ -1,9 +1,9 @@
 import { strToU8, zipSync } from 'fflate'
-import { renderChainStems, type Chain } from './chain.ts'
+import { renderChainStems, type Chain, type OnScene } from './chain.ts'
 import { measure } from './meter.ts'
 import { lanes } from './score.ts'
 import type { Lane } from './mixer.ts'
-import { encodeWav } from './wav.ts'
+import { encodeWav, wavBuffer } from './wav.ts'
 
 const titles: Record<Lane, string> = {
   front: 'Front',
@@ -17,10 +17,10 @@ const titles: Record<Lane, string> = {
   tick: 'Tick',
 }
 
-// Keep ZIP assembly separate so rendered lanes are reclaimable before
-// fflate allocates a contiguous archive.
-function filesFor(c: Chain) {
-  const { sr, out, starts, stems } = renderChainStems(c)
+// The WAV files share their lane buffers. Release unused lanes before
+// fflate allocates the contiguous archive.
+function filesFor(c: Chain, onScene?: OnScene) {
+  const { sr, out, starts, stems } = renderChainStems(c, onScene, wavBuffer)
   const files: Record<string, Uint8Array> = {}
   const album =
     Array.from(
@@ -35,13 +35,13 @@ function filesFor(c: Chain) {
   function write(group: string, label: string, x: Float32Array) {
     const title = album + ' - ' + label
     const file = group + '/' + String(++track).padStart(2, '0') + ' ' + title + '.wav'
-    files[file] = encodeWav(x, sr, { title, artist: 'ZAAGDAW', album, track, preset: c.version })
+    files[file] = encodeWav(x, sr, { title, artist: 'ZAAGDAW', album, track, preset: c.version }, true)
     return file
   }
   const master = { file: write('mix', 'Master', out), ...measure(out, sr) }
   const sumOrder: string[] = []
   const tracks = {} as Record<Lane, { stem: string | null; gain: number }>
-  const sum = new Float32Array(out.length)
+  const sum = wavBuffer(out.length)
   for (const lane of lanes) {
     const x = stems[lane]
     const stem = x.some((v) => v !== 0) ? write('stems', titles[lane], x) : null
@@ -134,6 +134,6 @@ function filesFor(c: Chain) {
   return files
 }
 
-export function chainArchive(c: Chain): Uint8Array {
-  return zipSync(filesFor(c), { level: 0, mtime: new Date(1980, 0, 1) })
+export function chainArchive(c: Chain, onScene?: OnScene): Uint8Array {
+  return zipSync(filesFor(c, onScene), { level: 0, mtime: new Date(1980, 0, 1) })
 }
