@@ -13,6 +13,15 @@ const hashes = [
   '71b41a5b513cfd086061c6c4e92f86f8d5345f672fd58946178b4981ee60bc07',
 ]
 
+// Original 0.5 performance and voice-only controls, measured from the shipped WAVs.
+const performanceHashes = [
+  '63c696beb358871ad49eca360272d76916d89d746ccc3c5b279069a0452e8a2a',
+  'a56f3fd69230c375d8747744313ea4f269c6719eb406531dcb8c4d66021d702a',
+]
+const voiceHashes = [
+  '6a5dc917207d252c93c3999c07208866ec77b5cbbacdcd4c27bd0e5da0bce8c8',
+  'd688ac2af87c1d0b0522589937ac9ef04633f4a9e9809b07629c304c9727e40f',
+]
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome', args: ['--mute-audio'] })
 try {
   const page = await browser.newPage({
@@ -66,7 +75,7 @@ try {
       const hash = createHash('sha256')
         .update(buffer.subarray(pos + 8))
         .digest('hex')
-      assert.equal(hash, expectedHash, name + ' differs from the 0.4 release')
+      assert.equal(hash, expectedHash, name + ' differs from its original PCM')
     }
     console.log(name, frames, 'frames')
   }
@@ -83,7 +92,7 @@ try {
     assert.equal(await page.inputValue('#chainName'), bank[i].name)
     assert.equal(await rows.count(), bank[i].scenes.length)
     await checkScore(bank[i])
-    await checkWav(bank[i])
+    await checkWav(bank[i], performanceHashes[i])
     await page.waitForFunction(() => document.querySelector('#pairNote').textContent === 'LEVEL MATCHED')
     const range = page.locator('#pairRange')
     const position = () => page.locator('#chainNeedle').evaluate((x) => parseFloat(x.style.left))
@@ -118,7 +127,7 @@ try {
     assert.ok((await position()) > t)
     const control = voiceOn04(i)
     await checkScore(control)
-    await checkWav(control)
+    await checkWav(control, voiceHashes[i])
     await act('takeB')
     assert.ok((await position()) > t)
     await checkScore(bank[i])
@@ -154,7 +163,7 @@ try {
   await checkScore(expected)
   assert.deepEqual(errors, [])
   console.log(
-    'Offline songs, matched A/B/C, four ranges, exact 0.4 audio, row update, autosave and JSON reload passed',
+    'Offline songs, matched A/B/C, four ranges, exact 0.4 and 0.5 audio, row update, autosave and JSON reload passed',
   )
 } finally {
   await browser.close()

@@ -7,17 +7,39 @@ import { chainArchive } from './chainPrint.ts'
 import { songGains } from './songAB.ts'
 type Job =
   | { score: Score; id: number; zip?: boolean; extra?: boolean }
-  | { id: number; chain: Chain; zip?: boolean; matchWith?: Float32Array; ranges?: [number, number][] }
+  | {
+      id: number
+      chain: Chain
+      zip?: boolean
+      stream?: boolean
+      matchWith?: Float32Array
+      ranges?: [number, number][]
+    }
 self.onmessage = (e: MessageEvent<Job>) => {
   const { id } = e.data
   try {
     if ('chain' in e.data) {
       if (e.data.zip) {
-        const bytes = chainArchive(e.data.chain)
+        const bytes = chainArchive(e.data.chain, (end, { out }) => {
+          self.postMessage({ id, progress: Math.round((end / out.length) * 100) })
+        })
         self.postMessage({ id, bytes }, { transfer: [bytes.buffer] })
         return
       }
-      const result = renderChain(e.data.chain)
+      // Send only finished scene intervals. An unfinished prefix never
+      // becomes a downloadable print, or enters the song comparison path.
+      let sent = 0
+      const result = renderChain(
+        e.data.chain,
+        e.data.stream
+          ? (end, { out, sr, starts }) => {
+              if (end === out.length) return
+              const segment = out.slice(sent, end)
+              self.postMessage({ id, segment, sr, starts, total: out.length }, { transfer: [segment.buffer] })
+              sent = end
+            }
+          : undefined,
+      )
       const { matchWith, ranges } = e.data
       const gains =
         matchWith && ranges

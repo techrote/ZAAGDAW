@@ -47,7 +47,7 @@ export function mountChain(host: Host) {
     ${button('save', 'Save chain JSON', 'Save', 'Save chain')}
     ${button('zip', 'Export aligned WAV stems, master and project up to ' + maxChainBars + ' bars', 'Download', 'Stems ZIP')}
     <div class="spacer"></div><small>SONGS</small>
-    ${button('undertongue', 'Load Undertongue · 84 bars at 168 BPM', undefined, 'Undertongue', 'on')}
+    ${button('undertongue', 'Load Undertongue · 84 bars at 168 BPM', undefined, 'Undertongue')}
     ${bank.map((c, i) => button('song' + i, 'Load ' + c.name, undefined, c.name)).join('')}
   </div>
   <div class="chainDeck">
@@ -99,6 +99,15 @@ export function mountChain(host: Host) {
     active = -1,
     cached = true
   let pendingCue: { row: number; join: boolean } | undefined
+  // Keep an immutable, playable view of the finished part of a long song.
+  // The complete print is the only source for WAV, save and comparisons.
+  let partial: Print | undefined,
+    buffered = 0,
+    waitAt: number | undefined
+  function playable(p: Print) {
+    if (p !== partial) return view(p)
+    return view({ ...p, out: p.out.subarray(0, buffered) })
+  }
   const jobs = new Set<Worker>()
   type Take = { chain: Chain; print: Print; gains: number[] }
   let takes: Take[] = []
@@ -224,30 +233,42 @@ export function mountChain(host: Host) {
     const size = bars + ' bars · ' + chain.scenes[0].score.sr / 1000 + ' kHz'
     control('zip').disabled = !!zip
     if (zip) return status('Printing stems… · ' + size)
-    status((job || timer ? 'Rendering… · ' : '') + size + (cached ? '' : ' · Cache full. Save a JSON copy.'))
+    const progress = partial
+      ? 'Rendering ' + Math.floor((100 * buffered) / partial.out.length) + '% · '
+      : job || timer
+        ? 'Rendering… · '
+        : ''
+    status(
+      progress +
+        (pendingWav ? 'WAV queued · ' : '') +
+        size +
+        (cached ? '' : ' · Cache full. Save a JSON copy.'),
+    )
   }
   function draw() {
     if (!el.open) return
-    wave(by<HTMLCanvasElement>('chainPlot'), print?.out, '#93dfc5', true)
-    el.querySelector('.chainMarks')!.innerHTML = print
-      ? print.starts
+    const chart = print ?? partial
+    wave(by<HTMLCanvasElement>('chainPlot'), chart?.out, '#93dfc5', true)
+    el.querySelector('.chainMarks')!.innerHTML = chart
+      ? chart.starts
           .slice(1)
-          .map((start) => `<span style="left:${(100 * start) / print!.out.length}%"></span>`)
+          .map((start) => `<span style="left:${(100 * start) / chart.out.length}%"></span>`)
           .join('')
       : ''
   }
   function position() {
     cancelAnimationFrame(frame)
-    const pos = player.position
-    const i = print ? print.starts.findLastIndex((n) => n <= pos) : (pendingCue?.row ?? -1)
+    const chart = print ?? partial
+    const pos = waitAt ?? player.position
+    const i = chart ? chart.starts.findLastIndex((n) => n <= pos) : (pendingCue?.row ?? -1)
     if (i !== active) {
       rows.children[active]?.classList.remove('current')
       rows.children[i]?.classList.add('current')
       active = i
     }
-    by('chainNeedle').style.left = (print ? (100 * pos) / print.out.length : 0) + '%'
-    by('chainTime').textContent = print
-      ? time(pos / print.sr) + ' / ' + time(Math.round(1000 * print.out.length / print.sr) / 1000)
+    by('chainNeedle').style.left = (chart ? (100 * pos) / chart.out.length : 0) + '%'
+    by('chainTime').textContent = chart
+      ? time(pos / chart.sr) + ' / ' + time(Math.round((1000 * chart.out.length) / chart.sr) / 1000)
       : '–:––'
     if (player.running && el.open) frame = requestAnimationFrame(position)
   }
@@ -257,25 +278,56 @@ export function mountChain(host: Host) {
       icon(on ? 'Pause' : 'Play') + (pendingPlay ? 'Cancel' : on ? 'Pause' : 'Play chain')
     position()
   }
-  player.onEnd = transport
+  player.onEnd = () => {
+    if (partial && job) {
+      waitAt = buffered
+      pendingPlay = true
+    }
+    transport()
+  }
+  function seek(at: number) {
+    if (partial && at >= buffered) {
+      pendingPlay = player.running || pendingPlay
+      if (player.running) player.pause()
+      waitAt = at
+    } else {
+      waitAt = undefined
+      player.seek(at)
+      if (pendingPlay) play()
+    }
+    transport()
+  }
   function cue(row: number, join: boolean) {
-    if (print) {
-      full()
-      const lead = Math.round((120 * print.sr) / chain.scenes[row].score.bpm)
-      player.seek(join ? print.starts[row + 1] - lead : print.starts[row])
-      pendingCue = undefined
-    } else pendingCue = { row, join }
-    position()
+    const p = print ?? partial
+    if (!p) {
+      pendingCue = { row, join }
+      position()
+      return
+    }
+    pendingCue = undefined
+    full()
+    const lead = Math.round((120 * p.sr) / chain.scenes[row].score.bpm)
+    seek(join ? p.starts[row + 1] - lead : p.starts[row])
   }
   function play() {
     player.level(host.volume())
     player.unlock()
-    if (!print) pendingPlay = true
+    const p = print ?? partial
+    if (!p || waitAt !== undefined) pendingPlay = true
     else {
       pendingPlay = false
-      player.play(view(print), player.position)
+      player.play(playable(p), player.position)
     }
     transport()
+  }
+  function advance(p: Print) {
+    player.change(playable(p))
+    if (pendingCue) cue(pendingCue.row, pendingCue.join)
+    if (waitAt !== undefined && (!partial || waitAt < buffered)) seek(waitAt)
+    draw()
+    info()
+    position()
+    if (pendingPlay && waitAt === undefined) play()
   }
   function exportAudio() {
     if (!print) {
@@ -308,6 +360,10 @@ export function mountChain(host: Host) {
     }
     w.onerror = (e) => finish(e.message || 'Stem export failed')
     w.onmessage = ({ data }) => {
+      if (data.progress !== undefined) {
+        status(data.progress < 100 ? 'Printing stems · ' + data.progress + '%' : 'Packing WAVs…')
+        return
+      }
       if (data.error) return finish(data.error)
       host.download(data.bytes, snapshot.name + ' - Stems.zip', 'application/zip')
       finish()
@@ -321,6 +377,9 @@ export function mountChain(host: Host) {
     cancelMatches()
     job = undefined
     pendingPlay = pendingWav = false
+    partial = undefined
+    buffered = 0
+    waitAt = undefined
     pendingCue = undefined
     player.pause(true)
     transport()
@@ -339,32 +398,47 @@ export function mountChain(host: Host) {
       w.onmessage = ({ data }) => {
         if (job !== w) return
         if (data.error) return fail(data.error)
+        if (data.segment) {
+          partial ??= { out: new Float32Array(data.total), sr: data.sr, starts: data.starts }
+          partial.out.set(data.segment, buffered)
+          buffered += data.segment.length
+          advance(partial)
+          return
+        }
+        partial = undefined
         job = undefined
         w.terminate()
         const ready: Print = data.result
         print = ready
-        player.change(view(ready))
+        advance(ready)
         pair()
-        if (pendingCue) cue(pendingCue.row, pendingCue.join)
-        draw()
-        info()
-        position()
-        if (pendingPlay) play()
         if (pendingWav) exportAudio()
       }
-      w.postMessage({ id: 1, chain })
+      const stream = chain.scenes.reduce((n, e) => n + e.score.hits.length * e.repeat, 0) > 128
+      w.postMessage({ id: 1, chain, stream })
     }, 100)
     info()
   }
   function paint() {
     pair()
     name.value = chain.name
+    control('undertongue').classList.toggle('on', chain.name === 'Undertongue')
+    sets.forEach((set, i) =>
+      control('song' + i).classList.toggle(
+        'on',
+        set.some((c) => c.name === chain.name),
+      ),
+    )
     control('undo').disabled = !history.length
     const focus = chain.scenes.findIndex((e) => e === editing)
     const repeats = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i + 1, '× ' + (i + 1)]))
     active = -1
+    let elapsedFrames = 0
     rows.innerHTML = chain.scenes
       .map(({ score, repeat, transition }, i) => {
+        const seconds = elapsedFrames / score.sr
+        const stamp = time(Math.round(seconds * 100) / 100) + '.' + pad(Math.round(seconds * 100) % 100)
+        elapsedFrames += Math.round((score.hits.length * 60 * score.sr) / score.bpm) * repeat
         const last = i === chain.scenes.length - 1
         const end = score.hits.at(-1)!
         const carry = end.action === 'drag'
@@ -373,8 +447,8 @@ export function mountChain(host: Host) {
         if (!carry && !end.locked) transitions.drag = 'Drag + carry'
         return `<div class="chainRow" data-slot="${i}">
        ${button('cue', 'Go to scene ' + (i + 1), undefined, pad(i + 1), 'chainIndex')}
-       <button class="chainTitle" data-arr="cue" title="Cue ${esc(score.name)}"><strong>${esc(score.name)}</strong>
-       <small>${score.hits.length / 4} BAR${score.hits.length > 4 ? 'S' : ''} · ${score.bpm} BPM${carry ? ' · DRAG' : ''}${focus === i ? ' · EDITING' : ''}</small></button>
+       <button class="chainTitle" data-arr="cue" title="Cue ${esc(score.name)} at ${stamp}"><strong>${esc(score.name)}</strong>
+       <small>${chain.scenes.length > 6 ? stamp + ' · ' : ''}${score.hits.length / 4} BAR${score.hits.length > 4 ? 'S' : ''} · ${score.bpm} BPM${carry ? ' · DRAG' : ''}${focus === i ? ' · EDITING' : ''}</small></button>
        <select class="repeat" aria-label="Repeats for scene ${i + 1}">${opts(repeats, repeat)}</select>
        <select class="transition" aria-label="Transition after scene ${i + 1}" title="${last ? 'Last scene releases at the end' : carry ? 'Carry overlaps the next downbeat' : end.locked ? 'Unpin the last hit before changing its action' : 'Drag + carry sets the last hit to a full Drag tail'}">${opts(transitions, transition)}</select>
        <div class="chainActions">
@@ -467,6 +541,7 @@ export function mountChain(host: Host) {
       case 'stop':
         pendingPlay = false
         pendingCue = undefined
+        waitAt = undefined
         player.pause(true)
         transport()
         break
@@ -549,11 +624,11 @@ export function mountChain(host: Host) {
     const op = t.closest<HTMLElement>('[data-arr]')?.dataset.arr
     try {
       if (op) action(op, row(t))
-      else if (t.closest('.chainWave') && print) {
+      else if (t.closest('.chainWave') && (print || partial)) {
         full()
         const box = by('chainPlot').getBoundingClientRect()
         const f = Math.max(0, Math.min(0.999999, (e.clientX - box.left) / box.width))
-        player.seek(Math.floor(f * print.out.length))
+        seek(Math.floor(f * (print ?? partial)!.out.length))
         position()
       }
     } catch (err) {

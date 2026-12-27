@@ -8,7 +8,17 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 ![The Rubber Choir session, with a four-point opening contour and the final two beats marked Reply and Hollow](docs/studio.png)
 
-## Play a song
+## Undertongue · 0.6
+
+Choose **Chain → Undertongue → Play chain** for an original two-minute performance at 168 BPM. The solo zaag hands its rising phrase to the krach, which stretches it across a slower pulse. Later the pluck picks up the phrase in the breakdown. Eleven editable scenes make up the [84-bar project](examples/Undertongue.chain.json).
+
+- **0:45.71** · One breath holds a single low across three bars. Select the successive Holds in **Voice → Gesture** to see how the top changes.
+- **1:08.93** · The first hook restarts one beat late. The krach takes the downbeat back at 1:14.29.
+- **1:48.57** · Two mouths brings the opening rhythm back with a faster upper pulse.
+
+In the checkout, open **Open Undertongue.html** beside **ZAAGDAW.html** to go straight to Chain. This launcher keeps its own local session. Click **Undertongue** to restore the built-in arrangement. Long songs can start playing while later scenes render. A queued WAV always prints the complete song.
+
+## Earlier performances
 
 Open **Chain**, choose **[Velvet Teeth](examples/Velvet%20Teeth.chain.json)** for a 174 BPM zaag or **[Low Tide Radio](examples/Low%20Tide%20Radio.chain.json)** for a 166 BPM krach, then press **Play chain**. Click the waveform or a scene name to cue a section.
 
@@ -22,7 +32,7 @@ Use **A · 0.4** for the original take, **B · 0.5** for the new performance and
 
 Use **Edit** to take a row into the instrument. Return to **Chain → Update scene** to put your changes back. **Add current scene** makes an independent copy instead. Set repeats and move rows with the arrows. **Carry** sends a final **Drag tail** over the next downbeat. **Drag + carry** changes the last hit to create that tail. **Cut** releases at the boundary. Press **Join** to start two beats before the transition and hear the landing.
 
-**Save chain** writes an editable project including any loaded samples. **Open** restores it. Chains can contain 16 scenes and 64 bars at one sample rate, with different tempos. **Export WAV** prints the entire chain. **Stems ZIP** supports up to 32 bars and includes aligned tracks, the master, the project and a reconstruction guide.
+**Save chain** writes an editable project including any loaded samples. **Open** restores it. Chains can contain 16 scenes and 96 bars at one sample rate, with different tempos. **Export WAV** prints the entire chain. **Stems ZIP** supports up to 96 bars and includes aligned tracks, the master, the project and a reconstruction guide.
 
 ## Play the upper texture
 

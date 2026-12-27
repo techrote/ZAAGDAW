@@ -388,15 +388,9 @@ function setAB(alt: boolean) {
   refresh()
 }
 function download(data: Uint8Array | string, name: string, type: string) {
+  // Large chain archives arrive in a transferred worker buffer.
   const href = URL.createObjectURL(
-    new Blob(
-      [
-        typeof data === 'string'
-          ? data
-          : (data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer),
-      ],
-      { type },
-    ),
+    new Blob([typeof data === 'string' ? data : (data as Uint8Array<ArrayBuffer>)], { type }),
   )
   const l = document.createElement('a')
   l.href = href
