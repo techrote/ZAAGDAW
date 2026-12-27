@@ -12,7 +12,7 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 Open **Chain**, choose **[Velvet Teeth](examples/Velvet%20Teeth.chain.json)** for a 174 BPM zaag or **[Low Tide Radio](examples/Low%20Tide%20Radio.chain.json)** for a 166 BPM krach, then press **Play chain**. Click the waveform or a scene name to cue a section.
 
-Use **Edit** to take a row into the instrument. Return to **Chain → Update scene** to put your changes back. **Add current scene** makes an independent copy instead. Set repeats and move rows with the arrows. **Carry** sends a final **Drag tail** over the next downbeat. **Cut** releases at the boundary.
+Use **Edit** to take a row into the instrument. Return to **Chain → Update scene** to put your changes back. **Add current scene** makes an independent copy instead. Set repeats and move rows with the arrows. **Carry** sends a final **Drag tail** over the next downbeat. **Drag + carry** changes the last hit to create that tail. **Cut** releases at the boundary. Press **Join** to start two beats before the transition and hear the landing.
 
 **Save chain** writes an editable project including any loaded samples. **Open** restores it. Chains can contain 16 scenes and 64 bars at one sample rate, with different tempos. **Export WAV** prints the entire chain. **Stems ZIP** supports up to 32 bars and includes aligned tracks, the master, the project and a reconstruction guide.
 

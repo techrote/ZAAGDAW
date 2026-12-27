@@ -121,6 +121,22 @@ try {
   assert.ok(manifest.maxFloat32NullError < 2e-6)
   assert.ok(manifest.sumOrder.length >= 4)
   for (const path of manifest.sumOrder) assert.ok(files[path].length > out.byteLength)
+  await act('song0')
+  await field(0, 'transition').selectOption('drag')
+  const revised = JSON.parse((await download('save')).buffer)
+  assert.equal(revised.scenes[0].score.hits.at(-1).action, 'drag')
+  assert.equal(revised.scenes[0].transition, 'carry')
+  // Trigger a join during rendering. The cue must survive the worker round trip.
+  await act('join', 0)
+  await p.waitForFunction(() => window.chainAudible?.())
+  await p.waitForFunction(() => document.querySelector('.chainRow.current')?.dataset.slot === '1', null, {
+    timeout: 2500,
+  })
+  await act('stop')
+  await act('undo')
+  const restored = JSON.parse((await download('save')).buffer)
+  assert.equal(restored.scenes[0].score.hits.at(-1).action, 'rest')
+  assert.equal(restored.scenes[0].transition, 'cut')
   console.log(
     'Whole chain ZIP ·',
     manifest.sumOrder.length,

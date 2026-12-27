@@ -57,7 +57,7 @@ export function mountChain(host: Host) {
   </div>
   <div id="chainRows"></div>
   <div class="chainAdd"></div>
-  <p class="chainHelp">Click a scene name to cue it. Carry sends a final Drag tail into the next scene. Other endings cut. Edit a scene, then return here to update its slot.</p>
+  <p class="chainHelp">Click a name to cue a scene. Join plays from two beats before its end. Carry passes a final Drag tail to the next scene. Drag + carry rewrites the last hit. After editing, return here to update the row.</p>
   <small id="chainStatus" role="status"></small>`
   document.body.append(el)
   const rows = by('chainRows'),
@@ -81,6 +81,7 @@ export function mountChain(host: Host) {
     frame = 0,
     active = -1,
     cached = true
+  let pendingCue: { row: number; join: boolean } | undefined
   const status = (msg: unknown) => (by('chainStatus').textContent = String(msg))
   function info() {
     const bars = chain.scenes.reduce((n, e) => n + (e.repeat * e.score.hits.length) / 4, 0)
@@ -102,7 +103,7 @@ export function mountChain(host: Host) {
   function position() {
     cancelAnimationFrame(frame)
     const pos = player.position
-    const i = print ? print.starts.findLastIndex((n) => n <= pos) : -1
+    const i = print ? print.starts.findLastIndex((n) => n <= pos) : (pendingCue?.row ?? -1)
     if (i !== active) {
       rows.children[active]?.classList.remove('current')
       rows.children[i]?.classList.add('current')
@@ -121,6 +122,14 @@ export function mountChain(host: Host) {
     position()
   }
   player.onEnd = transport
+  function cue(row: number, join: boolean) {
+    if (print) {
+      const lead = Math.round((120 * print.sr) / chain.scenes[row].score.bpm)
+      player.seek(join ? print.starts[row + 1] - lead : print.starts[row])
+      pendingCue = undefined
+    } else pendingCue = { row, join }
+    position()
+  }
   function play() {
     player.level(host.volume())
     player.unlock()
@@ -177,6 +186,7 @@ export function mountChain(host: Host) {
     job?.terminate()
     job = undefined
     pendingPlay = pendingWav = false
+    pendingCue = undefined
     player.pause(true)
     transport()
   }
@@ -196,8 +206,10 @@ export function mountChain(host: Host) {
         if (data.error) return fail(data.error)
         job = undefined
         w.terminate()
-        print = data.result
-        player.change({ x: print!.out, sr: print!.sr, bpm: 120, gain: 1, start: 0, end: print!.out.length })
+        const ready: Print = data.result
+        print = ready
+        player.change({ x: ready.out, sr: ready.sr, bpm: 120, gain: 1, start: 0, end: ready.out.length })
+        if (pendingCue) cue(pendingCue.row, pendingCue.join)
         draw()
         info()
         position()
@@ -217,14 +229,19 @@ export function mountChain(host: Host) {
     rows.innerHTML = chain.scenes
       .map(({ score, repeat, transition }, i) => {
         const last = i === chain.scenes.length - 1
-        const carry = score.hits.at(-1)?.action === 'drag'
+        const end = score.hits.at(-1)!
+        const carry = end.action === 'drag'
+        const transitions: Record<string, string> = { cut: 'Cut' }
+        if (carry || transition === 'carry') transitions.carry = carry ? 'Carry' : 'No drag'
+        if (!carry && !end.locked) transitions.drag = 'Drag + carry'
         return `<div class="chainRow" data-slot="${i}">
        ${button('cue', 'Go to scene ' + (i + 1), undefined, pad(i + 1), 'chainIndex')}
        <button class="chainTitle" data-arr="cue" title="Cue ${esc(score.name)}"><strong>${esc(score.name)}</strong>
        <small>${score.hits.length / 4} BAR${score.hits.length > 4 ? 'S' : ''} · ${score.bpm} BPM${carry ? ' · DRAG' : ''}${focus === i ? ' · EDITING' : ''}</small></button>
        <select class="repeat" aria-label="Repeats for scene ${i + 1}">${opts(repeats, repeat)}</select>
-       <select class="transition" aria-label="Transition after scene ${i + 1}" title="${last ? 'Last scene releases at the end' : carry ? 'Carry overlaps the next downbeat' : 'Set the final hit to Drag tail in the editor to overlap'}">${opts({ cut: 'Cut', carry: 'Carry' }, transition)}</select>
+       <select class="transition" aria-label="Transition after scene ${i + 1}" title="${last ? 'Last scene releases at the end' : carry ? 'Carry overlaps the next downbeat' : end.locked ? 'Unpin the last hit before changing its action' : 'Drag + carry sets the last hit to a full Drag tail'}">${opts(transitions, transition)}</select>
        <div class="chainActions">
+        ${button('join', 'Listen across this transition', 'Headphones', 'Join', '', last)}
         ${button('edit', 'Edit scene ' + (i + 1), undefined, 'Edit')}
         ${button('copy', 'Duplicate scene', 'Copy')}
         ${button('up', 'Move up', undefined, '↑', '', i === 0)}
@@ -260,7 +277,6 @@ export function mountChain(host: Host) {
     if (next) validateChain(next)
     host.stop()
     if (!el.open) el.showModal()
-    if (next) return commit(next)
     if (!chain) {
       const saved = host.recover()
       try {
@@ -268,8 +284,9 @@ export function mountChain(host: Host) {
       } catch {
         chain = initial()
       }
-      cached = host.save(chain)
+      if (!next) cached = host.save(chain)
     }
+    if (next) return commit(next)
     paint()
     render()
   }
@@ -305,6 +322,7 @@ export function mountChain(host: Host) {
         break
       case 'stop':
         pendingPlay = false
+        pendingCue = undefined
         player.pause(true)
         transport()
         break
@@ -345,10 +363,9 @@ export function mountChain(host: Host) {
         break
       }
       case 'cue':
-        if (print) {
-          player.seek(print.starts[i])
-          position()
-        }
+      case 'join':
+        cue(i, op === 'join')
+        if (op === 'join' && !player.running) play()
         break
       case 'remove':
         scenes.splice(i, 1)
@@ -401,7 +418,7 @@ export function mountChain(host: Host) {
           cached = host.save(chain)
           info()
         }
-      } else if (t.id === 'chainDemo' && t.value) add(demo(t.value))
+      } else if (t.id === 'chainDemo' && t.value) add({ ...demo(t.value), sr: chain.scenes[0].score.sr })
       else if (t.id === 'chainFile') {
         const file = t.files?.[0]
         if (!file) return
@@ -414,7 +431,12 @@ export function mountChain(host: Host) {
         const prev = scenes[i],
           next = { ...prev }
         if (t.matches('.repeat')) next.repeat = Number(t.value)
-        else next.transition = t.value as Entry['transition']
+        else if (t.value === 'drag') {
+          next.score = structuredClone(prev.score)
+          Object.assign(next.score.hits.at(-1)!, { action: 'drag', tail: 1 })
+          next.score.revision++
+          next.transition = 'carry'
+        } else next.transition = t.value as Entry['transition']
         scenes[i] = next
         change(scenes, editing === prev ? next : editing)
         if (next.transition === 'carry' && next.score.hits.at(-1)?.action !== 'drag') {
