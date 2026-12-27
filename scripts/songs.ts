@@ -68,7 +68,7 @@ function print(file: string, dir: string, track: number) {
 
 function main(args: string[]) {
   if (args.length > 1 || args[0] === '--help') {
-    console.log('npm run songs                       Print examples/*.chain.json to renders/songs')
+    console.log('npm run songs                       Print the two example chains to renders/songs')
     console.log('npm run songs -- path/to/song.json  Print a saved chain to renders/songs/custom')
     console.log(
       'npm run songs -- --refresh-examples Overwrite both examples with the built-in scores and print',

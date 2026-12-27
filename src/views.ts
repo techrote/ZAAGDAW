@@ -24,8 +24,9 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     i('redo', 'Redo2', 'Redo (Ctrl+Y)', !redo ? 'dim' : '') +
     '</div><div class="spacer"></div>' +
     '<div class="inline files">' +
+    btn('chain', '<span>Chain</span>', 'Waypoints', 'fileBtn', 'Arrange scenes and play songs') +
     i('library', 'Heart', 'Saved favourites') +
-    i('open', 'FolderOpen', 'Open score') +
+    i('open', 'FolderOpen', 'Open score or chain') +
     btn('save', '<span>Save</span>', 'Save', 'fileBtn', 'Save editable score') +
     btn('export', 'Export', 'Download', 'white') +
     '</div></header>'

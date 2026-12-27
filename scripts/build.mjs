@@ -51,6 +51,7 @@ const html =
   '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAAGDAW · Kick Studio</title><style>' +
   font +
   text('src/style.css') +
+  text('src/chain.css') +
   '</style><body><div id="studio"></div><script>' +
   main.replace(/<\/script/gi, '<\\/script') +
   '</script><pre hidden>' +

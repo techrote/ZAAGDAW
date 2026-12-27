@@ -19,7 +19,7 @@ function entry(score: Score, repeat = 1): Entry {
 }
 
 // One shape is first heard on an exposed pluck, then inside a held kick.
-// The last two statements shorten it and leave its answer hanging over the seam.
+// A shorter whistle interrupts the beat before the first gesture comes back.
 function velvetTeeth(): Chain {
   const part = (name: string, chords: string, ...bars: Action[][]) => {
     const s = scene(6, name, chords, bars)

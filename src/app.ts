@@ -1,5 +1,7 @@
 import { create, curves, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
+import { mountChain } from './chainEditor.ts'
+import type { Chain } from './chain.ts'
 import { defaultVoice } from './voice.ts'
 import { propose, solve } from './harmony.ts'
 import { defaultRoutes, type Lane } from './mixer.ts'
@@ -445,8 +447,10 @@ const openFile = (sample = false) => {
     if (!f) return
     try {
       if (!sample) {
-        if (f.size > 2e6) throw Error('Expected a score under 2 MB')
-        const project = validate(JSON.parse(await f.text()))
+        if (f.size > 32e6) throw Error('Expected a project under 32 MB')
+        const file = JSON.parse(await f.text())
+        if (file?.version === 'zaagdaw/chain-1') return arrange.open(file)
+        const project = validate(file)
         ui.trial = ''
         ui.blind = false
         apply(project, s, true)
@@ -607,6 +611,9 @@ function command(cmd: string) {
     case 'match':
       ui.compare = !ui.compare
       refreshMonitor()
+      break
+    case 'chain':
+      arrange.open()
       break
     case 'open':
       openFile()
@@ -973,7 +980,7 @@ document.addEventListener('pointerdown', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   const el = e.target as HTMLElement
-  if (el.matches('input,select,textarea') || modal.open) return
+  if (el.matches('input,select,textarea') || modal.open || arrange.el.open) return
   const key = e.key.toLowerCase()
   if (el.dataset.point && ['arrowup', 'arrowdown'].includes(key)) {
     e.preventDefault()
@@ -1011,6 +1018,22 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', visual)
 window.addEventListener('pagehide', () => {
   if (committed) cache('last', committed)
+})
+const arrange = mountChain({
+  current: () => s,
+  edit: (next, i) => {
+    ui.blind = false
+    ui.trial = ''
+    ui.page = 'voice'
+    apply(next, s, true)
+    tell('Editing scene ' + (i + 1) + ' · Return to Chain to update it')
+  },
+  stop: () => clear(),
+  volume: () => player.volume,
+  worker: fresh,
+  download,
+  recover: () => recover<Chain | null>('chain', null),
+  save: (c) => cache('chain', c),
 })
 paint()
 queue()

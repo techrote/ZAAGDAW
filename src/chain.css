@@ -1,0 +1,283 @@
+/* The arranger lives in its own dialog. Keep transport and actions outside
+   the scrolling scene list, even when the list reaches sixteen entries. */
+#arrange {
+  width: min(958px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  overflow: auto;
+}
+#arrange[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#arrange > * {
+  margin: 0;
+  flex: none;
+  min-width: 0;
+}
+#arrange :is(.chainHead, .chainTools, .chainDeck, .chainActions, .chainAdd) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#arrange :is(.chainTools, .chainActions, .chainAdd) {
+  flex-wrap: wrap;
+}
+#arrange button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#arrange .chainHead h2 {
+  font-size: 20px;
+  letter-spacing: -0.6px;
+  white-space: nowrap;
+  margin-right: 10px;
+}
+#arrange #chainName {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  font-weight: 600;
+}
+#arrange .chainTools small {
+  letter-spacing: 0.09em;
+  margin-right: 3px;
+}
+#arrange .chainDeck {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  background: #151718;
+  border-radius: 8px;
+}
+#arrange .chainWave {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 49px;
+  margin: 0 5px;
+  overflow: hidden;
+  border-radius: 4px;
+  cursor: crosshair;
+  background:
+    linear-gradient(#343839, #343839) center/100% 1px no-repeat,
+    #0f1112;
+}
+#arrange .chainWave canvas {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+#arrange .chainMarks,
+#arrange .chainMarks span,
+#arrange #chainNeedle {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+}
+#arrange .chainMarks {
+  inset-inline: 0;
+}
+#arrange .chainMarks span {
+  border-left: 1px solid #d9eee388;
+  color: #eef8f5;
+  font: 10px var(--mono);
+  padding-left: 4px;
+  text-shadow: 0 1px 3px #111;
+}
+#arrange #chainNeedle {
+  z-index: 1;
+  width: 2px;
+  left: 0;
+  background: var(--accent);
+  box-shadow: 0 0 5px #1119;
+}
+#arrange #chainTime {
+  color: #d3dcda;
+  text-align: center;
+  margin-right: 4px;
+}
+#arrange #chainRows {
+  flex: 0 1 auto;
+  max-height: clamp(152px, 46dvh, 405px);
+  min-height: 56px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #171a1b;
+  scrollbar-color: #596161 transparent;
+  scrollbar-width: thin;
+}
+#arrange #chainRows:has(.chainRow + .chainRow) {
+  min-height: 135px;
+}
+#arrange .chainRow {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) 82px 111px auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+}
+#arrange .chainRow + .chainRow {
+  border-top: 1px solid var(--line);
+}
+#arrange .chainRow.current {
+  background: #30241f;
+  box-shadow: inset 3px 0 var(--accent);
+}
+#arrange .chainIndex {
+  font: 500 12px var(--mono);
+  padding-inline: 0;
+  color: var(--muted);
+  background: #222627;
+}
+#arrange .current .chainIndex {
+  color: #191714;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+#arrange .chainTitle {
+  align-items: stretch;
+  flex-direction: column;
+  text-align: left;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px 5px;
+  background: transparent;
+  border-color: transparent;
+}
+#arrange .chainTitle:hover {
+  background: #ffffff0b;
+}
+#arrange .chainTitle > * {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#arrange .chainTitle strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+#arrange .current .chainTitle small {
+  color: #e7bea8;
+}
+#arrange .chainRow select {
+  min-width: 0;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+#arrange .transition:has(option[value='carry']:checked) {
+  color: var(--mint);
+  border-color: #3f6458;
+  background: #1e302a;
+}
+#arrange .chainActions {
+  gap: 4px;
+}
+#arrange .chainActions button {
+  padding-inline: 7px;
+  min-width: 32px;
+}
+#arrange [data-arr='remove']:hover {
+  color: #ff997b;
+  background: #482621;
+}
+#arrange #chainDemo {
+  min-width: 0;
+  max-width: 100%;
+}
+#arrange .chainHelp {
+  line-height: 1.4;
+}
+#arrange #chainStatus {
+  display: block;
+  color: var(--mint);
+  overflow-wrap: anywhere;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 825px) {
+  #arrange .chainRow {
+    grid-template-columns: 34px minmax(0, 1fr) 80px 105px;
+    gap: 6px;
+  }
+  #arrange .chainActions {
+    grid-column: 2/-1;
+  }
+  #arrange .chainTools .spacer {
+    flex-basis: 100%;
+    margin-block: -4px;
+  }
+}
+@media (max-width: 620px) {
+  #arrange {
+    padding: 12px;
+    width: calc(100vw - 14px);
+    max-width: none;
+    max-height: calc(100dvh - 16px);
+  }
+  #arrange[open] {
+    gap: 10px;
+  }
+  #arrange .chainHead {
+    flex-wrap: wrap;
+  }
+  #arrange .chainHead h2 {
+    font-size: 17px;
+    margin-right: auto;
+  }
+  #arrange #chainName,
+  #arrange #chainDemo {
+    flex-basis: 100%;
+    order: 1;
+  }
+  #arrange .chainDeck {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    padding: 7px;
+    gap: 6px;
+  }
+  #arrange .chainWave {
+    grid-row: 2;
+    grid-column: 1/-1;
+    height: 39px;
+    margin: 0;
+  }
+  #arrange button:not(.chainIndex) {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  #arrange #chainTime {
+    font-size: 10px;
+    margin: 0;
+    letter-spacing: 0;
+  }
+  #arrange #chainRows {
+    min-height: 144px;
+  }
+  #arrange .chainHelp {
+    font-size: 12px;
+  }
+}
+@media (max-width: 490px) {
+  #arrange .chainRow {
+    grid-template-columns: 33px minmax(0, 0.85fr) minmax(0, 1.15fr);
+    padding: 7px;
+  }
+  #arrange .chainTitle {
+    grid-column: 2/-1;
+  }
+  #arrange .repeat {
+    grid-column: 2;
+  }
+  #arrange .chainActions {
+    grid-column: 1/-1;
+    justify-content: flex-end;
+  }
+  #arrange .chainActions button:not(.chainIndex) {
+    padding-inline: 5px;
+    min-width: 30px;
+  }
+}
