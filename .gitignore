@@ -1,0 +1,23 @@
+# Keep local listening sources and rendered media outside the public tree.
+ref/
+Listening/
+renders/
+*.wav
+*.aif
+*.aiff
+*.flac
+*.webm
+*.mp3
+*.opus
+*.ogg
+*.m4a
+*.aac
+*.zip
+*.onnx
+*.th
+*.pt
+*.pth
+.venv/
+__pycache__/
+target/
+node_modules/
