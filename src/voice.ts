@@ -1,9 +1,20 @@
 import { driveDelta, type Drive } from './grind.ts'
 import { Resonance } from './resonance.ts'
 import { impact } from './impact.ts'
+import { Throat } from './throat.ts'
 
-// The all-zero path is the first edition, including its original envelope.
-export const extension = { mass: 0, smack: 0, focus: 0, pump: 0, coupling: 0, impact: 0 }
+// Neutral settings preserve the first edition, including its original envelope.
+export const extension = {
+  mass: 0,
+  smack: 0,
+  focus: 0,
+  pump: 0,
+  coupling: 0,
+  impact: 0,
+  throat: 0,
+  flow: 0,
+  pulseRatio: 1,
+}
 
 export type Voice = Drive &
   typeof extension & {
@@ -175,6 +186,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
   const rng = random(seed ^ 0x195b3712)
   const torn = v.color === 'zaag'
   const moving = v.mode === 'weights' || v.mode === 'retune'
+  const tract = v.throat ? new Throat(torn) : undefined
   const retune = v.mode === 'retune' && p.chordHz.length > 0
   const colorHz = v.follow * hz + (1 - v.follow) * 46.25
   // Resolve the chord against the unshifted anchor. A semitone change
@@ -222,10 +234,12 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const phase = step % 1
     // A distinct leading scrape gives way to a hollow while the low fills
     // in. The rise is longer than the cut, including inside a tied strike.
-    const close = smooth((phase - 0.04) / 0.26)
-    const reopen = smooth((phase - 0.36) / 0.51)
+    const tongue = (step * v.pulseRatio) % 1
+    const close = smooth((tongue - 0.04) / 0.26)
+    const reopen = smooth((tongue - 0.36) / 0.51)
     const push = 1 - close + reopen
     const mouth = clamp(opening + (torn ? 0.28 : 0.24) * v.pump * (0.5 - push))
+    const vowel = clamp(0.5 + (mouth - 0.5) * 1.22 + v.flow * v.pump * 0.42 * (0.5 - push))
     const sweep = v.sweep * attack(t)
     const slide = v.mode === 'slide' ? Math.pow(2, shape * 1.35) : 1
     const freq = (hz + sweep) * slide
@@ -237,6 +251,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
         : 1
       spectrum(delta, topHz * limit, mouth, sr, v)
       cluster?.update(topHz, mouth, torn, sr, block)
+      tract?.tune(topHz, vowel, sr, block)
       for (let j = 0; j < GROUPS; j++) delta[j] = (delta[j] - gains[j]) / block
     }
     const a = hiPhase * W
@@ -317,6 +332,10 @@ export function synthesize(v: Voice, p: Strike): Hit {
       const spread = (torn ? 0.84 : 1.02) * v.tear * diffuse
       raw = (1 - v.focus) * raw + v.focus * (rasp + (0.79 + 0.25 * mouth) * texture + spread)
     }
+    if (tract) {
+      const voice = tract.next(hiPhase, v.tear ? twin : hiPhase, texture, vowel, v.flow * (1 - push))
+      raw += v.throat * (voice - 0.79 * raw)
+    }
     const angle = TAU * loPhase
     const bass = Math.sin(angle)
     const third = bass * (3 - 4 * bass * bass)
@@ -372,7 +391,10 @@ export function synthesize(v: Voice, p: Strike): Hit {
     }
     const wave = Math.cos(TAU * ((i * v.rate) / beatFrames + v.phase))
     const gate = smooth(0.5 + (wave - duty) * (torn ? 0.72 : 1.3))
-    const amp = (1 - pulseDepth * (1 - gate)) * (1 + v.pump * ((torn ? 1.36 : 1.16) * push - 0.98))
+    // Move pressure from the volume pulse into the formant sweep. The
+    // fast gate still closes independently for explicit flutter accents.
+    const pressure = v.pump * ((torn ? 1.36 : 1.16) * push - 0.98)
+    const amp = (1 - pulseDepth * (1 - gate)) * (1 + pressure + v.flow * v.pump * (0.62 - 0.83 * push))
     const envelope =
       smooth((i - (0.64 - 0.53 * v.pump) * pocket) / (bloom * (1 - 0.42 * v.pump))) *
       (0.99 + 0.05 * Math.cos(TAU * pos))

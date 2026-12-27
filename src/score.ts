@@ -35,6 +35,8 @@ export type Hit = {
   offset: number
   bend: number
   upperPitch: number
+  diction: number
+  chop: number
   curve: number[] | null
   seed: number
   repeats: number
@@ -93,6 +95,8 @@ export function hit(i: number, action: Action = 'plain'): Hit {
     offset: 0,
     bend: 0,
     upperPitch: 0,
+    diction: 1,
+    chop: 0,
     curve: null,
     seed: 45,
     repeats: action === 'double' ? 2 : 3,
@@ -486,14 +490,20 @@ export function validate(s: Score) {
   }
   // The first 0.2 projects predate the optional second striker.
   if (s.voice && typeof s.voice === 'object' && !Object.hasOwn(s.voice, 'impact')) s.voice.impact = 0
+  if (s.voice && typeof s.voice === 'object') {
+    if (!Object.hasOwn(s.voice, 'throat')) s.voice.throat = 0
+    if (!Object.hasOwn(s.voice, 'flow')) s.voice.flow = 0
+    if (!Object.hasOwn(s.voice, 'pulseRatio')) s.voice.pulseRatio = 1
+  }
   shape(s.voice, d.voice, 'voice')
   const v = s.voice
   one(v.color, ['zaag', 'krach'], 'color')
   one(v.routing, ['dry', 'upper', 'band', 'joint'], 'route')
   one(v.mode, ['weights', 'eq', 'retune', 'slide', 'level'], 'motion type')
   one(v.oversample, [1, 2, 4, 8], 'oversampling')
+  one(v.pulseRatio, [0.5, 1, 1.5, 2, 3], 'upper pulse rate')
   for (const [k, x] of Object.entries(v))
-    if (typeof x === 'number' && k !== 'oversample')
+    if (typeof x === 'number' && k !== 'oversample' && k !== 'pulseRatio')
       num(
         x,
         k === 'rate' || k === 'clickMs' ? 1 : 0,
@@ -505,7 +515,7 @@ export function validate(s: Score) {
   for (const k of ['pluck', 'pad', 'tick', 'sub', 'decay', 'spread'] as const) num(s.support[k], 0, 1, k)
   line(s.support.motif, 4, 0, 7)
   assertRule(s.support.motif.every(Number.isInteger), 'motif')
-  one(s.support.timbre, ['pluck', 'brass', 'whistle'], 'support mode')
+  one(s.support.timbre, ['pluck', 'brass', 'whistle', 'reed'], 'support mode')
   one(s.support.phrase, ['answer', 'echo', 'lead', 'offbeat'], 'phrase')
   const h = s.harmony
   shape(h, d.harmony, 'harmony')
@@ -543,7 +553,11 @@ export function validate(s: Score) {
     one(s.clip.rate, [44100, 48000], 'sample rate')
   }
   s.hits.forEach((h, i) => {
-    if (h && typeof h === 'object' && !Object.hasOwn(h, 'upperPitch')) h.upperPitch = 0
+    if (h && typeof h === 'object') {
+      if (!Object.hasOwn(h, 'upperPitch')) h.upperPitch = 0
+      if (!Object.hasOwn(h, 'diction')) h.diction = 1
+      if (!Object.hasOwn(h, 'chop')) h.chop = 0
+    }
     shape(h, hit(i), 'event')
     assertRule(h.id === 'h' + i, 'event ID')
     one(h.action, Object.keys(actions), 'action')
@@ -553,6 +567,8 @@ export function validate(s: Score) {
     num(h.offset, 0, 72, 'offset')
     num(h.bend, -12, 12, 'transpose')
     num(h.upperPitch, -12, 12, 'grind pitch')
+    num(h.diction, 0, 1, 'diction')
+    num(h.chop, 0, 1, 'hold chop')
     num(h.length, 0.12, 1.5, 'length')
     num(h.tail, 0, 1, 'tail')
     num(h.body, 0, 1, 'body')

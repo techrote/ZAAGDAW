@@ -4,8 +4,10 @@ import { measure } from './meter.ts'
 import { archive } from './prints.ts'
 import { renderChain, type Chain } from './chain.ts'
 import { chainArchive } from './chainPrint.ts'
+import { songGains } from './songAB.ts'
 type Job =
-  { score: Score; id: number; zip?: boolean; extra?: boolean } | { id: number; chain: Chain; zip?: boolean }
+  | { score: Score; id: number; zip?: boolean; extra?: boolean }
+  | { id: number; chain: Chain; zip?: boolean; matchWith?: Float32Array }
 self.onmessage = (e: MessageEvent<Job>) => {
   const { id } = e.data
   try {
@@ -16,7 +18,8 @@ self.onmessage = (e: MessageEvent<Job>) => {
         return
       }
       const result = renderChain(e.data.chain)
-      self.postMessage({ id, result }, { transfer: [result.out.buffer] })
+      const gains = e.data.matchWith ? songGains(e.data.matchWith, result.out, result.sr) : undefined
+      self.postMessage({ id, result, gains }, { transfer: [result.out.buffer] })
       return
     }
     const { score, zip, extra } = e.data

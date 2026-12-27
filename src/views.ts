@@ -70,7 +70,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     s.sr / 1000 +
     ' KHZ</span><span>R' +
     pad(s.revision) +
-    '</span><span>ZAAGDAW 0.3</span></footer>'
+    '</span><span>ZAAGDAW 0.4</span></footer>'
   )
 }
 export interface Favorite {
@@ -99,8 +99,17 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
             param('voice.phase', 'Flutter phase', v.phase) +
             param('harmony.root', 'Pedal', s.harmony.root, 24, 38, 1, 'note'),
         ) +
-        param('voice.curveMs', 'Contour time', v.curveMs, 0, 1200, 5, ' ms') +
-        '<p>Character → Impact blends in a splintered crack for zaag or a falling knock for krach. Smack sharpens the front. Mass fills the low after it. Focus brings out the moving vowel. Pump opens space once per beat. Tear adds a drifting bank and Bloom swells over the hit.</p><p>At 0 ms the contour stretches to the hit. A fixed time holds its last point until the hit ends.</p>' +
+        group(param('voice.throat', 'Throat', v.throat) + param('voice.flow', 'Flow', v.flow)) +
+        '<p>Throat sends pitched pulses through three moving resonances. Flow keeps more of the grind audible between pulses and shifts its vowel instead.</p>' +
+        group(
+          select(
+            'voice.pulseRatio',
+            'Upper pulses per beat',
+            { '0.5': '½', '1': '1', '1.5': '1½', '2': '2', '3': '3' },
+            v.pulseRatio,
+          ) + param('voice.curveMs', 'Contour time', v.curveMs, 0, 1200, 5, ' ms'),
+        ) +
+        '<p>Character → Impact blends in a splintered crack for zaag or a falling knock for krach. Smack sharpens the front. Mass fills the low after it. Focus brings out the moving vowel. Pump opens space at the upper pulse rate. Tear adds a drifting bank and Bloom swells over the hit.</p><p>At 0 ms the contour stretches to the hit. A fixed time holds its last point until the hit ends.</p>' +
         btn('shot', 'Hear hit', 'Play', 'listen')
       break
     case 'hitEdit':
@@ -112,15 +121,20 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
             param(key + 'seed', 'Texture seed', h.seed, 1, 512, 1, '') +
             param(key + 'bend', 'Kick pitch', h.bend, -12, 12, 0.1, ' st'),
         ) +
-        (h.source === 'sample'
-          ? ''
-          : param(key + 'upperPitch', 'Grind pitch only', h.upperPitch, -12, 12, 0.1, ' st')) +
+        (h.action === 'hold'
+          ? param(key + 'chop', 'Grind chop', h.chop)
+          : h.source === 'sample'
+            ? ''
+            : group(
+                param(key + 'upperPitch', 'Grind pitch only', h.upperPitch, -12, 12, 0.1, ' st') +
+                  param(key + 'diction', 'Throat depth', h.diction),
+              )) +
         '<div class="row wrap">' +
         btn('attack', h.attack ? 'Attack on' : 'Attack off', 'Zap', h.attack ? 'on' : '') +
         btn('unlink', 'Clear local curve', 'Undo2') +
         btn('duplicate', 'Copy to next', 'Copy') +
         '</div>' +
-        '<p>There are 96 ticks in a beat. Hold extends the preceding hit. Roll count applies to front and upper rolls. A drag carries the top over the next attack.</p>' +
+        '<p>There are 96 ticks in a beat. Throat depth scales the patch’s Throat setting. On a Hold, Grind chop pulses the continuing upper at the roll count while the bass rings. A drag carries the top over the next attack.</p>' +
         '<div class="row wrap">' +
         btn('sample', s.clip ? 'Replace sample' : 'Load sample', 'Upload') +
         (s.clip ? btn('removeSample', 'Remove sample', 'Trash2') : '') +

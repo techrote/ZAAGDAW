@@ -12,6 +12,8 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 Open **Chain**, choose **[Velvet Teeth](examples/Velvet%20Teeth.chain.json)** for a 174 BPM zaag or **[Low Tide Radio](examples/Low%20Tide%20Radio.chain.json)** for a 166 BPM krach, then press **Play chain**. Click the waveform or a scene name to cue a section.
 
+On either built-in song, **A · 0.3** and **B · 0.4** switch performances at the current playback position. Both versions are editable. The monitor matches loudness across the whole song. Saving or exporting uses the selected version at its written level. Make a change to leave comparison mode, or reload the song to compare again.
+
 Use **Edit** to take a row into the instrument. Return to **Chain → Update scene** to put your changes back. **Add current scene** makes an independent copy instead. Set repeats and move rows with the arrows. **Carry** sends a final **Drag tail** over the next downbeat. **Drag + carry** changes the last hit to create that tail. **Cut** releases at the boundary. Press **Join** to start two beats before the transition and hear the landing.
 
 **Save chain** writes an editable project including any loaded samples. **Open** restores it. Chains can contain 16 scenes and 64 bars at one sample rate, with different tempos. **Export WAV** prints the entire chain. **Stems ZIP** supports up to 32 bars and includes aligned tracks, the master, the project and a reconstruction guide.
@@ -23,6 +25,8 @@ Use **Edit** to take a row into the instrument. Return to **Chain → Update sce
 3. Load **Switchback**, click near bar 11 in the overview and listen past bar 13. Try **Swerve → Straight**, then **Gap**. The return stays in place. Save a favourite with a listening note or export a stem pack.
 
 ## Sound and routing
+
+Use **Voice → Fine controls** to send the grind through three moving resonances with **Throat**. **Flow** lets more of the grind ring between pulses. Set **Upper pulses per beat** to 1½ for six accents over four beats of bass. The hit gear controls **Throat depth** on a strike. On a **Hold**, it sets **Grind chop** and the number of subdivisions without restarting the preceding oscillator. Try the last Hold of the third bar in **Short circuit**. **Support → Reed** gives the reply a bent, frayed edge.
 
 Two kick engines, a four-point contour with five mappings, per-hit cuts and rolls, an optional sample slot, four supporting voices, loop-aware triad voicing, selective or joint distortion, independent accent and flutter clocks, and up to eight sidechain routes. Save JSON and export 32-bit float mono WAV at 44.1 or 48 kHz. Scenes span 1, 2, 4, 8 or 16 bars in 4/4.
 

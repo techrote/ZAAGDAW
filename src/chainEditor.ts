@@ -1,7 +1,7 @@
 import { by, esc, icon, opts, pad, wave, type Icon } from './design.ts'
 import { demo, demoNames } from './catalog.ts'
 import { validateChain, type Chain, type renderChain } from './chain.ts'
-import { songs } from './songs.ts'
+import { songs, priorSongs } from './songs.ts'
 import { Player } from './player.ts'
 import { encodeWav } from './wav.ts'
 import type { Score } from './score.ts'
@@ -27,6 +27,7 @@ const time = (n: number) => Math.floor(n / 60) + ':' + pad(Math.floor(n) % 60)
 
 export function mountChain(host: Host) {
   const bank = songs()
+  const originals = priorSongs().map((c) => ({ ...c, name: c.name + ' · 0.3' }))
   const el = document.createElement('dialog')
   el.id = 'arrange'
   el.setAttribute('aria-labelledby', 'chainHeading')
@@ -56,6 +57,12 @@ export function mountChain(host: Host) {
     ${button('wav', 'Export whole chain as WAV', 'Download', 'Export WAV', 'white')}
   </div>
   <div id="chainRows"></div>
+  <div id="chainPair" hidden>
+    <small id="pairNote"></small>
+    ${button('takeA', 'Switch to the editable 0.3 take', undefined, 'A · 0.3')}
+    ${button('takeB', 'Switch to the editable 0.4 take', undefined, 'B · 0.4')}
+    <span class="foot">Switch without restarting. Edits and exports follow the selected take.</span>
+  </div>
   <div class="chainAdd"></div>
   <p class="chainHelp">Click a name to cue a scene. Join plays from two beats before its end. Carry passes a final Drag tail to the next scene. Drag + carry rewrites the last hit. After editing, return here to update the row.</p>
   <small id="chainStatus" role="status"></small>`
@@ -82,6 +89,79 @@ export function mountChain(host: Host) {
     active = -1,
     cached = true
   let pendingCue: { row: number; join: boolean } | undefined
+  let matching: Worker | undefined
+  let alternate: { chain: Chain; print: Print; gain: number } | undefined
+  let gain = 1
+  const view = (p: Print) => ({ x: p.out, sr: p.sr, bpm: 120, gain, start: 0, end: p.out.length })
+  // A comparison uses two independent full renders. The monitor trims
+  // never enter the saved score, the meter or the exported samples.
+  function pair() {
+    const box = by('chainPair')
+    box.hidden = true
+    if (editing || !el.open) return
+    const index = bank.findIndex((c, i) => c.name === chain.name || originals[i].name === chain.name)
+    if (index < 0) return
+    const old = originals[index].name === chain.name
+    const current = old ? originals[index] : bank[index]
+    if (JSON.stringify(current) !== JSON.stringify(chain)) return
+    box.hidden = false
+    by('pairNote').textContent = alternate ? 'LEVEL MATCHED' : 'MATCHING…'
+    for (const [id, on] of [
+      ['takeA', old],
+      ['takeB', !old],
+    ] as const) {
+      const b = control(id)
+      b.disabled = !alternate
+      b.classList.toggle('on', on)
+      b.setAttribute('aria-pressed', String(on))
+    }
+    if (!print || alternate || matching) return
+    const other = structuredClone(old ? bank[index] : originals[index])
+    const w = (matching = host.worker())
+    function done() {
+      w.terminate()
+      matching = undefined
+    }
+    w.onerror = () => {
+      if (matching === w) {
+        done()
+        box.hidden = true
+        status('Comparison unavailable')
+      }
+    }
+    w.onmessage = ({ data }) => {
+      if (matching !== w || !print) return
+      done()
+      if (data.error) {
+        box.hidden = true
+        status(data.error)
+        return
+      }
+      alternate = { chain: other, print: data.result, gain: data.gains[1] }
+      gain = data.gains[0]
+      if (gain !== 1) player.change(view(print))
+      pair()
+    }
+    w.postMessage({ id: 2, chain: other, matchWith: print.out })
+  }
+  function resetPair() {
+    matching?.terminate()
+    matching = undefined
+    alternate = undefined
+    gain = 1
+    by('chainPair').hidden = true
+  }
+  function swapTake(old: boolean) {
+    if (!print || !alternate || old === originals.some((c) => c.name === chain.name)) return
+    const previous = { chain, print, gain }
+    chain = alternate.chain
+    print = alternate.print
+    gain = alternate.gain
+    alternate = previous
+    player.change(view(print))
+    cached = host.save(chain)
+    paint()
+  }
   const status = (msg: unknown) => (by('chainStatus').textContent = String(msg))
   function info() {
     const bars = chain.scenes.reduce((n, e) => n + (e.repeat * e.score.hits.length) / 4, 0)
@@ -136,10 +216,7 @@ export function mountChain(host: Host) {
     if (!print) pendingPlay = true
     else {
       pendingPlay = false
-      player.play(
-        { x: print.out, sr: print.sr, bpm: 120, gain: 1, start: 0, end: print.out.length },
-        player.position,
-      )
+      player.play(view(print), player.position)
     }
     transport()
   }
@@ -184,6 +261,8 @@ export function mountChain(host: Host) {
     clearTimeout(timer)
     timer = 0
     job?.terminate()
+    matching?.terminate()
+    matching = undefined
     job = undefined
     pendingPlay = pendingWav = false
     pendingCue = undefined
@@ -208,7 +287,8 @@ export function mountChain(host: Host) {
         w.terminate()
         const ready: Print = data.result
         print = ready
-        player.change({ x: ready.out, sr: ready.sr, bpm: 120, gain: 1, start: 0, end: ready.out.length })
+        player.change(view(ready))
+        pair()
         if (pendingCue) cue(pendingCue.row, pendingCue.join)
         draw()
         info()
@@ -221,6 +301,7 @@ export function mountChain(host: Host) {
     info()
   }
   function paint() {
+    pair()
     name.value = chain.name
     control('undo').disabled = !history.length
     const focus = chain.scenes.findIndex((e) => e === editing)
@@ -266,6 +347,7 @@ export function mountChain(host: Host) {
       if (history.length > 20) history.shift()
     }
     cancel()
+    resetPair()
     print = undefined
     chain = next
     editing = target
@@ -307,6 +389,10 @@ export function mountChain(host: Host) {
     const scenes = chain.scenes.slice(),
       entry = scenes[i]
     switch (op) {
+      case 'takeA':
+      case 'takeB':
+        swapTake(op === 'takeA')
+        break
       case 'close':
         el.close()
         break
@@ -415,6 +501,8 @@ export function mountChain(host: Host) {
           if (history.length > 20) history.shift()
           control('undo').disabled = false
           chain = { ...chain, name: title }
+          resetPair()
+          if (print) player.change(view(print))
           cached = host.save(chain)
           info()
         }

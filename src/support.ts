@@ -5,7 +5,7 @@ export type Support = {
   pad: number
   sub: number
   tick: number
-  timbre: 'pluck' | 'brass' | 'whistle'
+  timbre: 'pluck' | 'brass' | 'whistle' | 'reed'
   phrase: 'echo' | 'lead' | 'offbeat' | 'answer'
   motif: number[] // 0..7, with 7 the next octave
   decay: number
@@ -72,6 +72,77 @@ function tickAt(buf: Float32Array, start: number, gain: number, sr: number, seed
     buf[start + j] += gain * edge * tail * (0.12 * metal + 0.055 * (w - prev))
     prev = w
     tail *= fade
+  }
+}
+
+// A broad, moving band-pass. Prewarp just the two endpoints, then interpolate
+// the TPT coefficient continuously. Each tongue stroke starts with a quiet bore.
+function formant(lowHz: number, highHz: number, width: number, sr: number) {
+  const low = Math.tan((Math.PI * lowHz) / sr)
+  const span = Math.tan((Math.PI * highHz) / sr) - low
+  let z1 = 0,
+    z2 = 0
+  return (x: number, opening: number) => {
+    const g = low + span * opening
+    const bp = (z1 + g * (x - z2)) / (1 + g * (g + width))
+    z2 += 2 * g * bp
+    z1 = 2 * bp - z1
+    return width * bp
+  }
+}
+
+function reedAt(
+  buf: Float32Array,
+  start: number,
+  length: number,
+  hz: number,
+  gain: number,
+  sr: number,
+  s: Support,
+  seed: number,
+  syllable: number,
+  degree: number,
+) {
+  const n = Math.min(length, buf.length - start)
+  if (n < 3) return
+  const { spread, decay } = s
+  const random = noise(seed)
+  const throat = formant(410, 1090, 0.52, sr)
+  const nose = formant(1130, 2250, 0.38, sr)
+  const step = (hz * 0.5) / sr
+  const attack = Math.min(0.24 * n, sr * 0.0034)
+  const release = Math.min(0.3 * n, sr * (0.006 + 0.014 * decay))
+  const catchTime = Math.min(0.48 * n, sr * (0.018 + 0.032 * spread))
+  const breathPhase = random()
+  const scoop = [0.32, -0.13, 0.18, 0.29][syllable] * (0.55 + spread)
+  let p = 0,
+    twin = 0,
+    air = 0,
+    pressure = 0
+  for (let j = 0; j < n; j++) {
+    const t = j / sr,
+      pos = j / (n - 1)
+    const onset = 1 - ramp(j / catchTime)
+    const fall = ramp((pos - 0.58) / 0.42)
+    const edge = ramp(j / attack) * ramp((n - 1 - j) / release)
+    air += 0.42 * (random() - air)
+    pressure += 0.034 * (air - pressure)
+    const flutter = sin(32 * t + breathPhase) + 2 * pressure
+    // Scoop into the note, stay pitched, then relax on the long final vowel.
+    const bend = 1 - scoop * onset - (syllable === 3 ? 0.29 : 0.075) * spread * fall
+    const rate = step * (bend + 0.008 * spread * flutter + 0.09 * pressure)
+    p += rate
+    twin += rate * (1 + spread * (0.022 + 0.014 * sin(19 * t)))
+    const mouth = (0.59 + (0.4 * degree) / 7) * (0.25 + 0.75 * ramp(pos / 0.36)) * (1 - 0.84 * fall)
+    // A pitched odd-harmonic core stays audible as the resonances cross
+    // partials. The offset reed and noisy tongue roughen only the edge.
+    const core = 0.83 * sin(p) + 0.39 * sin(2 * p + 0.06) + 0.55 * sin(3 * p)
+    const buzz = core + 0.36 * sin(5 * p) + 0.29 * sin(7 * p) + 0.19 * sin(11 * p) + 0.12 * sin(15 * p)
+    const fray = spread * (0.47 * sin(3 * twin) + 0.32 * sin(6 * twin + 0.14) + 0.21 * sin(9 * twin))
+    const jet = buzz + fray + air * (0.6 + 0.8 * onset + 0.5 * spread)
+    const voice = 0.38 * core + 0.43 * sin(p * 0.5 + 0.1) + 0.84 * throat(jet, mouth) + 0.77 * nose(jet, mouth)
+    const level = (1 - (0.52 - 0.4 * decay) * pos) * (1 + 0.09 * spread * flutter)
+    buf[start + j] += edge * gain * level * 0.56 * Math.tanh(0.79 * voice)
   }
 }
 
@@ -166,7 +237,8 @@ function answer(
     const stop = Math.round(duration * (offbeat ? 1 : timing[i + 1] / 12))
     const length = Math.round((stop - on) * (0.59 + 0.41 * s.decay))
     const gain = velocity * s.pluck * (i === 0 || i === 3 ? 1 : 0.82)
-    pluckAt(buf, start + on, length, hz, gain, sr, s, seed + i * 1871)
+    if (s.timbre === 'reed') reedAt(buf, start + on, length, hz, gain, sr, s, seed + i * 1871, i, degree)
+    else pluckAt(buf, start + on, length, hz, gain, sr, s, seed + i * 1871)
   }
 }
 

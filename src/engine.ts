@@ -95,6 +95,7 @@ function copyInto(
 export function voiceAt(s: Score, h: Hit): Voice {
   const patch = h.source === 'zaag' || h.source === 'krach' ? defaultVoice(h.source) : s.voice
   const v = { ...patch, curve: curveFor(patch, h) }
+  if (v.throat) v.throat *= h.diction
   if (h.action === 'flutter') v.flutter = Math.max(0.84, v.flutter)
   if (h.action === 'hollow') v.split = Math.max(0.55, v.split)
   if (h.action === 'reply') v.whistle = Math.max(0.32, v.whistle)
@@ -130,6 +131,37 @@ function upperSlice(upper: Float32Array, sr: number, pump: number, repeats: numb
   const wave = upper.slice(offset)
   const fade = Math.min(wave.length, Math.round(0.001 * sr))
   for (let j = 0; j < fade; j++) wave[j] *= 0.5 - 0.5 * Math.cos((Math.PI * j) / fade)
+  return wave
+}
+
+// A Hold carves the continuing upper in place on the score clock. The
+// source may itself be a repeated slice. Copy it only on the first overlap
+// and preserve its length so the normal tail cut still tapers correctly.
+function chopHolds(src: Float32Array, start: number, length: number, s: Score, first: number, held: number) {
+  const end = Math.min(length, src.length)
+  const ease = (x: number) => x * x * (3 - 2 * x)
+  let wave = src
+  for (let beat = first; beat < first + held; beat++) {
+    const { chop, repeats } = s.hits[beat]
+    if (!chop) continue
+    const edge = (k: number) => frame(beat * ticks + (k * ticks) / repeats, s.sr, s.bpm) - start
+    if (edge(0) >= end || edge(repeats) <= 0) continue
+    if (wave === src) wave = src.slice()
+    for (let k = 0; k < repeats; k++) {
+      const a = edge(k),
+        b = edge(k + 1),
+        size = b - a
+      // A rounded shoulder, a short pocket, then a faster opening that
+      // reaches unity at the next subdivision, including the last seam.
+      const close = a + Math.round(size * 0.41)
+      const fall = Math.max(1, Math.round(size * 0.19))
+      const rise = Math.max(1, Math.round(Math.min(size * 0.09, s.sr * 0.003)))
+      for (let j = Math.max(0, close); j < Math.min(end, b); j++) {
+        const dip = Math.min(1, (j - close) / fall, (b - 1 - j) / rise)
+        wave[j] *= 1 - chop * ease(dip)
+      }
+    }
+  }
   return wave
 }
 export function render(s: Score) {
@@ -201,7 +233,7 @@ export function render(s: Score) {
         beatFrames,
         hz,
         chordHz: ch.hz,
-          upperPitch: h.upperPitch,
+        upperPitch: h.upperPitch,
         seed: h.seed,
       })
     const base = make(Math.max(count, Math.round(sr * 0.045)))
@@ -209,6 +241,7 @@ export function render(s: Score) {
     const write = (name: Lane, from: Float32Array, start: number, limit: number, scale = 1, wrap = false) => {
       const len = Math.max(0, Math.round(limit)),
         fade = Math.round((name === 'body' ? 0.008 : 0.0025) * sr)
+      if (name === 'upper' && held) from = chopHolds(from, start, len, s, i + 1, held)
       copyInto(dry[name], from, start, len, e.velocity * scale, fade, wrap)
       if (joint) copyInto(joint, from, start - e.start, len, e.velocity * scale, fade)
     }

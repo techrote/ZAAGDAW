@@ -363,7 +363,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
         card(
           title('Call & response', btn('markReply', 'Place reply', 'Plus'), 'Blend') +
             grid(
-              select('support.timbre', 'Timbre', ['pluck', 'brass', 'whistle'], p.timbre) +
+              select('support.timbre', 'Timbre', ['pluck', 'brass', 'whistle', 'reed'], p.timbre) +
                 select(
                   'support.phrase',
                   'Play',
@@ -618,7 +618,7 @@ export function sequencer(s: Score, ui: UI) {
           turn: 'Turn',
           upper: 'Roll',
           front: 'Smack',
-          hold: 'Hold',
+          hold: x.chop > 0 ? 'Chop ×' + x.repeats : 'Hold',
           reply: 'Reply',
           hollow: 'Hollow',
           cut: 'Cut',

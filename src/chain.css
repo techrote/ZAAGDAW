@@ -190,6 +190,20 @@
 #arrange .chainHelp {
   line-height: 1.4;
 }
+#arrange #chainPair {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+#arrange #chainPair small {
+  color: var(--mint);
+  margin-right: 6px;
+}
+#arrange #chainPair .foot {
+  margin-left: 4px;
+  font-size: 12px;
+}
 #arrange #chainStatus {
   display: block;
   color: var(--mint);

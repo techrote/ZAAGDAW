@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
-import { songs } from '../src/songs.ts'
+import { songs, priorSongs } from '../src/songs.ts'
 
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome', args: ['--mute-audio'] })
 try {
@@ -66,9 +66,25 @@ try {
     assert.equal(await rows.count(), bank[i].scenes.length)
     assert.deepEqual(JSON.parse((await download('save')).buffer), bank[i])
     await checkWav(bank[i])
+    await page.waitForFunction(() => document.querySelector('#pairNote').textContent === 'LEVEL MATCHED')
+    await rows.nth(1).locator('.chainTitle').click()
+    await act('play')
+    const position = () => page.locator('#chainNeedle').evaluate((x) => parseFloat(x.style.left))
+    const t = await position()
+    assert.ok(t > 10)
+    await act('takeA')
+    assert.ok((await position()) >= t - 0.1)
+    const old = priorSongs()[i]
+    old.name += ' · 0.3'
+    assert.deepEqual(JSON.parse((await download('save')).buffer), old)
+    await checkWav(old)
+    await act('takeB')
+    assert.ok((await position()) > t)
+    assert.deepEqual(JSON.parse((await download('save')).buffer), bank[i])
+    await act('stop')
   }
 
-  // Edit a repeated row that carries into its neighbour. Protect the whole
+  // Edit a row that carries into its neighbour. Protect the whole
   // chain until Update, including the independent reprise of this scene.
   const expected = structuredClone(bank[0])
   const score = expected.scenes[1].score
@@ -84,6 +100,7 @@ try {
   await open()
   assert.deepEqual(JSON.parse((await download('save')).buffer), bank[0])
   await act('update')
+  assert.equal(await page.locator('#chainPair').isVisible(), false)
   const saved = await download('save')
   assert.deepEqual(JSON.parse(saved.buffer), expected)
   await checkWav(expected)
@@ -95,7 +112,7 @@ try {
   await page.waitForFunction((name) => document.querySelector('#chainName').value === name, expected.name)
   assert.deepEqual(JSON.parse((await download('save')).buffer), expected)
   assert.deepEqual(errors, [])
-  console.log('Offline songs, row update, WAV length, autosave and JSON reload passed')
+  console.log('Offline songs, matched A/B in place, row update, WAV length, autosave and JSON reload passed')
 } finally {
   await browser.close()
 }
