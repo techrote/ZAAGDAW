@@ -2,6 +2,7 @@ import { driveDelta, type Drive } from './grind.ts'
 import { Resonance } from './resonance.ts'
 import { impact } from './impact.ts'
 import { Throat } from './throat.ts'
+import { playGestures, raspCarrier, type GestureSpan } from './gesture.ts'
 
 // Neutral settings preserve the first edition, including its original envelope.
 export const extension = {
@@ -14,6 +15,7 @@ export const extension = {
   throat: 0,
   flow: 0,
   pulseRatio: 1,
+  shove: 0,
 }
 
 export type Voice = Drive &
@@ -47,6 +49,7 @@ export type Strike = {
   hz: number
   chordHz: number[]
   upperPitch?: number
+  gestures?: GestureSpan[]
   seed: number
 }
 
@@ -174,6 +177,15 @@ export function synthesize(v: Voice, p: Strike): Hit {
     body = new Float32Array(n),
     upper = new Float32Array(n)
   const bus = new Float32Array(n)
+  const spans = p.gestures?.filter(
+    ({ gesture }) =>
+      gesture.articulation.some((x) => x !== 0) ||
+      gesture.resonance.some((x) => x !== 0.5) ||
+      gesture.grit.some((x) => x !== 0.5),
+  )
+  const gestureSource = spans?.length ? new Float32Array(n) : null
+  const shove = v.shove ? new Float32Array(Math.min(n, Math.round(0.1 * sr))) : null
+  const thump = Math.max(1, Math.round(134 / hz))
   const bank = makeBank(seed)
   const cluster = v.focus ? new Resonance() : null
   // Isolated from the front RNG. Aperiodic motion is restricted to the
@@ -337,6 +349,14 @@ export function synthesize(v: Voice, p: Strike): Hit {
       raw += v.throat * (voice - 0.79 * raw)
     }
     const angle = TAU * loPhase
+    if (shove && i < shove.length) {
+      // Lock the short punch to a low-mid harmonic of the actual body,
+      // including its initial pitch sweep. It never restarts on a hold.
+      const ring = angle * thump
+      const knock = Math.sin(ring) + 0.34 * Math.sin(2 * ring + 0.27) + 0.21 * Math.sin(3 * ring)
+      const level = smooth((t - 0.015) / 0.009) * smooth((0.1 - t) / 0.069)
+      shove[i] = v.shove * level * smooth((n - 1 - i) / backFade) * 0.82 * knock
+    }
     const bass = Math.sin(angle)
     const third = bass * (3 - 4 * bass * bass)
     const fifth = bass * (5 + bass * bass * (-20 + 16 * bass * bass))
@@ -403,13 +423,20 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const swell = 1 + v.bloom * (1.46 * smooth(i / rise) - 0.68)
     upper[i] =
       (torn ? 0.194 : 0.191) * raw * amp * envelope * end * swell * (1 + v.focus * (torn ? 0.15 : 0.38))
+    if (gestureSource)
+      gestureSource[i] = 0.19 * raspCarrier(hiPhase, topHz, sr, t) * amp * envelope * end * swell
     loPhase = (loPhase + freq / sr) % 1
     hiPhase = (hiPhase + topHz / sr) % 1
   }
 
   if (v.impact) impact(front, sr, v.color, v.impact)
+  if (shove) for (let i = 0; i < shove.length; i++) front[i] += shove[i]
+  const joint = v.routing === 'joint'
+  // The independent drive uses a zero-phase filter. Edit after that stage
+  // to keep its filter tails from bleeding across the gesture boundaries.
+  // Joint drive must instead receive the complete performed upper.
+  if (joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr)
   if (v.routing !== 'dry' && v.mix) {
-    const joint = v.routing === 'joint'
     if (joint) for (let i = 0; i < n; i++) bus[i] = front[i] + body[i] + upper[i]
     // Use the internal oscillator, before the sequencer's independent
     // body gate. A hollow hit can still have the same ripped surface.
@@ -421,6 +448,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
       else upper[i] += fx[i] * trim
     }
   }
+  if (!joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr)
   // Level is a listening control. Keep filtering and shaping exactly as in a
   // flat pass, then apply a playback envelope instead of modulating the drive.
   if (v.mode === 'level') {

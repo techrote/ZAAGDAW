@@ -7,7 +7,7 @@ import { chainArchive } from './chainPrint.ts'
 import { songGains } from './songAB.ts'
 type Job =
   | { score: Score; id: number; zip?: boolean; extra?: boolean }
-  | { id: number; chain: Chain; zip?: boolean; matchWith?: Float32Array }
+  | { id: number; chain: Chain; zip?: boolean; matchWith?: Float32Array; ranges?: [number, number][] }
 self.onmessage = (e: MessageEvent<Job>) => {
   const { id } = e.data
   try {
@@ -18,7 +18,11 @@ self.onmessage = (e: MessageEvent<Job>) => {
         return
       }
       const result = renderChain(e.data.chain)
-      const gains = e.data.matchWith ? songGains(e.data.matchWith, result.out, result.sr) : undefined
+      const { matchWith, ranges } = e.data
+      const gains =
+        matchWith && ranges
+          ? ranges.map(([a, b]) => songGains(matchWith.subarray(a, b), result.out.subarray(a, b), result.sr))
+          : undefined
       self.postMessage({ id, result, gains }, { transfer: [result.out.buffer] })
       return
     }

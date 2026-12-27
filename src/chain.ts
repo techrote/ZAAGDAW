@@ -1,4 +1,4 @@
-import { db, frame, master, render, ticks } from './engine.ts'
+import { db, frame, master, render, schedule, ticks } from './engine.ts'
 import { lanes, validate, type Score } from './score.ts'
 import type { Lanes } from './mixer.ts'
 
@@ -34,7 +34,7 @@ export function validateChain(c: Chain): Chain {
 // Render only one entry at a time. A loop normally prints the final drag
 // across its own opening. Lift that contribution out for the first pass,
 // retain it on repeats, and route it forward on an outgoing carry.
-function material(s: Score, overlap: number, print: boolean) {
+function material(s: Score, overlap: number, print: boolean, canCarry: boolean) {
   const { out: loop, pre, stems } = render(s)
   const parts = print ? stems : undefined
   const opening = pre.slice(0, overlap)
@@ -49,10 +49,16 @@ function material(s: Score, overlap: number, print: boolean) {
   // Take the difference before the safety knee so the old opening cannot
   // compress a tail now destined for a completely different downbeat.
   const gain = db(s.master)
-  const tail = pre.subarray(0, count).map((x, i) => (x - plain.pre[i]) * gain)
+  // A pin at the top of the source protects its repeats. The final pass
+  // instead answers to the pin in the destination.
+  const free =
+    canCarry && s.hits[0].pinAttack
+      ? render({ ...s, hits: s.hits.map((h, i) => (i ? h : { ...h, pinAttack: false })) })
+      : undefined
+  const tail = (free?.pre ?? pre).subarray(0, count).map((x, i) => (x - plain.pre[i]) * gain)
   const prefix = print ? ({} as Lanes) : undefined
   if (prefix) for (const name of lanes) prefix[name] = plain.stems[name].slice(0, count)
-  return { loop, opening, clean, tail, parts, prefix }
+  return { loop, opening, clean, tail, parts, prefix, free }
 }
 
 export function renderChain(c: Chain): { out: Float32Array; sr: number; starts: number[] } {
@@ -93,11 +99,22 @@ function assemble(c: Chain, stems?: Lanes) {
   let carry: Float32Array | undefined
   let tails: Lanes | undefined
   for (const [i, { score, repeat, transition }] of c.scenes.entries()) {
-    const { loop, opening, clean, tail, parts, prefix } = material(score, carry?.length ?? 0, !!stems)
+    const next = transition === 'carry' ? c.scenes[i + 1]?.score : undefined
+    const barrier = next
+      ? (schedule(next).find((event, k) => next.hits[k].pinAttack && event.velocity > 0)?.start ?? Infinity)
+      : 0
+    const { loop, opening, clean, tail, parts, prefix, free } = material(
+      score,
+      carry?.length ?? 0,
+      !!stems,
+      barrier > 0,
+    )
     const wraps = tail?.some((x) => x !== 0)
     let pos = starts[i]
     for (let j = 0; j < repeat; j++) {
       out.set(loop, pos)
+      const exit = free && j === repeat - 1 ? free : undefined
+      if (exit) out.set(exit.out.subarray(-release), pos + loop.length - release)
       if (stems && parts) {
         for (const name of lanes) {
           const gain = score.levels[name] * db(score.master)
@@ -107,6 +124,8 @@ function assemble(c: Chain, stems?: Lanes) {
           const first = j === 0 && prefix ? prefix[name] : undefined
           if (first) for (let k = 0; k < first.length; k++) dst[pos + k] = first[k] * gain
           for (let k = first?.length ?? 0; k < src.length; k++) dst[pos + k] = src[k] * gain
+          if (exit)
+            for (let k = src.length - release; k < src.length; k++) dst[pos + k] = exit.stems[name][k] * gain
         }
       }
       if (!j) {
@@ -131,13 +150,16 @@ function assemble(c: Chain, stems?: Lanes) {
               for (let k = 0; k < src.length; k++) dst[pos + k] += src[k]
             }
         }
-      } else if (!wraps && Math.abs(loop[0] - loop[loop.length - 1]) > 0.0001) {
+      } else if (
+        (!wraps || (score.hits[0].pinAttack && !score.hits[0].offset)) &&
+        Math.abs(loop[0] - loop[loop.length - 1]) > 0.0001
+      ) {
         ramp(pos - 1, -1, release)
         ramp(pos, 1, attack)
       }
       pos += loop.length
     }
-    carry = transition === 'carry' && i + 1 < c.scenes.length && wraps ? tail : undefined
+    carry = barrier && wraps ? tail : undefined
     tails = undefined
     if (carry && parts && prefix) {
       // Subtract post-duck taps individually, including the joint bus and
@@ -145,9 +167,18 @@ function assemble(c: Chain, stems?: Lanes) {
       tails = {} as Lanes
       for (const name of lanes) {
         const gain = score.levels[name] * db(score.master)
-        const src = parts[name]
+        const src = (free?.stems ?? parts)[name]
         tails[name] = prefix[name].map((x, k) => (src[k] - x) * gain)
       }
+    }
+    if (carry && barrier < carry.length) {
+      const trim = (src: Float32Array) => {
+        const cut = src.subarray(0, barrier)
+        for (let n = 0; n < Math.min(release, barrier); n++) cut[barrier - 1 - n] *= fade(n, release)
+        return cut
+      }
+      carry = trim(carry)
+      if (tails) for (const name of lanes) tails[name] = trim(tails[name])
     }
     if (!carry) ramp(pos - 1, -1, release)
   }

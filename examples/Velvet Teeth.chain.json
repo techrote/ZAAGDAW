@@ -9,17 +9,18 @@
         "bpm": 174,
         "sr": 48000,
         "seed": 45,
-        "revision": 4,
+        "revision": 5,
         "voice": {
           "mass": 0.95,
           "smack": 0.71,
-          "focus": 0.87,
-          "pump": 0.84,
+          "focus": 0.73,
+          "pump": 0.73,
           "coupling": 0.14,
-          "impact": 0.87,
-          "throat": 0.36,
-          "flow": 0.25,
+          "impact": 0.77,
+          "throat": 0.65,
+          "flow": 0.35,
           "pulseRatio": 1,
+          "shove": 0.7,
           "color": "zaag",
           "sweep": 0.8,
           "click": 0.18,
@@ -29,7 +30,7 @@
           "tear": 0.9,
           "bloom": 0.16,
           "split": 0.21,
-          "whistle": 0,
+          "whistle": 0.09,
           "drive": 0.64,
           "fold": 0.12,
           "bias": 0.57,
@@ -47,26 +48,26 @@
           "mode": "weights",
           "curveMs": 0,
           "curve": [
-            0.14285714285714285,
-            0.2857142857142857,
-            0.8571428571428571,
-            0.42857142857142855
+            0.08,
+            0.23,
+            0.88,
+            0.16
           ]
         },
         "support": {
-          "pluck": 0.96,
+          "pluck": 0.74,
           "pad": 0.29,
           "sub": 0,
-          "tick": 0.57,
+          "tick": 0.38,
           "timbre": "pluck",
           "phrase": "answer",
           "motif": [
-            1,
+            0,
             2,
-            6,
-            3
+            4,
+            0
           ],
-          "decay": 0.72,
+          "decay": 0.55,
           "spread": 0.43
         },
         "harmony": {
@@ -168,7 +169,7 @@
         "hits": [
           {
             "id": "h0",
-            "action": "cut",
+            "action": "turn",
             "source": "patch",
             "locked": true,
             "velocity": 1,
@@ -179,15 +180,138 @@
             "offset": 0,
             "bend": 0,
             "upperPitch": 0,
-            "diction": 0.18,
+            "diction": 1,
             "chop": 0,
-            "curve": null,
+            "gesture": {
+              "resonance": [
+                0.28,
+                0.34,
+                0.82,
+                0.63
+              ],
+              "grit": [
+                0.73,
+                0.84,
+                0.55,
+                0.33
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": true,
+            "curve": [
+              0.09,
+              0.11,
+              0.36,
+              0.43
+            ],
             "seed": 45,
             "repeats": 3
           },
           {
             "id": "h1",
-            "action": "rest",
+            "action": "open",
+            "source": "patch",
+            "locked": false,
+            "velocity": 0.94,
+            "length": 1,
+            "body": 1,
+            "tail": 0.77,
+            "attack": false,
+            "offset": 0,
+            "bend": 0,
+            "upperPitch": 3,
+            "diction": 1,
+            "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
+            "curve": [
+              0.34,
+              0.39,
+              0.72,
+              0.61
+            ],
+            "seed": 45,
+            "repeats": 3
+          },
+          {
+            "id": "h2",
+            "action": "hollow",
+            "source": "patch",
+            "locked": false,
+            "velocity": 1.07,
+            "length": 1,
+            "body": 1,
+            "tail": 0.86,
+            "attack": true,
+            "offset": 0,
+            "bend": 0,
+            "upperPitch": 7,
+            "diction": 0.88,
+            "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.4,
+                0.71,
+                0.94,
+                0.4
+              ],
+              "grit": [
+                0.6,
+                0.62,
+                0.24,
+                0.12
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
+            "curve": [
+              0.69,
+              0.75,
+              0.96,
+              0.62
+            ],
+            "seed": 45,
+            "repeats": 3
+          },
+          {
+            "id": "h3",
+            "action": "close",
+            "source": "patch",
+            "locked": false,
+            "velocity": 1.08,
+            "length": 1,
+            "body": 1,
+            "tail": 0.66,
+            "attack": true,
+            "offset": 0,
+            "bend": 0,
+            "upperPitch": 0,
+            "diction": 1,
+            "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
+            "curve": [
+              0.37,
+              0.31,
+              0.19,
+              0.1
+            ],
+            "seed": 45,
+            "repeats": 3
+          },
+          {
+            "id": "h4",
+            "action": "turn",
             "source": "patch",
             "locked": false,
             "velocity": 1,
@@ -200,70 +324,15 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
-            "curve": null,
-            "seed": 45,
-            "repeats": 3
-          },
-          {
-            "id": "h2",
-            "action": "plain",
-            "source": "patch",
-            "locked": false,
-            "velocity": 1,
-            "length": 1,
-            "body": 1,
-            "tail": 1,
-            "attack": true,
-            "offset": 0,
-            "bend": 0,
-            "upperPitch": 0,
-            "diction": 0.18,
-            "chop": 0,
-            "curve": null,
-            "seed": 45,
-            "repeats": 3
-          },
-          {
-            "id": "h3",
-            "action": "reply",
-            "source": "patch",
-            "locked": false,
-            "velocity": 1,
-            "length": 1,
-            "body": 1,
-            "tail": 0.38,
-            "attack": false,
-            "offset": 0,
-            "bend": 0,
-            "upperPitch": 0,
-            "diction": 0.44,
-            "chop": 0,
-            "curve": null,
-            "seed": 45,
-            "repeats": 3
-          },
-          {
-            "id": "h4",
-            "action": "cut",
-            "source": "patch",
-            "locked": false,
-            "velocity": 1,
-            "length": 1,
-            "body": 1,
-            "tail": 1,
-            "attack": true,
-            "offset": 0,
-            "bend": 0,
-            "upperPitch": 0,
-            "diction": 0.18,
-            "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
           },
           {
             "id": "h5",
-            "action": "rest",
+            "action": "hold",
             "source": "patch",
             "locked": false,
             "velocity": 1,
@@ -276,6 +345,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.46,
+                0.88,
+                0.26,
+                0.12
+              ],
+              "grit": [
+                0.43,
+                0.38,
+                0.77,
+                0.2
+              ],
+              "articulation": [
+                0,
+                0.03,
+                0.62,
+                0.84
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -295,6 +385,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -314,13 +406,15 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
           },
           {
             "id": "h8",
-            "action": "plain",
+            "action": "turn",
             "source": "patch",
             "locked": false,
             "velocity": 1,
@@ -331,47 +425,87 @@
             "offset": 0,
             "bend": 0,
             "upperPitch": 0,
-            "diction": 0.18,
+            "diction": 1,
             "chop": 0,
-            "curve": null,
+            "gesture": null,
+            "pinAttack": false,
+            "curve": [
+              0.09,
+              0.11,
+              0.36,
+              0.43
+            ],
             "seed": 45,
             "repeats": 3
           },
           {
             "id": "h9",
-            "action": "plain",
+            "action": "open",
             "source": "patch",
             "locked": false,
             "velocity": 1,
             "length": 1,
             "body": 1,
-            "tail": 1,
-            "attack": true,
+            "tail": 0.8,
+            "attack": false,
             "offset": 0,
             "bend": 0,
-            "upperPitch": 0,
-            "diction": 0.18,
+            "upperPitch": 3,
+            "diction": 0.9,
             "chop": 0,
-            "curve": null,
+            "gesture": null,
+            "pinAttack": false,
+            "curve": [
+              0.34,
+              0.39,
+              0.72,
+              0.61
+            ],
             "seed": 45,
             "repeats": 3
           },
           {
             "id": "h10",
-            "action": "cut",
+            "action": "hollow",
             "source": "patch",
             "locked": false,
             "velocity": 1,
             "length": 1,
             "body": 1,
-            "tail": 1,
+            "tail": 0.7,
             "attack": true,
             "offset": 0,
             "bend": 0,
-            "upperPitch": 0,
-            "diction": 0.18,
+            "upperPitch": 7,
+            "diction": 0.85,
             "chop": 0,
-            "curve": null,
+            "gesture": {
+              "resonance": [
+                0.4,
+                0.71,
+                0.94,
+                0.4
+              ],
+              "grit": [
+                0.6,
+                0.62,
+                0.24,
+                0.12
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
+            "curve": [
+              0.69,
+              0.75,
+              0.96,
+              0.62
+            ],
             "seed": 45,
             "repeats": 3
           },
@@ -390,6 +524,8 @@
             "upperPitch": 0,
             "diction": 0.44,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -409,6 +545,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": [
               0.12,
               0.24,
@@ -433,6 +571,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -452,6 +592,8 @@
             "upperPitch": 0,
             "diction": 0.32,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -471,6 +613,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -489,9 +633,9 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1.14,
-          "body": 1,
-          "upper": 0.56,
+          "front": 1.02,
+          "body": 1.06,
+          "upper": 1.02,
           "bus": 1,
           "sample": 1,
           "pluck": 1,
@@ -499,7 +643,7 @@
           "sub": 1,
           "tick": 1
         },
-        "master": -8.1,
+        "master": -8.55,
         "safety": true,
         "clip": null
       },
@@ -513,17 +657,18 @@
         "bpm": 174,
         "sr": 48000,
         "seed": 45,
-        "revision": 4,
+        "revision": 5,
         "voice": {
           "mass": 0.95,
           "smack": 0.71,
           "focus": 0.87,
           "pump": 0.84,
           "coupling": 0.14,
-          "impact": 0.87,
+          "impact": 0.77,
           "throat": 0.67,
-          "flow": 0.25,
+          "flow": 0.35,
           "pulseRatio": 1.5,
+          "shove": 0.82,
           "color": "zaag",
           "sweep": 0.8,
           "click": 0.18,
@@ -685,6 +830,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.38,
+                0.44,
+                0.59,
+                0.75
+              ],
+              "grit": [
+                0.62,
+                0.84,
+                0.66,
+                0.48
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": true,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -704,6 +870,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.75,
+                0.93,
+                0.57,
+                0.16
+              ],
+              "grit": [
+                0.48,
+                0.27,
+                0.12,
+                0.17
+              ],
+              "articulation": [
+                0,
+                0,
+                0.21,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -715,14 +902,16 @@
             "locked": false,
             "velocity": 1,
             "length": 1,
-            "body": 1,
-            "tail": 1,
-            "attack": false,
+            "body": 0.97,
+            "tail": 0.85,
+            "attack": true,
             "offset": 0,
             "bend": 0,
-            "upperPitch": 0,
-            "diction": 0.18,
+            "upperPitch": 3,
+            "diction": 0.46,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -735,13 +924,15 @@
             "velocity": 0.9,
             "length": 1,
             "body": 0.96,
-            "tail": 0.56,
+            "tail": 0.49,
             "attack": true,
             "offset": 0,
             "bend": 0,
-            "upperPitch": 0,
+            "upperPitch": 7,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -761,6 +952,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.28,
+                0.52,
+                0.9,
+                0.24
+              ],
+              "grit": [
+                0.59,
+                0.8,
+                0.38,
+                0.23
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -780,6 +992,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -799,6 +1013,27 @@
             "upperPitch": 3,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.4,
+                0.37,
+                0.82,
+                0.98
+              ],
+              "grit": [
+                0.75,
+                0.6,
+                0.21,
+                0.08
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": [
               0.22,
               0.29,
@@ -823,7 +1058,14 @@
             "upperPitch": 7,
             "diction": 0.44,
             "chop": 0,
-            "curve": null,
+            "gesture": null,
+            "pinAttack": false,
+            "curve": [
+              0,
+              0.2857142857142857,
+              0.5714285714285714,
+              0
+            ],
             "seed": 45,
             "repeats": 3
           },
@@ -842,6 +1084,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.75,
+                0.28,
+                0.38,
+                0.73
+              ],
+              "grit": [
+                0.4,
+                0.91,
+                0.74,
+                0.49
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": [
               0.8,
               0.09,
@@ -866,6 +1129,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.73,
+                0.91,
+                0.74,
+                0.23
+              ],
+              "grit": [
+                0.49,
+                0.35,
+                0.75,
+                0.24
+              ],
+              "articulation": [
+                0,
+                0.19,
+                0.79,
+                0.32
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -885,6 +1169,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -904,6 +1190,8 @@
             "upperPitch": -4,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -923,6 +1211,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.25,
+                0.39,
+                0.83,
+                0.2
+              ],
+              "grit": [
+                0.72,
+                0.63,
+                0.42,
+                0.17
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": [
               0.07,
               0.18,
@@ -947,6 +1256,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -966,6 +1277,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -985,6 +1298,8 @@
             "upperPitch": -2,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": [
               0.8,
               0.23,
@@ -1008,17 +1323,17 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1.14,
-          "body": 1,
+          "front": 1.02,
+          "body": 1.06,
           "upper": 1.12,
           "bus": 1,
           "sample": 1,
-          "pluck": 0.87,
+          "pluck": 0.71,
           "pad": 1,
           "sub": 1,
           "tick": 1
         },
-        "master": -8.1,
+        "master": -8.55,
         "safety": true,
         "clip": null
       },
@@ -1032,17 +1347,18 @@
         "bpm": 174,
         "sr": 48000,
         "seed": 45,
-        "revision": 4,
+        "revision": 5,
         "voice": {
           "mass": 0.95,
           "smack": 0.71,
           "focus": 0.87,
           "pump": 0.84,
           "coupling": 0.14,
-          "impact": 0.87,
+          "impact": 0.77,
           "throat": 0.67,
-          "flow": 0.25,
+          "flow": 0.35,
           "pulseRatio": 1.5,
+          "shove": 0.82,
           "color": "zaag",
           "sweep": 0.8,
           "click": 0.18,
@@ -1089,7 +1405,7 @@
             6,
             3
           ],
-          "decay": 0.82,
+          "decay": 0.74,
           "spread": 0.69
         },
         "harmony": {
@@ -1204,6 +1520,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.38,
+                0.44,
+                0.59,
+                0.75
+              ],
+              "grit": [
+                0.62,
+                0.84,
+                0.66,
+                0.48
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1223,6 +1560,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.75,
+                0.93,
+                0.57,
+                0.16
+              ],
+              "grit": [
+                0.48,
+                0.27,
+                0.12,
+                0.17
+              ],
+              "articulation": [
+                0,
+                0,
+                0.21,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1234,14 +1592,16 @@
             "locked": false,
             "velocity": 1,
             "length": 1,
-            "body": 1,
-            "tail": 1,
-            "attack": false,
+            "body": 0.97,
+            "tail": 0.85,
+            "attack": true,
             "offset": 0,
             "bend": 0,
-            "upperPitch": 0,
-            "diction": 0.18,
+            "upperPitch": 3,
+            "diction": 0.46,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1254,13 +1614,15 @@
             "velocity": 0.9,
             "length": 1,
             "body": 0.96,
-            "tail": 0.56,
+            "tail": 0.49,
             "attack": true,
             "offset": 0,
             "bend": 0,
-            "upperPitch": 0,
+            "upperPitch": 7,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1280,6 +1642,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.28,
+                0.52,
+                0.9,
+                0.24
+              ],
+              "grit": [
+                0.59,
+                0.8,
+                0.38,
+                0.23
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1299,49 +1682,29 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
           },
           {
             "id": "h6",
-            "action": "open",
-            "source": "patch",
-            "locked": false,
-            "velocity": 1,
-            "length": 1.48,
-            "body": 1,
-            "tail": 0.66,
-            "attack": false,
-            "offset": 0,
-            "bend": 0,
-            "upperPitch": 3,
-            "diction": 1,
-            "chop": 0,
-            "curve": [
-              0.22,
-              0.29,
-              0.86,
-              0.97
-            ],
-            "seed": 45,
-            "repeats": 3
-          },
-          {
-            "id": "h7",
             "action": "reply",
             "source": "patch",
             "locked": false,
             "velocity": 1,
             "length": 1,
             "body": 1,
-            "tail": 0.4,
+            "tail": 0.57,
             "attack": false,
-            "offset": 0,
+            "offset": 30,
             "bend": 0,
             "upperPitch": 7,
             "diction": 0.44,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": [
               0.18,
               0.76,
@@ -1350,6 +1713,27 @@
             ],
             "seed": 45,
             "repeats": 3
+          },
+          {
+            "id": "h7",
+            "action": "front",
+            "source": "patch",
+            "locked": false,
+            "velocity": 0.92,
+            "length": 1,
+            "body": 0.58,
+            "tail": 0.07,
+            "attack": true,
+            "offset": 12,
+            "bend": 0,
+            "upperPitch": 0,
+            "diction": 1,
+            "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
+            "curve": null,
+            "seed": 45,
+            "repeats": 2
           },
           {
             "id": "h8",
@@ -1366,6 +1750,27 @@
             "upperPitch": 3,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.75,
+                0.28,
+                0.38,
+                0.73
+              ],
+              "grit": [
+                0.4,
+                0.91,
+                0.74,
+                0.49
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": [
               0.18,
               0.76,
@@ -1390,9 +1795,30 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.73,
+                0.63,
+                0.44,
+                0.16
+              ],
+              "grit": [
+                0.49,
+                0.51,
+                0.64,
+                0.16
+              ],
+              "articulation": [
+                0.08,
+                0.73,
+                0.86,
+                0.13
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
-            "repeats": 3
+            "repeats": 4
           },
           {
             "id": "h10",
@@ -1409,6 +1835,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1428,6 +1856,8 @@
             "upperPitch": -4,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": [
               0.98,
               0.49,
@@ -1452,6 +1882,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.25,
+                0.39,
+                0.83,
+                0.2
+              ],
+              "grit": [
+                0.72,
+                0.63,
+                0.42,
+                0.17
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": [
               0.07,
               0.18,
@@ -1476,6 +1927,8 @@
             "upperPitch": 7,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1495,6 +1948,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 2
@@ -1514,6 +1969,27 @@
             "upperPitch": 5,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.16,
+                0.74,
+                0.87,
+                0.44
+              ],
+              "grit": [
+                0.62,
+                0.52,
+                0.18,
+                0.4
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": [
               0.08,
               0.77,
@@ -1537,17 +2013,17 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1.14,
-          "body": 1,
+          "front": 1.02,
+          "body": 1.06,
           "upper": 1.12,
           "bus": 1,
           "sample": 1,
-          "pluck": 0.87,
+          "pluck": 0.93,
           "pad": 1,
           "sub": 1,
           "tick": 1
         },
-        "master": -8.1,
+        "master": -8.55,
         "safety": true,
         "clip": null
       },
@@ -1561,17 +2037,18 @@
         "bpm": 174,
         "sr": 48000,
         "seed": 45,
-        "revision": 4,
+        "revision": 5,
         "voice": {
           "mass": 0.95,
           "smack": 0.71,
           "focus": 0.87,
           "pump": 0.84,
           "coupling": 0.14,
-          "impact": 0.87,
+          "impact": 0.77,
           "throat": 0.51,
-          "flow": 0.4,
+          "flow": 0.35,
           "pulseRatio": 1,
+          "shove": 0.6,
           "color": "zaag",
           "sweep": 0.8,
           "click": 0.18,
@@ -1606,7 +2083,7 @@
           ]
         },
         "support": {
-          "pluck": 0.96,
+          "pluck": 0.75,
           "pad": 0.46,
           "sub": 0,
           "tick": 0.57,
@@ -1733,6 +2210,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1752,6 +2231,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1771,6 +2252,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1790,6 +2273,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1809,6 +2294,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1828,6 +2315,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1847,6 +2336,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 2
@@ -1866,6 +2357,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1885,7 +2378,33 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
-            "curve": null,
+            "gesture": {
+              "resonance": [
+                0.31,
+                0.43,
+                0.6,
+                0.68
+              ],
+              "grit": [
+                0.22,
+                0.42,
+                0.84,
+                0.88
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
+            "curve": [
+              0.03,
+              0.47,
+              0.97,
+              0.17
+            ],
             "seed": 45,
             "repeats": 3
           },
@@ -1904,9 +2423,30 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.68,
+                0.81,
+                0.87,
+                0.38
+              ],
+              "grit": [
+                0.88,
+                0.52,
+                0.31,
+                0.13
+              ],
+              "articulation": [
+                0,
+                0,
+                0.55,
+                0.74
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
-            "repeats": 3
+            "repeats": 4
           },
           {
             "id": "h10",
@@ -1923,6 +2463,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1942,6 +2484,8 @@
             "upperPitch": 0,
             "diction": 0.44,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1961,6 +2505,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1980,6 +2526,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1999,6 +2547,8 @@
             "upperPitch": 5,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2018,6 +2568,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2036,8 +2588,8 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1.14,
-          "body": 1,
+          "front": 1.02,
+          "body": 1.06,
           "upper": 1.12,
           "bus": 1,
           "sample": 1,
@@ -2046,7 +2598,7 @@
           "sub": 1,
           "tick": 1
         },
-        "master": -8.1,
+        "master": -8.55,
         "safety": true,
         "clip": null
       },
@@ -2060,17 +2612,18 @@
         "bpm": 174,
         "sr": 48000,
         "seed": 45,
-        "revision": 4,
+        "revision": 5,
         "voice": {
           "mass": 0.95,
           "smack": 0.71,
           "focus": 0.87,
           "pump": 0.84,
           "coupling": 0.14,
-          "impact": 0.87,
+          "impact": 0.77,
           "throat": 0.5,
-          "flow": 0.25,
+          "flow": 0.35,
           "pulseRatio": 1,
+          "shove": 0.7,
           "color": "zaag",
           "sweep": 0.8,
           "click": 0.18,
@@ -2105,10 +2658,10 @@
           ]
         },
         "support": {
-          "pluck": 0.71,
-          "pad": 0.2,
+          "pluck": 0.6,
+          "pad": 0,
           "sub": 0,
-          "tick": 0.57,
+          "tick": 0,
           "timbre": "whistle",
           "phrase": "answer",
           "motif": [
@@ -2232,6 +2785,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2251,6 +2806,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2270,6 +2827,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2289,13 +2848,15 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
           },
           {
             "id": "h4",
-            "action": "plain",
+            "action": "turn",
             "source": "patch",
             "locked": false,
             "velocity": 1,
@@ -2306,15 +2867,17 @@
             "offset": 0,
             "bend": 0,
             "upperPitch": 0,
-            "diction": 0.18,
+            "diction": 0.91,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
           },
           {
             "id": "h5",
-            "action": "plain",
+            "action": "hold",
             "source": "patch",
             "locked": false,
             "velocity": 1,
@@ -2325,8 +2888,29 @@
             "offset": 0,
             "bend": 0,
             "upperPitch": 0,
-            "diction": 0.18,
+            "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.55,
+                0.62,
+                0.42,
+                0.19
+              ],
+              "grit": [
+                0.67,
+                0.37,
+                0.53,
+                0.58
+              ],
+              "articulation": [
+                0,
+                0.23,
+                0.74,
+                0.35
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2346,6 +2930,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2365,6 +2951,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2384,6 +2972,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2403,6 +2993,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2422,6 +3014,8 @@
             "upperPitch": 0,
             "diction": 0.32,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2441,6 +3035,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2456,10 +3052,31 @@
             "tail": 0.65,
             "attack": true,
             "offset": 0,
-            "bend": 7,
-            "upperPitch": 0,
+            "bend": 0,
+            "upperPitch": 7,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.42,
+                0.84,
+                0.91,
+                0.28
+              ],
+              "grit": [
+                0.92,
+                0.25,
+                0.13,
+                0.36
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2479,6 +3096,8 @@
             "upperPitch": 3,
             "diction": 0.32,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 4
@@ -2491,13 +3110,15 @@
             "velocity": 1,
             "length": 1,
             "body": 1,
-            "tail": 1,
+            "tail": 0.41,
             "attack": false,
             "offset": 0,
             "bend": 0,
             "upperPitch": 0,
             "diction": 0.44,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2517,6 +3138,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2535,8 +3158,8 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1.14,
-          "body": 1,
+          "front": 1.02,
+          "body": 1.06,
           "upper": 1.12,
           "bus": 1,
           "sample": 1,
@@ -2545,7 +3168,7 @@
           "sub": 1,
           "tick": 1
         },
-        "master": -8.1,
+        "master": -8.55,
         "safety": true,
         "clip": null
       },
@@ -2559,17 +3182,18 @@
         "bpm": 174,
         "sr": 48000,
         "seed": 45,
-        "revision": 4,
+        "revision": 5,
         "voice": {
           "mass": 0.95,
           "smack": 0.71,
           "focus": 0.87,
           "pump": 0.84,
           "coupling": 0.14,
-          "impact": 0.87,
+          "impact": 0.77,
           "throat": 0.67,
-          "flow": 0.25,
+          "flow": 0.35,
           "pulseRatio": 1.5,
+          "shove": 0.82,
           "color": "zaag",
           "sweep": 0.8,
           "click": 0.18,
@@ -2731,6 +3355,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.38,
+                0.44,
+                0.59,
+                0.75
+              ],
+              "grit": [
+                0.62,
+                0.84,
+                0.66,
+                0.48
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": true,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2750,6 +3395,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.75,
+                0.93,
+                0.57,
+                0.16
+              ],
+              "grit": [
+                0.48,
+                0.27,
+                0.12,
+                0.17
+              ],
+              "articulation": [
+                0,
+                0,
+                0.21,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2761,14 +3427,16 @@
             "locked": false,
             "velocity": 1,
             "length": 1,
-            "body": 1,
-            "tail": 1,
-            "attack": false,
+            "body": 0.97,
+            "tail": 0.85,
+            "attack": true,
             "offset": 0,
             "bend": 0,
-            "upperPitch": 0,
-            "diction": 0.18,
+            "upperPitch": 3,
+            "diction": 0.46,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2781,13 +3449,15 @@
             "velocity": 0.9,
             "length": 1,
             "body": 0.96,
-            "tail": 0.56,
+            "tail": 0.49,
             "attack": true,
             "offset": 0,
             "bend": 0,
-            "upperPitch": 0,
+            "upperPitch": 7,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2807,6 +3477,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.28,
+                0.52,
+                0.9,
+                0.24
+              ],
+              "grit": [
+                0.59,
+                0.8,
+                0.38,
+                0.23
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2826,6 +3517,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2845,6 +3538,27 @@
             "upperPitch": 3,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.4,
+                0.37,
+                0.82,
+                0.98
+              ],
+              "grit": [
+                0.75,
+                0.6,
+                0.21,
+                0.08
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": [
               0.22,
               0.29,
@@ -2869,7 +3583,14 @@
             "upperPitch": 7,
             "diction": 0.44,
             "chop": 0,
-            "curve": null,
+            "gesture": null,
+            "pinAttack": false,
+            "curve": [
+              0,
+              0.2857142857142857,
+              0.5714285714285714,
+              0
+            ],
             "seed": 45,
             "repeats": 3
           },
@@ -2888,6 +3609,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.75,
+                0.28,
+                0.38,
+                0.73
+              ],
+              "grit": [
+                0.4,
+                0.91,
+                0.74,
+                0.49
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": [
               0.8,
               0.09,
@@ -2912,6 +3654,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.73,
+                0.91,
+                0.74,
+                0.23
+              ],
+              "grit": [
+                0.49,
+                0.35,
+                0.75,
+                0.24
+              ],
+              "articulation": [
+                0,
+                0.19,
+                0.79,
+                0.32
+              ]
+            },
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2931,6 +3694,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2950,6 +3715,8 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 2
@@ -2969,6 +3736,27 @@
             "upperPitch": 0,
             "diction": 1,
             "chop": 0,
+            "gesture": {
+              "resonance": [
+                0.25,
+                0.39,
+                0.83,
+                0.2
+              ],
+              "grit": [
+                0.72,
+                0.63,
+                0.42,
+                0.17
+              ],
+              "articulation": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "pinAttack": false,
             "curve": [
               0.07,
               0.18,
@@ -2993,6 +3781,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -3012,7 +3802,14 @@
             "upperPitch": 0,
             "diction": 0.44,
             "chop": 0,
-            "curve": null,
+            "gesture": null,
+            "pinAttack": false,
+            "curve": [
+              0.5714285714285714,
+              0.2857142857142857,
+              0.14285714285714285,
+              0
+            ],
             "seed": 45,
             "repeats": 3
           },
@@ -3031,6 +3828,8 @@
             "upperPitch": 0,
             "diction": 0.18,
             "chop": 0,
+            "gesture": null,
+            "pinAttack": false,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -3049,17 +3848,17 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1.14,
-          "body": 1,
+          "front": 1.02,
+          "body": 1.06,
           "upper": 1.12,
           "bus": 1,
           "sample": 1,
-          "pluck": 0.87,
+          "pluck": 0.71,
           "pad": 1,
           "sub": 1,
           "tick": 1
         },
-        "master": -8.1,
+        "master": -8.55,
         "safety": true,
         "clip": null
       },

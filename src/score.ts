@@ -1,4 +1,6 @@
 import { defaultVoice, extension, type Voice } from './voice.ts'
+import type { Gesture } from './gesture.ts'
+export type { Gesture } from './gesture.ts'
 import { defaultRoutes, type Route, type Lane } from './mixer.ts'
 import { defaultSupport, type Support } from './support.ts'
 import { defaultHarmony, solve, type Harmony } from './harmony.ts'
@@ -37,6 +39,8 @@ export type Hit = {
   upperPitch: number
   diction: number
   chop: number
+  gesture: Gesture | null
+  pinAttack: boolean
   curve: number[] | null
   seed: number
   repeats: number
@@ -97,6 +101,8 @@ export function hit(i: number, action: Action = 'plain'): Hit {
     upperPitch: 0,
     diction: 1,
     chop: 0,
+    gesture: null,
+    pinAttack: false,
     curve: null,
     seed: 45,
     repeats: action === 'double' ? 2 : 3,
@@ -420,7 +426,15 @@ export function swerve(s: Score, kind: Trick) {
     b = rng(f.contentSeed)
   const candidates = s.hits
     .map((_, i) => i)
-    .filter((i) => i >= f.from && i <= f.to && i < f.land && !s.hits[i].locked && i !== f.land % s.hits.length)
+    .filter(
+      (i) =>
+        i >= f.from &&
+        i <= f.to &&
+        i < f.land &&
+        !s.hits[i].locked &&
+        !s.hits[i].pinAttack &&
+        i !== f.land % s.hits.length,
+    )
   if (!candidates.length) throw Error('No unlocked beats before this landing')
   if ((kind === 'linked' || kind === 'detour') && candidates.length < 4)
     throw Error('Give the bridge at least four unlocked beats')
@@ -493,6 +507,7 @@ export function validate(s: Score) {
   if (s.voice && typeof s.voice === 'object') {
     if (!Object.hasOwn(s.voice, 'throat')) s.voice.throat = 0
     if (!Object.hasOwn(s.voice, 'flow')) s.voice.flow = 0
+    if (!Object.hasOwn(s.voice, 'shove')) s.voice.shove = 0
     if (!Object.hasOwn(s.voice, 'pulseRatio')) s.voice.pulseRatio = 1
   }
   shape(s.voice, d.voice, 'voice')
@@ -557,8 +572,16 @@ export function validate(s: Score) {
       if (!Object.hasOwn(h, 'upperPitch')) h.upperPitch = 0
       if (!Object.hasOwn(h, 'diction')) h.diction = 1
       if (!Object.hasOwn(h, 'chop')) h.chop = 0
+      if (!Object.hasOwn(h, 'gesture')) h.gesture = null
+      if (!Object.hasOwn(h, 'pinAttack')) h.pinAttack = false
     }
     shape(h, hit(i), 'event')
+    if (h.gesture !== null) {
+      shape(h.gesture, { resonance: [], grit: [], articulation: [] }, 'gesture')
+      line(h.gesture.resonance, 4)
+      line(h.gesture.grit, 4)
+      line(h.gesture.articulation, 4)
+    }
     assertRule(h.id === 'h' + i, 'event ID')
     one(h.action, Object.keys(actions), 'action')
     one(h.source, ['patch', 'zaag', 'krach', 'sample'], 'source')

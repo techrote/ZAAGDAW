@@ -1,7 +1,8 @@
 import { by, esc, icon, opts, pad, wave, type Icon } from './design.ts'
 import { demo, demoNames } from './catalog.ts'
 import { validateChain, type Chain, type renderChain } from './chain.ts'
-import { songs, priorSongs } from './songs.ts'
+import { songs, songs04, voiceOn04 } from './songs.ts'
+import { stressDemo } from './stress.ts'
 import { Player } from './player.ts'
 import { encodeWav } from './wav.ts'
 import type { Score } from './score.ts'
@@ -27,7 +28,7 @@ const time = (n: number) => Math.floor(n / 60) + ':' + pad(Math.floor(n) % 60)
 
 export function mountChain(host: Host) {
   const bank = songs()
-  const originals = priorSongs().map((c) => ({ ...c, name: c.name + ' · 0.3' }))
+  const sets = bank.map((c, i) => [{ ...songs04()[i], name: c.name + ' · 0.4' }, c, voiceOn04(i)])
   const el = document.createElement('dialog')
   el.id = 'arrange'
   el.setAttribute('aria-labelledby', 'chainHeading')
@@ -59,9 +60,16 @@ export function mountChain(host: Host) {
   <div id="chainRows"></div>
   <div id="chainPair" hidden>
     <small id="pairNote"></small>
-    ${button('takeA', 'Switch to the editable 0.3 take', undefined, 'A · 0.3')}
-    ${button('takeB', 'Switch to the editable 0.4 take', undefined, 'B · 0.4')}
-    <span class="foot">Switch without restarting. Edits and exports follow the selected take.</span>
+    ${button('takeA', 'Original 0.4 print', undefined, 'A · 0.4')}
+    ${button('takeB', '0.5 performance', undefined, 'B · 0.5')}
+    ${button('takeC', '0.5 patch only, original 0.4 events and mix', undefined, 'C · New voice on 0.4')}
+    <select id="pairRange" aria-label="Comparison loop">
+      <option value="0">Full song</option>
+      <option value="1">Opening · 4 bars</option>
+      <option value="2">Answer · 4 bars</option>
+      <option value="3">Break + return · 4 bars</option>
+    </select>
+    <span class="foot">Exports use the full selected take.</span>
   </div>
   <div class="chainAdd"></div>
   <p class="chainHelp">Click a name to cue a scene. Join plays from two beats before its end. Carry passes a final Drag tail to the next scene. Drag + carry rewrites the last hit. After editing, return here to update the row.</p>
@@ -89,75 +97,121 @@ export function mountChain(host: Host) {
     active = -1,
     cached = true
   let pendingCue: { row: number; join: boolean } | undefined
-  let matching: Worker | undefined
-  let alternate: { chain: Chain; print: Print; gain: number } | undefined
-  let gain = 1
-  const view = (p: Print) => ({ x: p.out, sr: p.sr, bpm: 120, gain, start: 0, end: p.out.length })
-  // A comparison uses two independent full renders. The monitor trims
-  // never enter the saved score, the meter or the exported samples.
+  const jobs = new Set<Worker>()
+  type Take = { chain: Chain; print: Print; gains: number[] }
+  let takes: Take[] = []
+  const range = by<HTMLSelectElement>('pairRange')
+  let ranges: [number, number][] = []
+  let selected = 1
+  function view(p: Print) {
+    const excerpt = Number(range.value)
+    const [start, end] = ranges[excerpt] ?? [0, p.out.length]
+    const gain = takes[selected]?.gains[excerpt] ?? 1
+    return { x: p.out, sr: p.sr, bpm: 120, gain, start, end }
+  }
+  // Both shipped songs have the same scene lengths, tempos and beat grid
+  // in all three takes. A range is always in the original sample clock.
+  function selectRange(which: number) {
+    if (!print) return
+    const playing = player.running
+    player.pause(true)
+    player.loop = which !== 0
+    range.value = String(which)
+    const v = view(print)
+    player.change(v)
+    player.seek(v.start)
+    if (playing) player.play(v, v.start)
+    transport()
+  }
+  function full() {
+    if (range.value !== '0') selectRange(0)
+  }
+  function cancelMatches() {
+    for (const w of jobs) w.terminate()
+    jobs.clear()
+  }
+  function resetPair() {
+    cancelMatches()
+    takes = []
+    ranges = []
+    player.loop = false
+    range.value = '0'
+    by('chainPair').hidden = true
+  }
   function pair() {
     const box = by('chainPair')
     box.hidden = true
     if (editing || !el.open) return
-    const index = bank.findIndex((c, i) => c.name === chain.name || originals[i].name === chain.name)
-    if (index < 0) return
-    const old = originals[index].name === chain.name
-    const current = old ? originals[index] : bank[index]
-    if (JSON.stringify(current) !== JSON.stringify(chain)) return
+    const group = sets.find((g) => g.some((c) => c.name === chain.name))
+    if (!group) return
+    selected = group.findIndex((c) => c.name === chain.name)
+    if (JSON.stringify(group[selected]) !== JSON.stringify(chain)) return
     box.hidden = false
-    by('pairNote').textContent = alternate ? 'LEVEL MATCHED' : 'MATCHING…'
-    for (const [id, on] of [
-      ['takeA', old],
-      ['takeB', !old],
-    ] as const) {
+    by('pairNote').textContent = takes.length ? 'LEVEL MATCHED' : 'MATCHING…'
+    range.disabled = !takes.length
+    for (const [i, id] of ['takeA', 'takeB', 'takeC'].entries()) {
       const b = control(id)
-      b.disabled = !alternate
-      b.classList.toggle('on', on)
-      b.setAttribute('aria-pressed', String(on))
+      b.disabled = !takes.length
+      b.classList.toggle('on', i === selected)
+      b.setAttribute('aria-pressed', String(i === selected))
     }
-    if (!print || alternate || matching) return
-    const other = structuredClone(old ? bank[index] : originals[index])
-    const w = (matching = host.worker())
-    function done() {
-      w.terminate()
-      matching = undefined
-    }
-    w.onerror = () => {
-      if (matching === w) {
-        done()
+    if (!print || takes.length || jobs.size) return
+    const { starts, out, sr } = print
+    const home = starts.at(-1)!
+    const half = Math.round((8 * 60 * sr) / chain.scenes.at(-1)!.score.bpm)
+    ranges = [
+      [0, out.length],
+      [0, starts[1]],
+      [starts[2], starts[3]],
+      [home - half, home + half],
+    ]
+    const base = selected
+    const results: Take[] = []
+    results[base] = { chain, print, gains: ranges.map(() => 1) }
+    // Compare both siblings to the same reference in parallel. Store gain
+    // ratios and the most conservative reference trim for each excerpt.
+    for (const [i, other] of group.entries()) {
+      if (i === base) continue
+      const w = host.worker()
+      jobs.add(w)
+      function fail(err: unknown) {
+        if (!jobs.has(w)) return
+        cancelMatches()
         box.hidden = true
-        status('Comparison unavailable')
+        status(err)
       }
-    }
-    w.onmessage = ({ data }) => {
-      if (matching !== w || !print) return
-      done()
-      if (data.error) {
-        box.hidden = true
-        status(data.error)
-        return
+      w.onerror = () => fail('Comparison unavailable')
+      w.onmessage = ({ data }) => {
+        if (!jobs.has(w) || !print) return
+        if (data.error) return fail(data.error)
+        if (
+          data.result.out.length !== print.out.length ||
+          data.result.starts.some((p: number, j: number) => p !== starts[j])
+        )
+          return fail('Comparison grids differ')
+        w.terminate()
+        jobs.delete(w)
+        const gains = data.gains.map(([a, b]: [number, number], j: number) => {
+          results[base].gains[j] = Math.min(results[base].gains[j], a)
+          return b / a
+        })
+        results[i] = { chain: structuredClone(other), print: data.result, gains }
+        if (jobs.size) return
+        takes = results
+        for (const [index, t] of takes.entries())
+          if (index !== base) t.gains = t.gains.map((r, j) => r * results[base].gains[j])
+        player.change(view(print))
+        pair()
       }
-      alternate = { chain: other, print: data.result, gain: data.gains[1] }
-      gain = data.gains[0]
-      if (gain !== 1) player.change(view(print))
-      pair()
+      w.postMessage({ id: i, chain: other, matchWith: out, ranges })
     }
-    w.postMessage({ id: 2, chain: other, matchWith: print.out })
   }
-  function resetPair() {
-    matching?.terminate()
-    matching = undefined
-    alternate = undefined
-    gain = 1
-    by('chainPair').hidden = true
-  }
-  function swapTake(old: boolean) {
-    if (!print || !alternate || old === originals.some((c) => c.name === chain.name)) return
-    const previous = { chain, print, gain }
-    chain = alternate.chain
-    print = alternate.print
-    gain = alternate.gain
-    alternate = previous
+  function swapTake(i: number) {
+    const take = takes[i]
+    if (!take || i === selected) return
+    selected = i
+    chain = take.chain
+    print = take.print
     player.change(view(print))
     cached = host.save(chain)
     paint()
@@ -204,6 +258,7 @@ export function mountChain(host: Host) {
   player.onEnd = transport
   function cue(row: number, join: boolean) {
     if (print) {
+      full()
       const lead = Math.round((120 * print.sr) / chain.scenes[row].score.bpm)
       player.seek(join ? print.starts[row + 1] - lead : print.starts[row])
       pendingCue = undefined
@@ -261,8 +316,7 @@ export function mountChain(host: Host) {
     clearTimeout(timer)
     timer = 0
     job?.terminate()
-    matching?.terminate()
-    matching = undefined
+    cancelMatches()
     job = undefined
     pendingPlay = pendingWav = false
     pendingCue = undefined
@@ -332,6 +386,7 @@ export function mountChain(host: Host) {
       })
       .join('')
     el.querySelector('.chainAdd')!.innerHTML = `
+    ${button('stress', 'Load the editable patch showcase', 'Activity', 'Pressure Test')}
     ${button('add', 'Add current editor score', 'Plus', 'Add current scene')}
     <select id="chainDemo" aria-label="Add a demo scene"><option value="">Add demo…</option>${opts(demoNames, '')}</select>
     ${focus < 0 ? '' : button('update', 'Replace with the editor score', 'Check', 'Update scene ' + (focus + 1), 'accent')}`
@@ -391,7 +446,8 @@ export function mountChain(host: Host) {
     switch (op) {
       case 'takeA':
       case 'takeB':
-        swapTake(op === 'takeA')
+      case 'takeC':
+        swapTake(['takeA', 'takeB', 'takeC'].indexOf(op))
         break
       case 'close':
         el.close()
@@ -424,6 +480,9 @@ export function mountChain(host: Host) {
         break
       case 'save':
         host.download(JSON.stringify(chain, null, 2) + '\n', chain.name + '.chain.json', 'application/json')
+        break
+      case 'stress':
+        commit(stressDemo())
         break
       case 'new':
         commit(initial())
@@ -481,6 +540,7 @@ export function mountChain(host: Host) {
     try {
       if (op) action(op, row(t))
       else if (t.closest('.chainWave') && print) {
+        full()
         const box = by('chainPlot').getBoundingClientRect()
         const f = Math.max(0, Math.min(0.999999, (e.clientX - box.left) / box.width))
         player.seek(Math.floor(f * print.out.length))
@@ -493,6 +553,7 @@ export function mountChain(host: Host) {
   el.addEventListener('change', async (e) => {
     const t = e.target as HTMLInputElement
     try {
+      if (t.id === 'pairRange') return selectRange(Number(t.value))
       if (t === name) {
         const title = t.value.trim()
         name.value = title || chain.name

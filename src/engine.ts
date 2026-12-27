@@ -171,6 +171,9 @@ export function render(s: Score) {
     sr = s.sr
   const at = (t: number) => frame(t, sr, s.bpm)
   const total = at(s.hits.length * ticks)
+  // Pins live on the destination strike. An earlier Drag or overlong
+  // release must yield before its onset, including on a cyclic wrap.
+  const pins = events.flatMap((e, i) => (s.hits[i].pinAttack && e.velocity > 0 ? [e.start] : []))
   const newLane = () => new Float32Array(total)
   const support = renderSupport(s.support, chords, events, sr, total, s.seed)
   const dry: Lanes = {
@@ -191,6 +194,7 @@ export function render(s: Score) {
     const h = s.hits[i],
       a = h.action
     if (e.velocity === 0) continue
+    const barrier = pins.length ? (pins.find((n) => n > e.start) ?? total + pins[0]) : Infinity
     const v = voiceAt(s, h)
     const ch = chords[e.bar],
       hz = ch.bassHz * Math.pow(2, h.bend / 12)
@@ -216,7 +220,7 @@ export function render(s: Score) {
           dry.sample,
           clip,
           start,
-          duration,
+          Math.min(duration, Math.max(0, barrier - start)),
           e.velocity * (j ? 0.9 : 1),
           Math.round(0.003 * sr),
           a === 'drag',
@@ -226,6 +230,16 @@ export function render(s: Score) {
     }
     const beatFrames = at(ticks)
     const joint = v.routing === 'joint' ? new Float32Array(count) : null
+    const gestures: NonNullable<Parameters<typeof synthesize>[1]['gestures']> = []
+    for (let j = i; j <= i + held; j++) {
+      const { gesture, repeats: rate } = s.hits[j]
+      if (!gesture) continue
+      // A held beat owns its own automation and stays on the score
+      // clock even if the original strike came in late.
+      const start = j === i ? 0 : at(j * ticks) - e.start
+      const end = j === i + held ? count : at((j + 1) * ticks) - e.start
+      if (end > start) gestures.push({ start, end, gesture, repeats: rate })
+    }
     const make = (len: number) =>
       cached(joint ? { ...v, routing: 'dry' } : v, {
         sampleRate: sr,
@@ -234,12 +248,15 @@ export function render(s: Score) {
         hz,
         chordHz: ch.hz,
         upperPitch: h.upperPitch,
+        gestures: gestures.length
+          ? gestures.map((g) => ({ ...g, end: Math.min(len, g.end) })).filter((g) => g.start < g.end)
+          : undefined,
         seed: h.seed,
       })
     const base = make(Math.max(count, Math.round(sr * 0.045)))
     const roll = a === 'upper' ? upperSlice(base.upper, sr, v.pump, repeats) : null
     const write = (name: Lane, from: Float32Array, start: number, limit: number, scale = 1, wrap = false) => {
-      const len = Math.max(0, Math.round(limit)),
+      const len = Math.max(0, Math.min(Math.round(limit), barrier - start)),
         fade = Math.round((name === 'body' ? 0.008 : 0.0025) * sr)
       if (name === 'upper' && held) from = chopHolds(from, start, len, s, i + 1, held)
       copyInto(dry[name], from, start, len, e.velocity * scale, fade, wrap)
@@ -273,7 +290,15 @@ export function render(s: Score) {
     if (joint) {
       const delta = driveDelta(joint, v, sr)
       for (let j = 0; j < count; j++) delta[j] *= Math.min(1, j / (sr * 0.001), (count - 1 - j) / (sr * 0.004))
-      copyInto(dry.bus, delta, e.start, count, 1, Math.round(0.002 * sr), a === 'drag')
+      copyInto(
+        dry.bus,
+        delta,
+        e.start,
+        Math.min(count, barrier - e.start),
+        1,
+        Math.round(0.002 * sr),
+        a === 'drag',
+      )
     }
   }
   const { lanes: stems, removed, detectors } = duck(dry, marker, s.routes, sr)
