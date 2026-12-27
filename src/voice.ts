@@ -1,27 +1,32 @@
 import { driveDelta, type Drive } from './grind.ts'
+import { Resonance } from './resonance.ts'
 
-export type Voice = Drive & {
-  color: 'zaag' | 'krach'
-  sweep: number
-  click: number
-  clickMs: number
-  tilt: number
-  grain: number
-  tear: number
-  bloom: number
-  split: number
-  whistle: number
-  follow: number
-  flutter: number
-  rate: number
-  duty: number
-  phase: number
-  motion: number
-  // Zero stretches the contour over the full strike. Otherwise it is timed in ms.
-  curveMs: number
-  mode: 'weights' | 'eq' | 'retune' | 'slide' | 'level'
-  curve: number[]
-}
+// The all-zero path is the first edition, including its original envelope.
+export const extension = { mass: 0, smack: 0, focus: 0, pump: 0, coupling: 0 }
+
+export type Voice = Drive &
+  typeof extension & {
+    color: 'zaag' | 'krach'
+    sweep: number
+    click: number
+    clickMs: number
+    tilt: number
+    grain: number
+    tear: number
+    bloom: number
+    split: number
+    whistle: number
+    follow: number
+    flutter: number
+    rate: number
+    duty: number
+    phase: number
+    motion: number
+    // Zero stretches the contour over the full strike. Otherwise it is timed in ms.
+    curveMs: number
+    mode: 'weights' | 'eq' | 'retune' | 'slide' | 'level'
+    curve: number[]
+  }
 
 export type Strike = {
   sampleRate: number
@@ -37,6 +42,7 @@ export type Hit = Record<'front' | 'body' | 'upper' | 'bus', Float32Array>
 export function defaultVoice(color: Voice['color']): Voice {
   const torn = color === 'zaag'
   return {
+    ...extension,
     color,
     sweep: torn ? 0.63 : 0.58,
     click: torn ? 0.35 : 0.24,
@@ -156,6 +162,14 @@ export function synthesize(v: Voice, p: Strike): Hit {
     upper = new Float32Array(n)
   const bus = new Float32Array(n)
   const bank = makeBank(seed)
+  const cluster = v.focus ? new Resonance() : null
+  // Isolated from the front RNG. Aperiodic motion is restricted to the
+  // second bank so movement does not blur the pitched centre.
+  const drift = random(seed ^ 0x3bd18b67)
+  const speed = 1 - Math.exp((-TAU * 260) / sr)
+  let wander = 0,
+    diffuse = 0
+  let contact = 0
   const rng = random(seed ^ 0x195b3712)
   const torn = v.color === 'zaag'
   const moving = v.mode === 'weights' || v.mode === 'retune'
@@ -197,6 +211,14 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const pos = i * normalized
     const shape = (contour(v.curve, Math.min(1, i * contourRate)) - 0.5) * v.motion
     const opening = moving ? shape + 0.5 : 0.5
+    const step = i / beatFrames
+    const phase = step % 1
+    // A distinct leading scrape gives way to a hollow while the low fills
+    // in. The rise is longer than the cut, including inside a tied strike.
+    const close = smooth((phase - 0.04) / 0.26)
+    const reopen = smooth((phase - 0.36) / 0.51)
+    const push = 1 - close + reopen
+    const mouth = clamp(opening + (torn ? 0.28 : 0.24) * v.pump * (0.5 - push))
     const sweep = v.sweep * attack(t)
     const slide = v.mode === 'slide' ? Math.pow(2, shape * 1.35) : 1
     const freq = (hz + sweep) * slide
@@ -206,7 +228,8 @@ export function synthesize(v: Voice, p: Strike): Hit {
       const limit = retune
         ? Math.max(1, tuning[0] * revoice, tuning[1] / revoice, tuning[2] * Math.sqrt(revoice))
         : 1
-      spectrum(delta, topHz * limit, opening, sr, v)
+      spectrum(delta, topHz * limit, mouth, sr, v)
+      cluster?.update(topHz, mouth, torn, sr, block)
       for (let j = 0; j < GROUPS; j++) delta[j] = (delta[j] - gains[j]) / block
     }
     const a = hiPhase * W
@@ -235,6 +258,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
       harmonic2 = (harmonic2 + (topHz * tuning[1]) / (revoice * sr)) % 1
       harmonic3 = (harmonic3 + (topHz * tuning[2] * Math.sqrt(revoice)) / sr) % 1
     }
+    const texture = raw
     if (torn) {
       // Crossfade neighbouring stacks of integer harmonics. The ear can follow
       // a bend while no oscillator moves off the fundamental's harmonic grid.
@@ -269,9 +293,22 @@ export function synthesize(v: Voice, p: Strike): Hit {
       const mouth = opening * opening * (3 - 2 * opening)
       const edge = Math.sin(TAU * hiPhase * 3 + 0.36) + 0.66 * Math.sin(TAU * hiPhase * 5 + 0.5)
       const teeth = Math.sin(TAU * twin * 7 + 0.21) + 0.55 * Math.sin(TAU * twin * 14 + 1.4)
+      diffuse = doubled
       raw += v.tear * (0.88 * doubled + 1.35 * (1 - mouth * 0.65) * edge + (0.55 + 0.67 * mouth) * teeth)
+      if (cluster) wander += speed * (drift() * 2 - 1 - wander)
+      const deviation = Math.max(-0.08, Math.min(0.08, v.focus * 0.24 * wander))
       twin =
-        (twin + (topHz * (1 + v.tear * (0.009 + 0.018 * opening + 0.006 * Math.sin(TAU * 7.9 * t)))) / sr) % 1
+        (twin +
+          (topHz * (1 + v.tear * (0.009 + 0.018 * opening + 0.006 * Math.sin(TAU * 7.9 * t) + deviation))) /
+            sr) %
+        1
+    }
+    if (cluster) {
+      const formant = cluster.next(hiPhase)
+      const tooth = Math.sin(TAU * hiPhase * (torn ? 17 : 13) + 0.34)
+      const rasp = (torn ? 0.72 : 0.47) * formant + (0.74 + 0.19 * push * v.pump) * tooth
+      const spread = (torn ? 0.84 : 1.02) * v.tear * diffuse
+      raw = (1 - v.focus) * raw + v.focus * (rasp + (0.79 + 0.25 * mouth) * texture + spread)
     }
     const angle = TAU * loPhase
     const bass = Math.sin(angle)
@@ -281,6 +318,12 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const weight = 0.638 * bass + (torn ? 0.139 : 0.174) * third + 0.067 * fifth
     const pocketDip = 0.25 * smooth(i / pocket) * (1 - smooth((i - pocket) / bloom))
     body[i] = weight * smooth(t * 820) * (1.03 + 0.14 * Math.exp(-t * 26) - pocketDip - 0.09 * pos) * end
+    if (v.mass) {
+      const floor = 0.995 * bass + 0.238 * third + 0.111 * fifth + 0.052 * Math.sin(7 * angle)
+      const transfer = smooth(t / 0.023)
+      const dense = floor * transfer * (1.03 - 0.105 * Math.cos(TAU * (phase + 0.14)) - 0.035 * pos) * end
+      body[i] += v.mass * (dense - body[i])
+    }
 
     if (i < duration || i < clickLength) {
       const punch = Math.sin(smack) + 0.47 * Math.sin(2 * smack + 0.25) + 0.31 * Math.sin(5 * smack)
@@ -291,6 +334,15 @@ export function synthesize(v: Voice, p: Strike): Hit {
         (Math.tanh(punch * 1.9) * 0.69 * Math.exp(-t * 54) * smooth(3 * (1 - i / duration)) + tick) *
         smooth(i / (sr * 0.00023)) *
         end
+      if (v.smack) {
+        const attack = smooth(t / 0.00033) * Math.exp(-t * 102) * smooth(1 - i / duration) * end
+        const edge =
+          0.48 * Math.sin(contact) + 0.33 * Math.sin(2.13 * contact + 0.1) + 0.26 * Math.sin(3.27 * contact)
+        const swing = 0.48 * Math.sin(2.01 * smack) + 0.22 * Math.sin(5 * smack)
+        front[i] += v.smack * attack * (edge + swing + 0.3 * punch)
+        front[i] += v.smack * (1.32 * Math.tanh(front[i] / 1.32) - front[i])
+        contact += (TAU * (410 + 1340 * Math.exp(-t * 155) + 2050 * Math.exp(-t * 995))) / sr
+      }
       smack += (TAU * (103 + 149 * Math.exp(-t * 134) + (420 + 1600 * v.sweep) * Math.exp(-t * 1080))) / sr
     }
 
@@ -313,10 +365,15 @@ export function synthesize(v: Voice, p: Strike): Hit {
     }
     const wave = Math.cos(TAU * ((i * v.rate) / beatFrames + v.phase))
     const gate = smooth(0.5 + (wave - duty) * (torn ? 0.72 : 1.3))
-    const amp = 1 - pulseDepth * (1 - gate)
-    const envelope = smooth((i - 0.64 * pocket) / bloom) * (0.99 + 0.05 * Math.cos(TAU * pos))
-    const swell = 1 + v.bloom * (1.46 * smooth(i / Math.min(n * 0.58, sr * 0.165)) - 0.68)
-    upper[i] = (torn ? 0.194 : 0.191) * raw * amp * envelope * end * swell
+    const amp = (1 - pulseDepth * (1 - gate)) * (1 + v.pump * ((torn ? 1.36 : 1.16) * push - 0.98))
+    const envelope =
+      smooth((i - (0.64 - 0.53 * v.pump) * pocket) / (bloom * (1 - 0.42 * v.pump))) *
+      (0.99 + 0.05 * Math.cos(TAU * pos))
+    const peakTime = Math.min(n * 0.58, sr * 0.165)
+    const rise = peakTime + v.pump * (Math.min(n * 0.58, beatFrames * 1.16) - peakTime)
+    const swell = 1 + v.bloom * (1.46 * smooth(i / rise) - 0.68)
+    upper[i] =
+      (torn ? 0.194 : 0.191) * raw * amp * envelope * end * swell * (1 + v.focus * (torn ? 0.15 : 0.38))
     loPhase = (loPhase + freq / sr) % 1
     hiPhase = (hiPhase + topHz / sr) % 1
   }
@@ -324,7 +381,10 @@ export function synthesize(v: Voice, p: Strike): Hit {
   if (v.routing !== 'dry' && v.mix) {
     const joint = v.routing === 'joint'
     if (joint) for (let i = 0; i < n; i++) bus[i] = front[i] + body[i] + upper[i]
-    const fx = driveDelta(joint ? bus : upper, v, sr)
+    // Use the internal oscillator, before the sequencer's independent
+    // body gate. A hollow hit can still have the same ripped surface.
+    const key = !joint && v.coupling ? body.map((x) => x * v.coupling * 0.58) : undefined
+    const fx = driveDelta(joint ? bus : upper, v, sr, key)
     for (let i = 0; i < n; i++) {
       const trim = smooth(i / (sr * 0.0008)) * smooth((n - 1 - i) / backFade)
       if (joint) bus[i] = fx[i] * trim

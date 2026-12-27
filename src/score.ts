@@ -1,4 +1,4 @@
-import { defaultVoice, type Voice } from './voice.ts'
+import { defaultVoice, extension, type Voice } from './voice.ts'
 import { defaultRoutes, type Route, type Lane } from './mixer.ts'
 import { defaultSupport, type Support } from './support.ts'
 import { defaultHarmony, solve, type Harmony } from './harmony.ts'
@@ -96,7 +96,7 @@ export function hit(i: number, action: Action = 'plain'): Hit {
     repeats: action === 'double' ? 2 : 3,
   }
 }
-export function create(index = 0): Score {
+export function create(index = 0, original = false): Score {
   // These versions diverge only in bar twelve. Bar thirteen keeps the same attack.
   if (index === 8 || index === 9) {
     const s = create(1)
@@ -294,7 +294,7 @@ export function create(index = 0): Score {
     }
   }
   const land = bars === 16 ? 48 : hits.length
-  return {
+  const score: Score = {
     version,
     name: patterns[index] || patterns[0],
     bpm: [180, 185, 150, 180, 195, 180, 174, 166][index] || 180,
@@ -312,6 +312,75 @@ export function create(index = 0): Score {
     master: index >= 6 ? -8.5 : index === 0 ? -7 : -6,
     safety: true,
     clip: null,
+  }
+  if (!original && (index === 6 || index === 7)) revise(score, index === 6)
+  return score
+}
+
+// These two sessions retain the original clock and arrival. Keep the patch
+// and the revision to the performance separable for the listening bench.
+function revise(s: Score, jaw: boolean) {
+  s.revision = 2
+  const h = s.hits
+  if (jaw) {
+    Object.assign(s.voice, {
+      mass: 0.95,
+      smack: 0.71,
+      focus: 0.87,
+      pump: 0.78,
+      coupling: 0.22,
+      tear: 0.8,
+      bloom: 0.16,
+      grain: 0.71,
+      tilt: 0.56,
+      flutter: 0.14,
+      drive: 0.74,
+      fold: 0.12,
+      mix: 0.43,
+      split: 0.21,
+      curve: [0.1, 0.21, 0.87, 0.38],
+    })
+    s.levels.upper = 1.12
+    h[1].curve = [0.3, 0.45, 0.2, 0.72]
+    h[6].curve = [0.74, 0.66, 0.24, 0.13]
+    h[10].curve = [0.25, 0.27, 0.44, 0.93]
+    h[12].tail = 0.87
+    h[13].tail = 0.18
+    Object.assign(h[14], { seed: 23, velocity: 1.13, tail: 0.91 })
+  } else {
+    Object.assign(s.voice, {
+      mass: 0.97,
+      smack: 0.39,
+      focus: 0.96,
+      pump: 0.86,
+      coupling: 0.31,
+      tear: 0.86,
+      bloom: 0.1,
+      grain: 0.59,
+      tilt: 0.55,
+      flutter: 0.16,
+      drive: 0.73,
+      fold: 0.15,
+      mix: 0.46,
+      split: 0.22,
+      curve: [0.46, 0.07, 0.36, 0.69],
+    })
+    s.levels.upper = 1.19
+    h[2] = hit(2, 'hold')
+    h[3] = hit(3, 'hold')
+    h[6] = hit(6, 'flutter')
+    h[6].seed = 41
+    h[7].action = 'turn'
+    h[7].curve = [0.93, 0.23, 0.58, 0.1]
+    h[8].curve = [0.04, 0.17, 0.82, 1]
+    h[8].seed = 50
+    h[9].bend = 0
+    h[10] = hit(10, 'hold')
+    h[11].action = 'turn'
+    h[12].bend = 7
+    h[12].tail = 0.98
+    h[12].velocity = 1.2
+    h[14].attack = false
   }
 }
 export function curveFor(v: Voice, h: Hit) {
@@ -410,6 +479,9 @@ export function validate(s: Score) {
   num(s.slow.period, 1, 32, 'cycle')
   num(s.slow.depth, 0, 1, 'sway')
   num(s.slow.phase, 0, 31, 'phase')
+  if (s.voice && Object.keys(extension).every((k) => !Object.hasOwn(s.voice, k))) {
+    Object.assign(s.voice, extension)
+  }
   shape(s.voice, d.voice, 'voice')
   const v = s.voice
   one(v.color, ['zaag', 'krach'], 'color')

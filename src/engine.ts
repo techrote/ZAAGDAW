@@ -121,8 +121,12 @@ function cached(v: Voice, p: Parameters<typeof synthesize>[1]) {
 }
 // A very short roll of the first 15 ms would repeat the silent opening
 // pocket. Take a single slice from the bloom, softening its new start.
-function upperSlice(upper: Float32Array, sr: number) {
-  const offset = Math.round(Math.min(0.048 * sr, 0.4 * upper.length))
+function upperSlice(upper: Float32Array, sr: number, pump: number, repeats: number) {
+  // A strongly pulsed hit can close almost completely in the old
+  // 48 ms slice. Take the late scrape instead, leaving a whole slice.
+  const early = Math.min(0.048 * sr, 0.4 * upper.length)
+  const open = Math.min(0.68 * upper.length, upper.length - Math.ceil(upper.length / repeats))
+  const offset = Math.round(pump > 0.55 ? open : early)
   const wave = upper.slice(offset)
   const fade = Math.min(wave.length, Math.round(0.001 * sr))
   for (let j = 0; j < fade; j++) wave[j] *= 0.5 - 0.5 * Math.cos((Math.PI * j) / fade)
@@ -200,7 +204,7 @@ export function render(s: Score) {
         seed: h.seed,
       })
     const base = make(Math.max(count, Math.round(sr * 0.045)))
-    const roll = a === 'upper' ? upperSlice(base.upper, sr) : null
+    const roll = a === 'upper' ? upperSlice(base.upper, sr, v.pump, repeats) : null
     const write = (name: Lane, from: Float32Array, start: number, limit: number, scale = 1, wrap = false) => {
       const len = Math.max(0, Math.round(limit)),
         fade = Math.round((name === 'body' ? 0.008 : 0.0025) * sr)

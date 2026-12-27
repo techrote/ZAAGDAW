@@ -26,6 +26,7 @@ const ui: UI = {
   trial: '',
   compare: true,
   alt: false,
+  character: false,
 }
 const store = 'zaagdaw-1:'
 let saveTimer = 0
@@ -678,6 +679,10 @@ function command(cmd: string) {
     case 'curve':
       edit((q) => assignCurve(q, curves[arg].slice()))
       break
+    case 'character':
+      ui.character = !ui.character
+      paint()
+      break
     case 'color':
     case 'resetVoice':
       edit((q) => (q.voice = defaultVoice(op === 'color' ? (arg as Score['voice']['color']) : s.voice.color)))
@@ -798,19 +803,20 @@ function command(cmd: string) {
     case 'trial':
       ui.trial = arg
       ui.blind = false
-      ui.compare = ['vowel', 'drive', 'pace', 'harmony'].includes(arg)
+      ui.compare = ['vowel', 'drive', 'pace', 'harmony', 'revision'].includes(arg)
       ui.monitor = 'mix'
       ui.i = 0
       ui.range = 'scene'
       a = undefined
-      command('stimulus:0')
+      command('stimulus:0:' + b)
       break
     case 'stimulus': {
       if (ui.part === 0 && idx !== 0 && !a) {
         if (!ready()) throw Error('Wait for the starting take to finish rendering')
         capture()
       }
-      const test = experiment(ui.trial as Trial, ui.blind ? matchOrder[idx] : idx, s.voice.color)
+      const color = b === 'zaag' || b === 'krach' ? b : s.voice.color
+      const test = experiment(ui.trial as Trial, ui.blind ? matchOrder[idx] : idx, color)
       ui.part = idx
       apply(test)
       break

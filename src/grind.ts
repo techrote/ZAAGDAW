@@ -121,14 +121,23 @@ function bandpass(x: Float32Array, sr: number) {
 }
 
 /** Return only the effect difference. The caller keeps its unmodified source. */
-export function driveDelta(x: Float32Array, v: Drive, sr: number) {
+export function driveDelta(x: Float32Array, v: Drive, sr: number, carrier?: Float32Array) {
   if (!v.mix || v.routing === 'dry') return new Float32Array(x.length)
+  if (carrier && carrier.length !== x.length)
+    throw new RangeError('Drive carrier must align with the selected signal')
   const local = v.routing === 'band'
   const selected = local ? x.slice() : x
   if (local) bandpass(selected, sr)
   const input = selected.slice()
   shelf(input, v.emphasis, 1250, sr)
+  // F(x + k) - F(k) leaves the cross-products without printing the
+  // distorted body into the top. Both passes use identical FIR stages.
+  if (carrier) for (let i = 0; i < input.length; i++) input[i] += carrier[i]
   const y = shape(input, v)
+  if (carrier) {
+    const floor = shape(carrier, v)
+    for (let i = 0; i < y.length; i++) y[i] -= floor[i]
+  }
   shelf(y, v.air, 3500, sr)
   for (let i = 0; i < x.length; i++) y[i] = v.mix * (y[i] - selected[i])
   // Re-confine intermodulation products after processing, without refiltering the dry path.

@@ -68,7 +68,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     s.sr / 1000 +
     ' KHZ</span><span>R' +
     pad(s.revision) +
-    '</span><span>ZAAGDAW 0.1</span></footer>'
+    '</span><span>ZAAGDAW 0.2</span></footer>'
   )
 }
 export interface Favorite {
@@ -98,7 +98,7 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
             param('harmony.root', 'Pedal', s.harmony.root, 24, 38, 1, 'note'),
         ) +
         param('voice.curveMs', 'Contour time', v.curveMs, 0, 1200, 5, ' ms') +
-        '<p>Tear lets a second bank drift through the grind. Bloom swells into the tail. At 0 ms the contour stretches to the hit. A fixed time holds its last point until the hit ends.</p>' +
+        '<p>In Character, Smack adds a short knock. Mass fills the low after it. Focus brings out the moving vowel. Pump opens space once per beat. Tear adds a drifting bank and Bloom swells over the hit.</p><p>At 0 ms the contour stretches to the hit. A fixed time holds its last point until the hit ends.</p>' +
         btn('shot', 'Hear hit', 'Play', 'listen')
       break
     case 'hitEdit':

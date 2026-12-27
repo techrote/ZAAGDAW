@@ -66,6 +66,7 @@ export type UI = {
   trial: string
   compare: boolean
   alt: boolean
+  character: boolean
 }
 export function nav(ui: UI) {
   return Object.entries(pages)
@@ -176,16 +177,29 @@ export function panels(s: Score, ui: UI, r?: Render) {
             voiceColor('krach', 'Krach', 'M0 9H3V3H7V16H11V5H15V13H19V2H24V16H28V6H31V14H35V3H39V10') +
             '</div>' +
             '<div class="knobs">' +
-            dial('sweep', 'Punch') +
-            dial('tilt', 'Tilt') +
-            dial('grain', 'Grain') +
-            dial('split', 'Split') +
-            dial('flutter', 'Flutter') +
-            dial('rate', 'Rate', 1, 12, 1, '×') +
+            (ui.character
+              ? dial('smack', 'Smack') +
+                dial('mass', 'Mass') +
+                dial('focus', 'Focus') +
+                dial('pump', 'Pump') +
+                dial('tear', 'Tear') +
+                dial('bloom', 'Bloom')
+              : dial('sweep', 'Punch') +
+                dial('tilt', 'Tilt') +
+                dial('grain', 'Grain') +
+                dial('split', 'Split') +
+                dial('flutter', 'Flutter') +
+                dial('rate', 'Rate', 1, 12, 1, '×')) +
             '</div>' +
             '<div class="engine-bottom">' +
+            btn(
+              'character',
+              ui.character ? 'Main dials' : 'Character',
+              'SlidersHorizontal',
+              ui.character ? 'on' : '',
+            ) +
             btn('details', 'Fine controls', 'Settings2') +
-            btn('resetVoice', 'Reset voice', 'Undo2', 'quiet') +
+            btn('resetVoice', 'Reset', 'Undo2', 'quiet', 'Reset voice') +
             '</div>',
           'engine',
         ) +
@@ -220,6 +234,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
               { '1': '1×', '2': '2×', '4': '4×', '8': '8×' },
               v.oversample,
             ) +
+            (v.routing === 'upper' || v.routing === 'band' ? vk('coupling', 'Body coupling') : '') +
             btn('shot', 'Hear hit', 'Play', 'listen') +
             '</div>',
         ) +
@@ -245,7 +260,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
               )
               .join('') +
             '</div>' +
-            '<p class="foot">Joint prints the nonlinear difference on its own lane. Band adds a filtered difference over the original signal. Explicit per-hit sources keep their own settings.</p>',
+            '<p class="foot">Body coupling biases the shaper with the low oscillator, then subtracts the shaped low. The body stays clean. Joint prints its own difference lane. Explicit per-hit sources keep their settings.</p>',
         ) +
         '</div>'
       )
@@ -523,6 +538,8 @@ export function panels(s: Score, ui: UI, r?: Render) {
         ) +
           '<p class="foot">Load a controlled session below or capture your own A. Use B to try an edit and switch during playback. Keep common gain for gaps and returns.</p>' +
           '<div class="trial-list">' +
+          b('trial:revision:zaag', 'Jawbreaker', ui.trial === 'revision' && v.color === 'zaag') +
+          b('trial:revision:krach', 'Undertow', ui.trial === 'revision' && v.color === 'krach') +
           Object.entries({
             vowel: 'Contour',
             pace: 'Gait',
@@ -552,7 +569,9 @@ export function panels(s: Score, ui: UI, r?: Render) {
           btn('favorite', 'Keep with a note', 'Heart') +
           btn('library', 'Favourites', 'FolderOpen') +
           '</div>' +
-          '<p class="foot">The volume-only control belongs in a separate pass. Try the same short reply cold, after a matching cue, and after the wrong cue. The audition script adds hidden repeats and level checks.</p>',
+          (ui.trial === 'revision' && !ui.blind
+            ? '<p class="foot">The first three takes keep the old pattern. Redialled uses the original engine with the new settings. New phrase changes the performance too. Uncoupled removes only the low oscillator from the upper drive input.</p>'
+            : '<p class="foot">Try the same reply cold, after a matching cue, and after the wrong cue. The audition script adds hidden repeats and a separate level check.</p>'),
       )
   }
 }

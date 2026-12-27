@@ -1,5 +1,5 @@
 import { type Score, create, hit, swerve } from './score.ts'
-import { defaultVoice } from './voice.ts'
+import { defaultVoice, extension } from './voice.ts'
 import { db } from './engine.ts'
 import { measure } from './meter.ts'
 
@@ -13,11 +13,27 @@ export const trials = {
   handover: ['Inside the kick', 'Roll only', 'Answer', 'Answer with pocket', 'Shorter tail'],
   placement: ['Fixed fill', 'Scattered fill', 'Straight', 'Same fill earlier'],
   harmony: ['Pedal', 'Moving bass', 'Voiced top'],
+  revision: ['Original', 'Redialled', 'New synth', 'New phrase', 'Uncoupled'],
 }
 export type Trial = keyof typeof trials
 
 // Changes are confined to the intervention. Compare isolated mechanisms before layering.
 export function experiment(group: Trial, index: number, color: Score['voice']['color'] = 'zaag'): Score {
+  if (group === 'revision') {
+    const id = color === 'zaag' ? 6 : 7
+    const s = create(id, index < 3)
+    // The first three takes use the same score. Compare new settings on
+    // the old signal path before giving the new processing any credit.
+    if (index === 1 || index === 2) {
+      const patch = create(id)
+      s.voice = patch.voice
+      s.levels = patch.levels
+      if (index === 1) Object.assign(s.voice, extension)
+    }
+    if (index === 4) s.voice.coupling = 0
+    s.name += ' · ' + trials.revision[index]
+    return s
+  }
   const s = create(group === 'harmony' ? 3 : 5)
   s.voice = defaultVoice(color)
   s.name = color + ' · ' + trials[group][index]

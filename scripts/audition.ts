@@ -29,6 +29,7 @@ const prompts: Record<SetName, string> = {
   handover: 'At beat 15, can you sing the reply over the rough sound? Did anything else disappear?',
   placement: 'Did you expect where the edit would land? Would you replay the surprise?',
   harmony: 'Does the top carry the harmonic movement even when the bottom seems still?',
+  revision: 'Compare the weight, edge and space for a faster reply. Which change survives a repeat?',
   'one-hit': 'Describe the turn before you hear a phrase. Which version has a voice?',
   'four-beat': 'Listen to the attack and roughness with no supporting instruments.',
   'level-only': 'An independent calibration. What changed? Decide before looking at the key.',
