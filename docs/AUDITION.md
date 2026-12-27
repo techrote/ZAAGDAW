@@ -1,6 +1,6 @@
 # First audition · Can you mouth the turn?
 
-This is a proposed listening session for [Epic 01](EPIC.md). No outcomes are recorded yet. Use new original material. Keep a plain version in every set.
+Run `npm run audition` for the original comparison sets in `renders/audition`. Each colour and trial has a blind folder, source prints, scores, a reveal key and a playback manifest. Start with [the protocol](#run-in-short-passes) before opening the [listening decisions](RESULTS.md), which contain spoilers.
 
 ## What to deliver first
 

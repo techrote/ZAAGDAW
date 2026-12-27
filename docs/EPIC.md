@@ -1,6 +1,6 @@
 # Epic 01 · A kick you can answer
 
-**Stage** · Exploratory implementation plan. Each milestone produces something the musician can play or reject by ear.
+**Stage** · Milestones 01–06 are playable in the [offline editor](../README.md). See the [decision record](RESULTS.md) for listening results, implementation changes and the scope decision for 07. The original plan follows.
 
 ## The musical contract
 

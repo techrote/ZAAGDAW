@@ -1,0 +1,680 @@
+import { btn, icon, knob, param, select, pad, note, esc, opts, t, type Icon } from './design.ts'
+import { lanes, actions, curveFor, type Score } from './score.ts'
+import { chordNames, solve } from './harmony.ts'
+import { defaultVoice } from './voice.ts'
+import { trials } from './trials.ts'
+import type { Render } from './engine.ts'
+
+export const pages = {
+  voice: ['Voice', 'AudioWaveform'],
+  drive: ['Drive', 'Zap'],
+  chords: ['Chords', 'Piano'],
+  support: ['Support', 'Waves'],
+  routes: ['Sidechain', 'Waypoints'],
+  mixer: ['Mixer', 'SlidersHorizontal'],
+  fill: ['Swerve', 'Shuffle'],
+  lab: ['Compare', 'Ear'],
+} as const
+export type Page = keyof typeof pages
+export const titles: Record<string, string> = {
+  front: 'Front',
+  body: 'Body',
+  upper: 'Grind',
+  bus: 'Joint FX',
+  sample: 'Sample',
+  pluck: 'Reply',
+  pad: 'Chord bed',
+  tick: 'Tick',
+  sub: 'Sub',
+}
+const lanesList = Object.fromEntries(lanes.map((k) => [k, titles[k]]))
+export const modes = {
+  weights: 'Harmonic weights',
+  eq: 'Moving EQ',
+  retune: 'Chord tracking',
+  slide: 'Whole slide',
+  level: 'Level only',
+}
+const values = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => String(a + i))
+const group = (key: string, labels: Record<string, string>, value: string) =>
+  '<div class="segments">' +
+  Object.entries(labels)
+    .map(([k, l]) => btn('set:' + key + ':' + k, l, undefined, k === value ? 'on' : ''))
+    .join('') +
+  '</div>'
+const title = (name: string, right = '', iconName?: Icon) =>
+  '<div class="heading"><h2>' +
+  (iconName ? icon(iconName, 17) : '') +
+  name +
+  '</h2><div class="inline">' +
+  right +
+  '</div></div>'
+const card = (x: string, cl = '') => '<section class="card ' + cl + '">' + x + '</section>'
+const section = (name: string, text: string, cl = '') =>
+  '<div class="minor ' + cl + '"><h3>' + name + '</h3>' + text + '</div>'
+const control = (s: Score, k: string, n: string, min = 0, max = 1, step = 0.01, unit = '%') =>
+  param('voice.' + k, n, s.voice[k as keyof typeof s.voice] as number, min, max, step, unit)
+const b = (cmd: string, caption: string, active = false) => btn(cmd, caption, undefined, active ? 'on' : '')
+export type UI = {
+  page: Page
+  i: number
+  scope: 'patch' | 'hit'
+  monitor: string
+  part: number
+  range: 'scene' | 'bar' | 'hit'
+  blind: boolean
+  trial: string
+  compare: boolean
+  alt: boolean
+}
+export function nav(ui: UI) {
+  return Object.entries(pages)
+    .map(([id, [label, ic]]) =>
+      btn('tab:' + id, '<span>' + label + '</span>', ic, ui.page === id ? 'active' : ''),
+    )
+    .join('')
+}
+export function chartValues(s: Score, ui: UI) {
+  const h = s.hits[ui.i]
+  const voice = h.source === 'zaag' || h.source === 'krach' ? defaultVoice(h.source) : s.voice
+  return ui.scope === 'patch' ? s.voice.curve : curveFor(voice, h)
+}
+export function panels(s: Score, ui: UI, r?: Render) {
+  const h = s.hits[ui.i],
+    v = s.voice,
+    bar = ui.i >> 2,
+    hitKey = 'hits.' + ui.i + '.',
+    p = s.support
+  const vk = (k: string, n: string, min = 0, max = 1, step = 0.01, unit = '%') =>
+    control(s, k, n, min, max, step, unit)
+  const dial = (k: keyof typeof v, label: string, min = 0, max = 1, step = 0.01, unit = '%') =>
+    knob('voice.' + k, label, v[k] as number, min, max, step, unit)
+  const grid = (x: string, cols = 2) => '<div class="grid" style="--cols:' + cols + '">' + x + '</div>'
+  const shape = chartValues(s, ui)
+  const shared = ui.scope === 'patch'
+  const paths = shape
+    .map(
+      (y, i) =>
+        '<button aria-label="Point ' +
+        (i + 1) +
+        '" title="Drag vertically or use arrow keys" data-point="' +
+        i +
+        '" style="left:' +
+        (i * 100) / 3 +
+        '%;top:' +
+        (1 - y) * 100 +
+        '%" class="handle"></button>',
+    )
+    .join('')
+  const voiceColor = (color: string, label: string, d: string) =>
+    '<button class="color ' +
+    (v.color === color ? 'chosen' : '') +
+    '" data-do="color:' +
+    color +
+    '"><svg width="40" height="19" viewBox="0 0 40 19"><path d="' +
+    d +
+    '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" /></svg>' +
+    label +
+    '</button>'
+  switch (ui.page) {
+    case 'voice':
+      return (
+        '<div class="two">' +
+        card(
+          title(
+            'Upper contour',
+            '<div class="segments">' +
+              b('scope:patch', 'Shared', shared) +
+              b('scope:hit', 'This hit', !shared) +
+              '</div>',
+            'Activity',
+          ) +
+            '<div id="scope" class="scope"><canvas id="wave"></canvas><div id="tracebox"><svg id="line" viewBox="0 0 600 150" preserveAspectRatio="none"><path id="trace"></path></svg>' +
+            paths +
+            '</div><div id="needle"></div><div class="scope-info"><span class="legend">GRIND</span><span class="legend curve">OPENING</span></div><div id="ms">0 MS</div></div>' +
+            '<div class="presets">' +
+            Object.entries({
+              plain: 'Flat',
+              open: 'Rise',
+              close: 'Fall',
+              dip: 'Dip',
+              turn: 'Turn',
+              late: 'Late',
+            })
+              .map(([k, n]) => b('curve:' + k, n))
+              .join('') +
+            btn('shot', 'Hear hit', 'Play', 'listen', 'Audition selected hit (H)') +
+            '</div>' +
+            '<div class="under">' +
+            select('voice.mode', 'Movement', modes, v.mode) +
+            vk('follow', 'Root follow') +
+            vk('motion', 'Depth') +
+            '</div>' +
+            '<p class="foot">' +
+            (shared
+              ? h.source !== 'patch' ||
+                h.curve ||
+                ['open', 'plain', 'close', 'cut', 'double', 'front'].includes(h.action)
+                ? 'This step has a local shape. Edit This hit or select Drawn turn to follow the shared curve.'
+                : 'Drag a point to shape the shared voice. Plain hits keep a flat contour.'
+              : 'Draw a local variation. The other hits keep their shape.') +
+            '</p>',
+          'contour',
+        ) +
+        card(
+          title(
+            'Kick engine',
+            '<span class="eyebrow">' +
+              note(s.harmony.root) +
+              ' · ' +
+              (r?.chords[bar]?.bassHz.toFixed(1) || '—') +
+              ' HZ</span>',
+            'Waves',
+          ) +
+            '<div class="colors">' +
+            voiceColor('zaag', 'Zaag', 'M0 15L8 3L8 16L17 3L17 16L26 3L26 16L35 3L35 16L40 9') +
+            voiceColor('krach', 'Krach', 'M0 9H3V3H7V16H11V5H15V13H19V2H24V16H28V6H31V14H35V3H39V10') +
+            '</div>' +
+            '<div class="knobs">' +
+            dial('sweep', 'Punch') +
+            dial('tilt', 'Tilt') +
+            dial('grain', 'Grain') +
+            dial('split', 'Split') +
+            dial('flutter', 'Flutter') +
+            dial('rate', 'Rate', 1, 12, 1, '×') +
+            '</div>' +
+            '<div class="engine-bottom">' +
+            btn('details', 'Fine controls', 'Settings2') +
+            btn('resetVoice', 'Reset voice', 'Undo2', 'quiet') +
+            '</div>',
+          'engine',
+        ) +
+        '</div>'
+      )
+    case 'drive':
+      return (
+        '<div class="two">' +
+        card(
+          title(
+            'Distortion',
+            btn('bypass', v.routing === 'dry' ? 'Enable' : 'Bypass', 'Zap', v.routing === 'dry' ? 'on' : ''),
+            'Zap',
+          ) +
+            group(
+              'voice.routing',
+              { dry: 'Dry', upper: 'Upper', band: '460 Hz – 5.6 kHz', joint: 'Joint' },
+              v.routing,
+            ) +
+            '<div class="knobs drive">' +
+            dial('drive', 'Drive') +
+            dial('fold', 'Fold') +
+            dial('bias', 'Bias') +
+            dial('emphasis', 'Pre tilt') +
+            dial('air', 'Post air') +
+            dial('mix', 'Wet') +
+            '</div>' +
+            '<div class="row">' +
+            select(
+              'voice.oversample',
+              'Oversampling',
+              { '1': '1×', '2': '2×', '4': '4×', '8': '8×' },
+              v.oversample,
+            ) +
+            btn('shot', 'Hear hit', 'Play', 'listen') +
+            '</div>',
+        ) +
+        card(
+          title('Signal path', '', 'Waypoints') +
+            '<div class="path">' +
+            [
+              'Front + body',
+              'Harmonic bank',
+              v.routing === 'joint'
+                ? 'Combined kick'
+                : v.routing === 'upper'
+                  ? 'Upper shaper'
+                  : v.routing === 'band'
+                    ? 'Band difference'
+                    : 'Bypassed',
+              'Sidechains',
+              'Mix',
+            ]
+              .map(
+                (l, i) =>
+                  '<div class="' + (i === 2 ? 'hot' : '') + '"><span>0' + (i + 1) + '</span>' + l + '</div>',
+              )
+              .join('') +
+            '</div>' +
+            '<p class="foot">Joint prints the nonlinear difference on its own lane. Band adds a filtered difference over the original signal. Explicit per-hit sources keep their own settings.</p>',
+        ) +
+        '</div>'
+      )
+    case 'chords': {
+      const voices = solve(s.harmony),
+        vo = voices[bar],
+        reg = s.harmony.regions[bar],
+        k = 'harmony.regions.' + bar + '.'
+      return card(
+        title(
+          'Progression',
+          btn('propose', 'New voicing path', 'Dices') + btn('tune', 'Tuning', 'Settings2'),
+          'Piano',
+        ) +
+          '<div class="chordlist">' +
+          s.harmony.regions
+            .map(
+              (c, i) =>
+                '<button class="chord ' +
+                (bar === i ? 'on' : '') +
+                '" data-do="event:' +
+                i * 4 +
+                '"><span>' +
+                pad(i + 1) +
+                (c.locked ? icon('LockKeyhole', 12) : '') +
+                (c.pin ? icon('Pin', 12) : '') +
+                '</span><strong>' +
+                esc(c.symbol) +
+                '</strong><small>' +
+                voices[i].midi.map(note).join(' ') +
+                '</small></button>',
+            )
+            .join('') +
+          '</div>' +
+          '<div class="chordedit">' +
+          select(k + 'symbol', 'Bar ' + pad(bar + 1), [...new Set([reg.symbol, ...chordNames])], reg.symbol) +
+          select(
+            k + 'inversion',
+            'Inversion',
+            { '-1': 'Auto', 0: 'Root', 1: 'First', 2: 'Second' },
+            reg.inversion,
+          ) +
+          param(k + 'cents', 'Fine tune', reg.cents, -100, 100, 1, ' ct') +
+          btn(
+            'chordLock',
+            reg.locked ? 'Locked' : 'Lock',
+            reg.locked ? 'LockKeyhole' : 'LockKeyholeOpen',
+            reg.locked ? 'on' : '',
+          ) +
+          btn('pin', reg.pin ? 'Unpin keys' : 'Pin keys', 'Pin', reg.pin ? 'on' : '') +
+          '</div>' +
+          '<p class="reason">' +
+          esc(vo.reason) +
+          ' · bass ' +
+          vo.bassHz.toFixed(1) +
+          ' Hz · ' +
+          vo.hz.map((n) => n.toFixed(0)).join(' / ') +
+          ' Hz</p>' +
+          grid(
+            select(
+              'harmony.bass',
+              'Bass movement',
+              { pedal: 'Pedal', steps: 'Two-bar steps', root: 'Follow roots', inversion: 'Follow inversion' },
+              s.harmony.bass,
+            ) +
+              param('harmony.root', 'Bass anchor', s.harmony.root, 24, 38, 1, 'note') +
+              select('voice.mode', 'Upper mapping', modes, v.mode) +
+              param('support.pad', 'Chord bed', p.pad),
+            4,
+          ) +
+          '<p class="foot">A lock protects the chord during generation. Pin keeps the exact keys. Choose Chord tracking to hear the voicing inside the grind.</p>',
+      )
+    }
+    case 'support': {
+      const pk = (k: keyof typeof p, n: string) => knob('support.' + k, n, p[k] as number)
+      return (
+        '<div class="two">' +
+        card(
+          title('Supporting voices', '', 'Waves') +
+            '<div class="knobs drive">' +
+            pk('pluck', 'Reply') +
+            pk('pad', 'Chord bed') +
+            pk('sub', 'Sub') +
+            pk('tick', 'Tick') +
+            pk('decay', 'Decay') +
+            pk('spread', 'Detune') +
+            '</div>' +
+            '<div class="row wrap">' +
+            ['pluck', 'pad', 'sub', 'tick'].map((x) => b('solo:' + x, titles[x], ui.monitor === x)).join('') +
+            b('solo:mix', 'Mix', ui.monitor === 'mix') +
+            '</div>',
+        ) +
+        card(
+          title('Call & response', btn('markReply', 'Place reply', 'Plus'), 'Blend') +
+            grid(
+              select('support.timbre', 'Timbre', ['pluck', 'brass', 'whistle'], p.timbre) +
+                select(
+                  'support.phrase',
+                  'Play',
+                  { answer: 'On reply', lead: 'Before reply', echo: 'From contour', offbeat: 'Offbeats' },
+                  p.phrase,
+                ),
+            ) +
+            section(
+              'Scale steps',
+              p.phrase === 'echo'
+                ? '<p class="foot">The four contour points supply the notes in this mode.</p>'
+                : '<div class="motif">' +
+                    p.motif
+                      .map(
+                        (deg, i) =>
+                          '<div>' +
+                          Array.from({ length: 8 }, (_, j) =>
+                            btn(
+                              'degree:' + i + ':' + (7 - j),
+                              String(8 - j),
+                              undefined,
+                              deg === 7 - j ? 'on' : '',
+                            ),
+                          ).join('') +
+                          '</div>',
+                      )
+                      .join('') +
+                    '</div>',
+            ) +
+            '<p class="foot">Place a Reply on the destination beat. Offbeats play throughout the phrase.</p>',
+        ) +
+        '</div>'
+      )
+    }
+    case 'routes':
+      return card(
+        title(
+          'Sidechain matrix',
+          btn('allRoutes', s.routes.some((r) => r.enabled) ? 'Bypass all' : 'Enable all', 'ToggleLeft') +
+            btn('addRoute', 'Route', 'Plus'),
+          'Waypoints',
+        ) +
+          '<p class="foot">Keys tap the original lanes. Rows process top to bottom. Listen to a key or the difference removed by the row. Offline lookahead adds no output delay.</p>' +
+          '<div class="matrix">' +
+          s.routes
+            .map((rule, i) => {
+              const base = 'routes.' + i + '.'
+              const par = (k: 'depth' | 'attack' | 'hold' | 'release' | 'lookahead', l: string, max: number) =>
+                param(base + k, l, rule[k], 0, max, 1, k === 'depth' ? ' dB' : ' ms')
+              return (
+                '<div class="route">' +
+                btn('enable:' + i, pad(i + 1), undefined, rule.enabled ? 'on' : '', 'Toggle route ' + (i + 1)) +
+                select(base + 'detector', 'Key', { ...lanesList, return: 'Return' }, rule.detector) +
+                select(base + 'target', 'Target', lanesList, rule.target) +
+                select(
+                  base + 'band',
+                  'Band',
+                  { full: 'Full', low: 'Low', lowmid: 'Low mid', mid: 'Mid', high: 'High' },
+                  rule.band,
+                ) +
+                par('depth', 'Depth', 36) +
+                par('attack', 'Attack', 150) +
+                par('hold', 'Hold', 300) +
+                par('release', 'Release', 1000) +
+                par('lookahead', 'Ahead', 50) +
+                '<div class="inline">' +
+                b('solo:key' + i, 'Key', ui.monitor === 'key' + i) +
+                b('solo:diff' + i, 'Δ', ui.monitor === 'diff' + i) +
+                btn('removeRoute:' + i, '', 'Trash2', 'quiet', 'Remove route') +
+                '</div></div>'
+              )
+            })
+            .join('') +
+          '</div><div class="row">' +
+          b('solo:mix', 'Full mix', ui.monitor === 'mix') +
+          '<span class="foot">Bands at 120 Hz · 500 Hz · 3.2 kHz</span></div>',
+      )
+    case 'mixer':
+      return card(
+        title('Lane mixer', btn('resetMix', 'Unity', 'Undo2'), 'SlidersHorizontal') +
+          '<div class="channels">' +
+          lanes
+            .map(
+              (k) =>
+                '<div class="channel"><label>' +
+                titles[k] +
+                '</label><canvas id="stem-' +
+                k +
+                '"></canvas>' +
+                param('levels.' + k, 'Level', s.levels[k], 0, 2, 0.01) +
+                b('solo:' + k, 'Solo', ui.monitor === k) +
+                b('mute:' + k, 'Mute', !s.levels[k]) +
+                '</div>',
+            )
+            .join('') +
+          '</div>' +
+          '<div class="mixer-bottom">' +
+          btn('safety', 'Safety knee', 'Zap', s.safety ? 'on' : '') +
+          param('master', 'Master', s.master, -36, 6, 0.5, ' dB') +
+          b('solo:pre', 'Pre-master', ui.monitor === 'pre') +
+          b('solo:mix', 'Mix', ui.monitor === 'mix') +
+          btn('sample', 'Load sample', 'Upload') +
+          '</div><p class="foot">Solo taps post-sidechain audio before the fader. Joint FX is the additive drive difference. Imported audio is embedded in saved projects.</p>',
+      )
+    case 'fill': {
+      const f = s.fill
+      return (
+        '<div class="two">' +
+        card(
+          title('Variation window', btn('window', 'Use this bar', 'ScanLine'), 'Shuffle') +
+            grid(
+              select(
+                'fill.from',
+                'Start',
+                Object.fromEntries(values(1, f.to + 1).map((x) => [+x - 1, 'Beat ' + x])),
+                f.from,
+              ) +
+                select(
+                  'fill.to',
+                  'End',
+                  Object.fromEntries(values(f.from + 1, f.land).map((x) => [+x - 1, 'Beat ' + x])),
+                  f.to,
+                ) +
+                select(
+                  'fill.land',
+                  'Landing',
+                  Object.fromEntries(
+                    values(f.to + 1, s.hits.length).map((x) => [
+                      x,
+                      +x === s.hits.length ? 'Loop start' : 'Beat ' + (+x + 1),
+                    ]),
+                  ),
+                  f.land,
+                ),
+              3,
+            ) +
+            '<div class="tricks">' +
+            Object.entries({
+              clear: 'Straight',
+              hole: 'Hollow',
+              break: 'Gap',
+              burst: 'Burst',
+              drag: 'Drag',
+              linked: 'Approach',
+              detour: 'Detour',
+              scatter: 'Scatter',
+            })
+              .map(([k, l]) => btn('trick:' + k, l))
+              .join('') +
+            '</div>' +
+            '<div class="row">' +
+            btn('reroll:position', 'Move surprise', 'Shuffle') +
+            btn('reroll:content', 'Change surprise', 'Dices', 'accent') +
+            '</div>' +
+            '<p class="foot">These edits replace unlocked steps inside the window. Pin a hit to protect it. The landing stays put.</p>',
+        ) +
+        card(
+          title('Pulse layers', '', 'Activity') +
+            grid(
+              param('slow.period', 'Accent cycle', s.slow.period, 1, 32, 1, ' beats') +
+                param('slow.phase', 'Offset', s.slow.phase, 0, 31, 1, ' beats') +
+                param('slow.depth', 'Depth', s.slow.depth) +
+                vk('rate', 'Flutter rate', 1, 12, 1, '×') +
+                vk('flutter', 'Flutter') +
+                vk('duty', 'Duty'),
+            ) +
+            '<p class="foot">Slow accents change the weight across beats. Flutter repeats the upper texture within a hit. Double creates real onsets.</p>' +
+            btn('shot', 'Hear hit', 'Play', 'listen'),
+        ) +
+        '</div>'
+      )
+    }
+    case 'lab':
+      return card(
+        title(
+          'Listening bench',
+          btn('blind', ui.blind ? 'Reveal' : 'Hide labels', 'Ear', ui.blind ? 'on' : ''),
+          'Headphones',
+        ) +
+          '<p class="foot">Load a controlled session below or capture your own A. Use B to try an edit and switch during playback. Keep common gain for gaps and returns.</p>' +
+          '<div class="trial-list">' +
+          Object.entries({
+            vowel: 'Contour',
+            pace: 'Gait',
+            payoff: 'Payoff',
+            link: 'Bridge',
+            memory: 'Memory',
+            drive: 'Drive',
+            handover: 'Handover',
+            placement: 'Placement',
+            harmony: 'Harmony',
+          })
+            .map(([id, label]) => b('trial:' + id, label, id === ui.trial))
+            .join('') +
+          '</div>' +
+          (ui.trial
+            ? '<div class="trial-content">' +
+              trials[ui.trial as keyof typeof trials]
+                .map((l, i) =>
+                  btn('stimulus:' + i, ui.blind ? 'Take ' + (i + 1) : l, 'Disc3', ui.part === i ? 'on' : ''),
+                )
+                .join('') +
+              '</div>'
+            : '') +
+          '<div class="row wrap">' +
+          btn('capture', 'Capture A', 'Copy') +
+          btn('match', ui.compare ? 'Matched loudness' : 'Common gain', 'Headphones', ui.compare ? 'on' : '') +
+          btn('favorite', 'Keep with a note', 'Heart') +
+          btn('library', 'Favourites', 'FolderOpen') +
+          '</div>' +
+          '<p class="foot">The volume-only control belongs in a separate pass. Try the same short reply cold, after a matching cue, and after the wrong cue. The audition script adds hidden repeats and level checks.</p>',
+      )
+  }
+}
+export function sequencer(s: Score, ui: UI) {
+  if (ui.blind)
+    return card(
+      '<div id="overview"><i id="playline"></i></div><p class="foot">The score is hidden during playback. Reveal the takes or switch panels to inspect the recipe.</p>',
+      'seq',
+    )
+  const h = s.hits[ui.i],
+    k = 'hits.' + ui.i + '.',
+    page = ui.i >> 4,
+    count = s.hits.length / 4
+  const block = s.hits.slice(page * 16, page * 16 + 16)
+  const grid = block
+    .map((x, j) => {
+      const i = page * 16 + j
+      return (
+        '<button data-do="event:' +
+        i +
+        '" data-event="' +
+        i +
+        '" draggable="true" ' +
+        t('Beat ' + (i + 1) + ' · ' + actions[x.action]) +
+        ' class="step ' +
+        (x.action === 'rest' ? 'empty ' : '') +
+        (ui.i === i ? 'selected ' : '') +
+        (s.fill.land === i ? 'landing' : '') +
+        '"><span>' +
+        pad(i + 1) +
+        (x.locked ? icon('LockKeyhole', 11) : x.source !== 'patch' ? esc(x.source[0].toUpperCase()) : '') +
+        '</span><canvas id="hit-' +
+        i +
+        '"></canvas><small>' +
+        {
+          plain: 'Plain',
+          turn: 'Turn',
+          upper: 'Roll',
+          front: 'Smack',
+          hold: 'Hold',
+          reply: 'Reply',
+          hollow: 'Hollow',
+          cut: 'Cut',
+          open: 'Rise',
+          close: 'Fall',
+          double: '2 hits',
+          drag: 'Drag',
+          rest: 'Rest',
+          flutter: 'Flutter',
+        }[x.action] +
+        '</small></button>'
+      )
+    })
+    .join('')
+  const bars = Array.from({ length: block.length / 4 }, (_, j) => {
+    const i = page * 4 + j
+    return (
+      '<button data-do="bar:' +
+      i +
+      '" class="bar"><span>BAR ' +
+      pad(i + 1) +
+      '</span><b>' +
+      esc(s.harmony.regions[i].symbol) +
+      '</b><i></i></button>'
+    )
+  }).join('')
+  const pages = Array.from({ length: Math.ceil(count / 4) }, (_, j) =>
+    b('page:' + j, 4 * j + 1 + '–' + Math.min(4 * j + 4, count), page === j),
+  ).join('')
+  const limits =
+    '<select id="bars" aria-label="Scene length">' +
+    opts({ '1': '1 bar', '2': '2 bars', '4': '4 bars', '8': '8 bars', '16': '16 bars' }, count) +
+    '</select>'
+  return card(
+    title(
+      'Sequence',
+      limits +
+        (count > 4 ? '<div class="segments">' + pages + '</div>' : '') +
+        '<div class="segments">' +
+        b('range:scene', 'Scene', ui.range === 'scene') +
+        b('range:bar', 'Bar', ui.range === 'bar') +
+        b('range:hit', 'Hit', ui.range === 'hit') +
+        '</div>' +
+        btn('trick:surprise', 'Swerve', 'Shuffle', '', 'Change the variation window'),
+      'PanelTop',
+    ) +
+      '<div id="overview"><canvas id="overviewWave"></canvas><i id="playline"></i></div>' +
+      '<div class="timeline" style="--bar-count:' +
+      block.length / 4 +
+      '"><div class="barrow">' +
+      bars +
+      '</div><div class="steps" style="--count:' +
+      block.length +
+      '">' +
+      grid +
+      '</div></div>' +
+      '<div class="editstrip"><div class="hitbadge"><small>HIT</small><b>' +
+      pad(ui.i + 1) +
+      '</b></div>' +
+      select(k + 'action', 'Action', actions, h.action) +
+      select(
+        k + 'source',
+        'Source',
+        { patch: 'Shared', zaag: 'Zaag', krach: 'Krach', sample: 'Sample' },
+        h.source,
+      ) +
+      param(k + 'velocity', 'Level', h.velocity, 0, 1.25) +
+      param(k + 'length', 'Length', h.length, 0.12, 1.5) +
+      param(k + 'tail', 'Tail', h.tail) +
+      (h.source === 'sample'
+        ? '<span class="foot">Whole sample</span><span class="foot">Drive bypassed</span>'
+        : param(k + 'body', 'Body', h.body) + param(k + 'bend', 'Kick pitch', h.bend, -12, 12, 0.1, ' st')) +
+      '<div class="inline">' +
+      btn(
+        'lockHit',
+        '',
+        h.locked ? 'LockKeyhole' : 'LockKeyholeOpen',
+        h.locked ? 'on' : '',
+        'Pin hit against variations',
+      ) +
+      btn('hitEdit', '', 'Settings2', '', 'More hit controls') +
+      '</div></div>',
+    'seq',
+  )
+}

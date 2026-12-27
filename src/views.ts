@@ -1,0 +1,211 @@
+import { esc, pad, btn, icon, select, opts, param, type Icon } from './design.ts'
+import { pages, nav, panels, sequencer, type UI } from './panels.ts'
+import { patterns, type Score } from './score.ts'
+import type { Render } from './engine.ts'
+import type { Meter } from './trials.ts'
+
+export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo: number, redo: number) {
+  const i = (command: string, name: Icon, label: string, cls = '') =>
+    btn(command, '', name, 'square ' + cls, label)
+  const visible = ui.blind && ui.trial ? 'Blind take ' + (ui.part + 1) : s.name
+  const preset = opts([...patterns], '')
+  const tools =
+    '<header><div class="brand"><svg width="36" height="27" viewBox="0 0 36 27"><path d="M1 25L11 2V25L22 2V25L33 2V25" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linejoin="bevel"/></svg>ZAAGDAW</div>' +
+    '<div class="session"><span class="led"></span><strong>' +
+    esc(visible) +
+    '</strong>' +
+    icon('ChevronDown') +
+    '<select id="preset" aria-label="Demo sessions"><option value="">Choose a demo</option>' +
+    preset +
+    '</select></div>' +
+    '<div class="inline history">' +
+    i('undo', 'Undo2', 'Undo (Ctrl+Z)', !undo ? 'dim' : '') +
+    i('redo', 'Redo2', 'Redo (Ctrl+Y)', !redo ? 'dim' : '') +
+    '</div><div class="spacer"></div>' +
+    '<div class="inline files">' +
+    i('library', 'Heart', 'Saved favourites') +
+    i('open', 'FolderOpen', 'Open score') +
+    btn('save', '<span>Save</span>', 'Save', 'fileBtn', 'Save editable score') +
+    btn('export', 'Export', 'Download', 'white') +
+    '</div></header>'
+  const transport =
+    '<section id="transport">' +
+    '<div class="inline trans">' +
+    i('restart', 'SkipBack', 'Back to start') +
+    i('play', 'Play', 'Play or pause (Space)', 'play') +
+    i('stop', 'Square', 'Stop (Esc)') +
+    i('loop', 'Repeat2', 'Loop (L)', 'on') +
+    '</div>' +
+    '<div class="clock"><span class="readout" id="position">01.1.00</span><span>BAR · BEAT</span></div>' +
+    '<div class="tempo"><input type="number" step="1" min="100" max="250" value="' +
+    s.bpm +
+    '" data-key="bpm" aria-label="Tempo"><span>BPM</span></div>' +
+    '<div class="ab"><div class="segments">' +
+    btn('a', 'A', undefined, ui.alt ? 'on' : '', a ? 'Listen to snapshot' : 'Capture current as A') +
+    btn('b', 'B', undefined, !ui.alt ? 'on' : '', 'Listen to current session') +
+    '</div>' +
+    i('capture', 'Copy', 'Capture B as A') +
+    '<span class="tiny" id="astatus">' +
+    (a ? (ui.compare ? 'MATCHED' : 'A STORED') : 'CAPTURE A') +
+    '</span></div>' +
+    '<div class="spacer"></div><div class="read-meter"><canvas id="meter"></canvas><small id="loud">— LUFS</small></div>' +
+    '<div class="monitor">' +
+    icon('Volume2', 17) +
+    '<input id="volume" aria-label="Playback volume" type="range" max="1" step="0.01" min="0" value=".32"></div></section>'
+  return (
+    tools +
+    transport +
+    '<div class="workspace"><aside><nav>' +
+    nav(ui) +
+    '</nav>' +
+    i('help', 'CircleHelp', 'Help & shortcuts') +
+    '</aside><main><div id="panel">' +
+    panels(s, ui, r) +
+    '</div>' +
+    sequencer(s, ui) +
+    '</main></div>' +
+    '<footer><div class="status"><span class="led"></span><span id="status">Preparing audio</span></div><button data-do="solo:mix" id="solo" hidden></button><span class="spacer"></span><span>' +
+    s.sr / 1000 +
+    ' KHZ</span><span>R' +
+    pad(s.revision) +
+    '</span><span>ZAAGDAW 0.1</span></footer>'
+  )
+}
+export interface Favorite {
+  score: Score
+  note: string
+  when: string
+}
+export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?: Meter) {
+  const h = s.hits[ui.i],
+    key = 'hits.' + ui.i + '.',
+    v = s.voice
+  let heading = '',
+    body = ''
+  const group = (x: string) => '<div class="grid dialogGrid">' + x + '</div>'
+  switch (id) {
+    case 'details':
+      heading = 'Voice details'
+      body =
+        group(
+          param('voice.tear', 'Tear', v.tear) +
+            param('voice.bloom', 'Bloom', v.bloom) +
+            param('voice.click', 'Click', v.click) +
+            param('voice.clickMs', 'Click length', v.clickMs, 1, 30, 1, ' ms') +
+            param('voice.whistle', 'Whistle', v.whistle) +
+            param('voice.duty', 'Flutter duty', v.duty) +
+            param('voice.phase', 'Flutter phase', v.phase) +
+            param('harmony.root', 'Pedal', s.harmony.root, 24, 38, 1, 'note'),
+        ) +
+        param('voice.curveMs', 'Contour time', v.curveMs, 0, 1200, 5, ' ms') +
+        '<p>Tear lets a second bank drift through the grind. Bloom swells into the tail. At 0 ms the contour stretches to the hit. A fixed time holds its last point until the hit ends.</p>' +
+        btn('shot', 'Hear hit', 'Play', 'listen')
+      break
+    case 'hitEdit':
+      heading = 'Hit ' + pad(ui.i + 1)
+      body =
+        group(
+          select(key + 'repeats', 'Roll count', ['2', '3', '4', '6'], h.repeats) +
+            param(key + 'offset', 'Late by', h.offset, 0, 72, 1, ' ticks') +
+            param(key + 'seed', 'Texture seed', h.seed, 1, 512, 1, '') +
+            param(key + 'bend', 'Kick pitch', h.bend, -12, 12, 0.1, ' st'),
+        ) +
+        '<div class="row wrap">' +
+        btn('attack', h.attack ? 'Attack on' : 'Attack off', 'Zap', h.attack ? 'on' : '') +
+        btn('unlink', 'Clear local curve', 'Undo2') +
+        btn('duplicate', 'Copy to next', 'Copy') +
+        '</div>' +
+        '<p>There are 96 ticks in a beat. Hold extends the preceding hit. Roll count applies to front and upper rolls. A drag carries the top over the next attack.</p>' +
+        '<div class="row wrap">' +
+        btn('sample', s.clip ? 'Replace sample' : 'Load sample', 'Upload') +
+        (s.clip ? btn('removeSample', 'Remove sample', 'Trash2') : '') +
+        '</div>' +
+        '<p>' +
+        (s.clip ? esc(s.clip.name) : 'Local mono sample slot · up to 5 s') +
+        '. The sample bypasses synthesis and drive. Use timing, level, length, tail, cut, double, hold, drag or rest. Front, body and pitch edits require a synth. Saved projects include the audio.</p>'
+      break
+    case 'tune':
+      heading = 'Register & tuning'
+      body =
+        group(
+          param('harmony.low', 'Lowest key', s.harmony.low, 30, 60, 1, 'note') +
+            param('harmony.high', 'Highest key', s.harmony.high, 60, 87, 1, 'note'),
+        ) +
+        '<p>Offsets apply by pitch class in cents. They combine with the fine tuning for each bar.</p>' +
+        group(
+          'C Db D Eb E F Gb G Ab A Bb B'
+            .split(' ')
+            .map((n, i) => param('harmony.tuning.' + i, n, s.harmony.tuning[i], -100, 100, 1, ' ct'))
+            .join(''),
+        )
+      break
+    case 'save':
+    case 'favorite':
+      heading = id === 'favorite' ? 'Keep a version' : 'Save score'
+      body =
+        '<label>Session name<input id="name" type="text" value="' +
+        esc(s.name) +
+        '" maxlength="85"></label>' +
+        (id === 'favorite'
+          ? '<label>Listening note<textarea id="feedback" placeholder="Which beat worked? What would you change?" maxlength="500"></textarea></label><p>Saved in this browser. Download a score for a portable copy.</p>'
+          : '<p>Editable JSON includes the complete score and any loaded sample. Open it here or render it from the command line.</p>') +
+        btn(
+          id === 'favorite' ? 'keep' : 'writeScore',
+          id === 'favorite' ? 'Keep version' : 'Download JSON',
+          id === 'favorite' ? 'Heart' : 'Download',
+          'accent',
+        )
+      break
+    case 'library':
+      heading = 'Favourites'
+      body =
+        btn('favorite', 'Keep current with a note', 'Heart', 'accent') +
+        (list.length ? '' : '<p>Keep a sound here to recall it later. Download it to share a project.</p>') +
+        list
+          .map(
+            (f, i) =>
+              '<div class="fav"><div><b>' +
+              esc(f.score.name) +
+              '</b><p>' +
+              esc(f.note) +
+              '</p><small>' +
+              esc(f.when) +
+              '</small></div>' +
+              btn('recall:' + i, 'Load') +
+              btn('forget:' + i, '', 'Trash2', 'quiet', 'Remove favourite') +
+              '</div>',
+          )
+          .join('')
+      break
+    case 'export':
+      heading = 'Export audio'
+      body =
+        '<p>Full scene · ' +
+        s.hits.length / 4 +
+        ' bars · ' +
+        s.sr / 1000 +
+        ' kHz mono · 32-bit float' +
+        (metrics
+          ? ' · ' + metrics.lufs.toFixed(1) + ' LUFS · ' + metrics.truePeakDb.toFixed(1) + ' dBTP'
+          : '') +
+        '</p>' +
+        select('sr', 'Sample rate', { '44100': '44.1 kHz', '48000': '48 kHz' }, s.sr) +
+        '<label class="row"><input type="checkbox" id="extra"> Append a bar of the return</label>' +
+        '<div class="row wrap">' +
+        btn('wav', 'Scene WAV', 'Download', 'white') +
+        btn('hitWav', 'Hit WAV', 'Download') +
+        btn('zip', 'Stem pack', 'Download', 'accent') +
+        '</div>' +
+        '<p>The pack contains the editable score, rendered WAVs, stem levels, recipe changes and meter readings. Solo, A/B and monitor volume are playback controls. Exports always use the current B mix. A loaded sample travels with the project.</p>'
+      break
+    case 'help':
+      heading = 'Find the pocket'
+      body =
+        '<p>Play the loop, select a step and drag the cream curve. Shared shapes drive Drawn turn hits. This hit writes a local override. Drag a step to move it, or hold Alt and drag to copy. Double-click to hear it alone.</p><p>Drag dials up or down. Shift slows the motion. Select a step to inspect it, then use its gear for offsets and rolls. Pin your favourites before changing the variation window.</p><p>Capture A with the copy button. Edit B and switch between the two versions at the same point in the phrase. Compare offers controlled starting sessions. Changes during playback enter at a bar boundary.</p><p><b>Space</b> play / pause &nbsp; <b>Esc</b> stop &nbsp; <b>H</b> play hit &nbsp; <b>L</b> loop<br><b>← →</b> select &nbsp; <b>A B</b> compare &nbsp; <b>Ctrl Z / Y</b> history</p><p>Rendering runs on this machine. The last session is cached in this browser when space allows. Save JSON for a durable copy.</p>'
+      break
+  }
+  if (!heading) return ''
+  return (
+    '<div class="heading"><h2>' + heading + '</h2>' + btn('close', '', 'X', 'quiet', 'Close') + '</div>' + body
+  )
+}

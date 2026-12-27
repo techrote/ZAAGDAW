@@ -1,0 +1,1010 @@
+import { create, curves, resize, swerve, patterns, validate, type Score, type Trick } from './score.ts'
+import { defaultVoice } from './voice.ts'
+import { propose, solve } from './harmony.ts'
+import { defaultRoutes, type Lane } from './mixer.ts'
+import { encode, printRange, db, frame, ticks, type Render } from './engine.ts'
+import { encodeWav } from './wav.ts'
+import { experiment, trials, trims, type Trial, type Meter } from './trials.ts'
+import { Player, type BufferView } from './player.ts'
+import { arc, clamp, pad, wave, by, icon, showValue } from './design.ts'
+import { chartValues, type Page, type UI, titles } from './panels.ts'
+import { shell, dialog, type Favorite } from './views.ts'
+declare const WORKER_SOURCE: string
+const root = by('studio'),
+  modal = document.createElement('dialog'),
+  toast = document.createElement('div')
+toast.id = 'toast'
+document.body.append(modal, toast)
+const ui: UI = {
+  page: 'voice',
+  scope: 'patch',
+  i: 0,
+  monitor: 'mix',
+  range: 'scene',
+  part: 0,
+  blind: false,
+  trial: '',
+  compare: true,
+  alt: false,
+}
+const store = 'zaagdaw-1:'
+let saveTimer = 0
+function recover<T>(k: string, def: T): T {
+  try {
+    return JSON.parse(localStorage.getItem(store + k) || 'null') ?? def
+  } catch {
+    return def
+  }
+}
+function cache(k: string, v: unknown) {
+  try {
+    localStorage.setItem(store + k, JSON.stringify(v))
+    return true
+  } catch {
+    return false
+  }
+}
+let noticeTimer = 0
+function tell(msg: unknown) {
+  ;(modal.open ? modal : document.body).append(toast)
+  toast.textContent = msg instanceof Error ? msg.message : String(msg)
+  toast.classList.add('visible')
+  clearTimeout(noticeTimer)
+  noticeTimer = window.setTimeout(() => toast.classList.remove('visible'), 3800)
+}
+let s = create()
+try {
+  s = validate(recover('last', s))
+} catch {
+  tell('Started a fresh score because the cached project is incompatible')
+}
+let library: Favorite[] = recover('favorites', [])
+const history: Score[] = [],
+  future: Score[] = []
+const player = new Player()
+const workerUrl = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: 'text/javascript' }))
+const fresh = () => new Worker(workerUrl)
+let worker = fresh(),
+  pending = 0,
+  serial = 0,
+  renderTimer = 0,
+  active = '',
+  exportBusy = false
+let r: Render | undefined,
+  metrics: Meter | undefined,
+  elapsed = 0,
+  committed: Score | undefined
+let a: { score: Score; r: Render; metrics: Meter } | undefined
+let matchOrder: number[] = [],
+  waitPlay = false,
+  waitShot = false,
+  oldRoute = 'upper'
+let muted: Partial<Record<Lane, number>> = {}
+function ready() {
+  return !!(r && metrics && committed && !pending)
+}
+function clear(dialogOnly = false) {
+  if (modal.open) modal.close()
+  active = ''
+  if (!dialogOnly) {
+    waitPlay = waitShot = false
+    player.pause(true)
+  }
+}
+function paint() {
+  ui.i = clamp(ui.i, 0, s.hits.length - 1)
+  const scroll = document.querySelector('.timeline')?.scrollLeft || 0
+  const navScroll = document.querySelector('aside')?.scrollLeft || 0
+  root.innerHTML = shell(s, ui, r, !!a, history.length, future.length)
+  const timeline = document.querySelector('.timeline')
+  if (timeline) timeline.scrollLeft = scroll
+  document.querySelector('aside')!.scrollLeft = navScroll
+  by<HTMLInputElement>('volume').value = String(player.volume)
+  document.querySelector('[data-do="loop"]')!.classList.toggle('on', player.loop)
+  if (active) show(active)
+  visual()
+  refresh()
+}
+function show(id: string) {
+  active = id
+  if (modal.contains(toast)) document.body.append(toast)
+  modal.innerHTML = dialog(s, ui, id, library, metrics)
+  if (!modal.open) modal.showModal()
+}
+modal.addEventListener('cancel', () => (active = ''))
+modal.addEventListener('click', (e) => {
+  if (e.target === modal) clear(true)
+})
+function refresh() {
+  const status = by('status')
+  if (!status) return
+  status.textContent = exportBusy
+    ? 'Printing stems…'
+    : pending
+      ? 'Rendering…'
+      : player.queued
+        ? 'Next bar'
+        : elapsed + ' ms · Ready'
+  const solo = by('solo')
+  solo.hidden = ui.monitor === 'mix'
+  solo.textContent = 'Solo · ' + (titles[ui.monitor] || ui.monitor) + ' ×'
+  const meter = ui.alt && a ? a.metrics : metrics
+  by('loud').textContent = meter ? meter.lufs.toFixed(1) + ' LUFS' : '— LUFS'
+  const p = document.querySelector('[data-do="play"]')!
+  p.innerHTML = icon(player.running ? 'Pause' : 'Play', 19)
+  p.classList.toggle('playing', player.running)
+  const text = ui.alt ? 'A' : 'B'
+  for (const label of ['A', 'B'])
+    document.querySelector('[data-do="' + label.toLowerCase() + '"]')?.classList.toggle('on', text === label)
+  const gain = monitorTrim()
+  by('astatus').textContent = a ? (ui.compare ? 'MATCHED' : 'COMMON') : 'CAPTURE A'
+  by('astatus').title = a
+    ? 'Mix playback trim ' + gain.toFixed(2) + ' dB. Exports use B at its original level.'
+    : 'Store B in A for comparison'
+}
+player.onEnd = refresh
+function renderNow(id: number) {
+  if (id !== pending) return
+  const submitted = structuredClone(s)
+  const fail = (e: unknown) => {
+    if (id !== pending) return
+    pending = 0
+    waitPlay = waitShot = false
+    if (committed) {
+      s = structuredClone(committed)
+      paint()
+    } else refresh()
+    tell(e)
+  }
+  worker.onmessage = ({ data }) => {
+    if (data.id !== pending) return
+    if (data.error) return fail(data.error)
+    pending = 0
+    r = data.r
+    metrics = data.metrics
+    elapsed = data.elapsed
+    committed = submitted
+    monitor(true)
+    if (waitPlay) {
+      waitPlay = false
+      start()
+    }
+    if (waitShot) {
+      waitShot = false
+      shot()
+    }
+    visual()
+    refresh()
+    const label = document.querySelector('.engine .eyebrow')
+    if (label && r) label.textContent = r.chords[ui.i >> 2].bassHz.toFixed(1) + ' HZ · LOW'
+    clearTimeout(saveTimer)
+    saveTimer = window.setTimeout(() => {
+      if (!cache('last', committed)) tell('Browser storage is full. Save a JSON copy.')
+    }, 260)
+  }
+  worker.onerror = (e) => fail(e.message || 'Render failed')
+  worker.postMessage({ score: submitted, id })
+}
+function queue() {
+  clearTimeout(renderTimer)
+  if (pending) {
+    worker.terminate()
+    worker = fresh()
+  }
+  pending = ++serial
+  renderTimer = window.setTimeout(() => renderNow(serial), 45)
+  refresh()
+}
+function remember(prev: Score) {
+  history.push(prev)
+  if (history.length > 36) history.shift()
+  future.length = 0
+}
+function apply(next: Score, prev: Score = s, reset = false) {
+  validate(next)
+  remember(prev)
+  if (reset) {
+    clear()
+    ui.i = 0
+    ui.range = 'scene'
+    ui.monitor = 'mix'
+    ui.scope = 'patch'
+  }
+  ui.alt = false
+  s = next
+  paint()
+  queue()
+}
+function edit(fn: (q: Score) => void) {
+  const x = structuredClone(s)
+  fn(x)
+  x.revision++
+  apply(x)
+}
+function undo(forward = false) {
+  const from = forward ? future : history,
+    to = forward ? history : future,
+    next = from.pop()
+  if (!next) return
+  to.push(s)
+  s = next
+  ui.alt = false
+  ui.monitor = 'mix'
+  clear(true)
+  paint()
+  queue()
+}
+function choose(i: number) {
+  ui.i = clamp(i, 0, s.hits.length - 1)
+  paint()
+  if (ui.range !== 'scene') monitor()
+}
+function pointCurve() {
+  const line = by('trace')
+  if (!line) return
+  const val = chartValues(s, ui),
+    ym = val.map((x) => 150 * (1 - x))
+  let d = 'M0 ' + ym[0]
+  for (let i = 1; i < 4; i++)
+    d +=
+      ' C' +
+      (200 * i - 133) +
+      ' ' +
+      ym[i - 1] +
+      ' ' +
+      (200 * i - 67) +
+      ' ' +
+      ym[i] +
+      ' ' +
+      200 * i +
+      ' ' +
+      ym[i]
+  line.setAttribute('d', d)
+  document.querySelectorAll<HTMLButtonElement>('[data-point]').forEach((p, i) => {
+    p.style.top = 100 * (1 - val[i]) + '%'
+    p.setAttribute('aria-valuenow', String(Math.round(val[i] * 100)))
+  })
+}
+function interval(i: number, score: Score) {
+  return [frame(i * ticks, score.sr, score.bpm), frame((i + 1) * ticks, score.sr, score.bpm)]
+}
+function displayed() {
+  return ui.alt && a ? a.r : r
+}
+function visual() {
+  pointCurve()
+  const data = displayed(),
+    sc = ui.alt && a ? a.score : committed
+  if (!sc || !data) return
+  const w = (id: string, x: Float32Array, col: string, mini = true, gain = 1) => {
+    const can = by<HTMLCanvasElement>(id)
+    if (can) wave(can, x, col, mini, gain)
+  }
+  w('overviewWave', data.out, '#777d7b', true, 1.05)
+  document.querySelectorAll<HTMLElement>('[data-event]').forEach((el) => {
+    const i = Number(el.dataset.event)
+    const [lo, hi] = interval(i, sc)
+    const alt = ['rest', 'reply', 'hollow', 'upper', 'front', 'drag'].includes(s.hits[i].action)
+    w('hit-' + i, data.out.subarray(lo, hi), i === ui.i ? '#1a1c1c' : alt ? '#76d9bd' : '#ed8152', true, 1.17)
+  })
+  for (const [name, x] of Object.entries(data.stems)) w('stem-' + name, x, '#75d4b8', true, 1.65)
+  const [lo, hi] = interval(ui.i % sc.hits.length, sc)
+  w('wave', data.stems.upper.subarray(lo, hi), '#fa6e36', false, 1.39)
+  if (by('ms'))
+    by('ms').textContent = s.voice.curveMs
+      ? 'CURVE ' + s.voice.curveMs + ' MS'
+      : Math.round(((hi - lo) * 1000) / sc.sr) + ' MS'
+}
+function tap(render: Render) {
+  const m = ui.monitor
+  if (m === 'pre') return render.pre
+  if (m.startsWith('diff')) return render.removed[+m.slice(4)] || render.out
+  if (m.startsWith('key')) return render.detectors[+m.slice(3)] || render.out
+  return render.stems[m as Lane] || render.out
+}
+function monitorTrim() {
+  return a && metrics && ui.monitor === 'mix' ? trims([a.metrics, metrics], ui.compare)[ui.alt ? 0 : 1] : 0
+}
+function view(): BufferView | undefined {
+  const data = displayed(),
+    sc = ui.alt && a ? a.score : committed
+  if (!data || !sc) return
+  const x = tap(data),
+    i = ui.i % sc.hits.length
+  const startBeat = ui.range === 'scene' ? 0 : ui.range === 'bar' ? i - (i % 4) : i
+  const stop = ui.range === 'scene' ? sc.hits.length : startBeat + (ui.range === 'bar' ? 4 : 1)
+  const adjust = monitorTrim()
+  return {
+    x,
+    sr: data.sr,
+    bpm: sc.bpm,
+    gain: db(adjust),
+    start: frame(startBeat * ticks, sc.sr, sc.bpm),
+    end: frame(stop * ticks, sc.sr, sc.bpm),
+  }
+}
+function start() {
+  waitPlay = waitShot = false
+  const v = view()
+  if (!v) {
+    player.unlock()
+    waitPlay = true
+    return
+  }
+  player.play(v)
+  refresh()
+}
+function monitor(bar = false) {
+  const v = view()
+  if (v) player.change(v, bar)
+  refresh()
+}
+function shot() {
+  waitPlay = waitShot = false
+  player.unlock()
+  if (!ui.alt && pending) {
+    waitShot = true
+    return
+  }
+  const v = view(),
+    sc = ui.alt && a ? a.score : committed
+  if (v && sc) {
+    const [start, end] = interval(ui.i % sc.hits.length, sc)
+    player.one(v.x.slice(start, end), v.sr, v.gain)
+    refresh()
+  }
+}
+function capture() {
+  if (!r || !metrics || !committed || pending) {
+    tell('Wait for this render to finish')
+    return
+  }
+  a = { score: structuredClone(committed), r, metrics }
+  ui.alt = false
+  monitor()
+  paint()
+  tell('A stored · edit B to compare')
+}
+function setAB(alt: boolean) {
+  if (alt && !a) {
+    capture()
+    if (!a) return
+  }
+  ui.alt = alt
+  monitor()
+  visual()
+  refresh()
+}
+function download(data: Uint8Array | string, name: string, type: string) {
+  const href = URL.createObjectURL(
+    new Blob(
+      [
+        typeof data === 'string'
+          ? data
+          : (data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer),
+      ],
+      { type },
+    ),
+  )
+  const l = document.createElement('a')
+  l.href = href
+  l.download = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+  l.click()
+  setTimeout(() => URL.revokeObjectURL(href), 30000)
+}
+function printAudio(which: string) {
+  if (!ready() || !r) throw Error('Wait for rendering to finish')
+  const extra = by<HTMLInputElement>('extra').checked
+  const name = s.name + ' - R' + s.revision
+  if (which === 'zip') {
+    if (exportBusy) return
+    const w = fresh()
+    exportBusy = true
+    refresh()
+    const close = () => {
+      exportBusy = false
+      w.terminate()
+      refresh()
+    }
+    w.onmessage = ({ data }) => {
+      close()
+      if (data.error) return tell(data.error)
+      download(data.bytes, name + ' - Stems.zip', 'application/zip')
+    }
+    w.onerror = (e) => {
+      close()
+      tell(e.message)
+    }
+    w.postMessage({ id: serial, zip: true, score: s, extra })
+  } else {
+    const [from, to] = interval(ui.i, s)
+    const data = which === 'hitWav' ? r.out.slice(from, to) : printRange(r.out, s, extra)
+    const title = name + (which === 'hitWav' ? ' - Hit ' + pad(ui.i + 1) : extra ? ' - With return' : ' - Mix')
+    download(
+      encodeWav(data, s.sr, {
+        title,
+        artist: 'ZAAGDAW',
+        album: s.name,
+        track: 1,
+        preset: s.version + '/' + s.voice.color,
+      }),
+      title + '.wav',
+      'audio/wav',
+    )
+  }
+  clear(true)
+}
+const openFile = (sample = false) => {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = sample ? 'audio/*' : '.json'
+  input.onchange = async () => {
+    const f = input.files?.[0]
+    if (!f) return
+    try {
+      if (!sample) {
+        if (f.size > 2e6) throw Error('Expected a score under 2 MB')
+        const project = validate(JSON.parse(await f.text()))
+        ui.trial = ''
+        ui.blind = false
+        apply(project, s, true)
+        tell('Opened ' + project.name)
+      } else {
+        if (f.size > 15e6) throw Error('Choose an audio file under 15 MB')
+        const ctx = new OfflineAudioContext(1, 1, s.sr)
+        const audio = await ctx.decodeAudioData(await f.arrayBuffer())
+        if (audio.duration > 5) throw Error('Select a one-shot up to five seconds long')
+        const pcm = new Float32Array(audio.length)
+        for (let c = 0; c < audio.numberOfChannels; c++) {
+          const lane = audio.getChannelData(c)
+          for (let i = 0; i < pcm.length; i++) pcm[i] += lane[i] / audio.numberOfChannels
+        }
+        const clip = encode(pcm, s.sr, f.name)
+        clear(true)
+        edit((q) => {
+          q.clip = clip
+          q.hits[ui.i].source = 'sample'
+          q.hits[ui.i].action = 'plain'
+        })
+      }
+    } catch (e) {
+      tell(e)
+    }
+  }
+  input.click()
+}
+let frameCounter = 0,
+  last = -1
+function tick() {
+  requestAnimationFrame(tick)
+  if (!by('position')) return
+  const pos = player.position
+  const v = ui.alt && a ? a.score : committed
+  if (!v) return
+  const place = Math.min(v.hits.length - 1e-7, (((pos + 0.5) / v.sr) * v.bpm) / 60)
+  const beat = Math.floor(place)
+  if (last !== beat || frameCounter % 16 === 0) {
+    document
+      .querySelectorAll<HTMLElement>('[data-event]')
+      .forEach((b) => b.classList.toggle('playing', Number(b.dataset.event) === beat && player.running))
+    last = beat
+    refresh()
+  }
+  by('position').textContent =
+    pad(1 + Math.floor(place / 4)) + '.' + (1 + (beat % 4)) + '.' + pad(Math.floor((place - beat) * 96))
+  by('playline').style.left = clamp(place / v.hits.length) * 100 + '%'
+  const needle = by('needle')
+  if (needle) {
+    needle.hidden = beat !== ui.i || !player.running
+    needle.style.left = (place - beat) * 100 + '%'
+  }
+  if (frameCounter++ % 2) return
+  const buffer = displayed(),
+    el = by<HTMLCanvasElement>('meter'),
+    c = el.getContext('2d')!
+  const x = buffer && tap(buffer)
+  let max = 0
+  if (x && player.running)
+    for (let k = Math.floor(pos); k < Math.min(pos + 1600, x.length); k += 2)
+      max = Math.max(max, Math.abs(x[k]))
+  el.width = 232
+  el.height = 12
+  for (let j = 0; j < 29; j++) {
+    c.fillStyle = j < (1 + Math.log10(max) / 2.4) * 29 ? (j > 25 ? '#ff793f' : '#83d8b8') : '#353a3a'
+    c.fillRect(j * 8, 0, 6, 12)
+  }
+}
+function randomSeed() {
+  return Math.floor(Math.random() * 4294967295)
+}
+function setPath(q: Score, path: string, val: string | number) {
+  const keys = path.split('.'),
+    key = keys.pop()!
+  // Only static controls emitted by this UI can address the typed project.
+  let record: Record<string, unknown> = q as unknown as Record<string, unknown>
+  for (const part of keys) {
+    if (!Object.hasOwn(record, part)) throw Error('Unsupported control')
+    record = record[part] as Record<string, unknown>
+  }
+  if (!Object.hasOwn(record, key)) throw Error('Unsupported control')
+  record[key] = typeof record[key] === 'number' ? Number(val) : val
+  if (key === 'action') q.hits[ui.i].curve = null
+}
+function shuffle(n: number) {
+  const a = Array.from({ length: n }, (_, i) => i)
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+function command(cmd: string) {
+  const [op, arg, b] = cmd.split(':'),
+    i = ui.i,
+    idx = Number(arg),
+    bar = i >> 2
+  const local = (fn: (q: Score['hits'][number]) => void) => edit((q) => fn(q.hits[i]))
+  const refreshMonitor = () => {
+    paint()
+    monitor()
+  }
+  switch (op) {
+    case 'play':
+      if (player.running) {
+        player.pause()
+        refresh()
+      } else start()
+      break
+    case 'restart':
+      player.seek(view()?.start || 0)
+      break
+    case 'stop':
+      waitPlay = waitShot = false
+      player.pause(true)
+      refresh()
+      break
+    case 'loop':
+      player.loop = !player.loop
+      document.querySelector('[data-do="loop"]')!.classList.toggle('on', player.loop)
+      monitor()
+      break
+    case 'tab':
+      if (ui.blind && arg !== 'lab') {
+        ui.blind = false
+        ui.part = matchOrder[ui.part] ?? 0
+      }
+      ui.page = arg as Page
+      paint()
+      break
+    case 'event':
+      choose(idx)
+      break
+    case 'bar': {
+      choose(idx * 4)
+      const score = ui.alt && a ? a.score : committed
+      if (score) player.seek(frame(((idx * 4) % score.hits.length) * ticks, score.sr, score.bpm))
+      break
+    }
+    case 'page':
+      choose(idx * 16)
+      break
+    case 'range':
+      ui.range = arg as UI['range']
+      refreshMonitor()
+      break
+    case 'shot':
+      shot()
+      break
+    case 'capture':
+      capture()
+      break
+    case 'a':
+    case 'b':
+      setAB(op === 'a')
+      break
+    case 'match':
+      ui.compare = !ui.compare
+      refreshMonitor()
+      break
+    case 'open':
+      openFile()
+      break
+    case 'sample':
+      openFile(true)
+      break
+    case 'removeSample':
+      edit((q) => {
+        q.clip = null
+        for (const h of q.hits) if (h.source === 'sample') h.source = 'patch'
+      })
+      break
+    case 'undo':
+    case 'redo':
+      undo(op === 'redo')
+      break
+    case 'close':
+      clear(true)
+      break
+    case 'details':
+    case 'export':
+    case 'favorite':
+    case 'library':
+    case 'hitEdit':
+    case 'save':
+    case 'help':
+    case 'tune':
+      show(op)
+      break
+    case 'writeScore':
+    case 'keep': {
+      const x = structuredClone(s)
+      x.name = by<HTMLInputElement>('name').value.trim() || s.name
+      if (x.name !== s.name) x.revision++
+      validate(x)
+      if (op === 'keep') {
+        const fav = {
+          score: x,
+          note: by<HTMLTextAreaElement>('feedback').value.trim(),
+          when: new Date().toLocaleString(),
+        }
+        if (!cache('favorites', [fav, ...library]))
+          throw Error('No room for this favourite. Save the JSON instead.')
+        library.unshift(fav)
+        tell('Version saved in this browser')
+      } else download(JSON.stringify(x, null, 2), x.name + '.zaag.json', 'application/json')
+      clear(true)
+      if (x.name !== s.name) apply(x)
+      break
+    }
+    case 'recall':
+      ui.blind = false
+      ui.trial = ''
+      apply(structuredClone(library[idx].score), s, true)
+      break
+    case 'forget':
+      library.splice(idx, 1)
+      cache('favorites', library)
+      show('library')
+      break
+    case 'wav':
+    case 'hitWav':
+    case 'zip':
+      printAudio(op)
+      break
+    case 'scope':
+      ui.scope = arg as UI['scope']
+      paint()
+      break
+    case 'curve':
+      edit((q) => assignCurve(q, curves[arg].slice()))
+      break
+    case 'color':
+    case 'resetVoice':
+      edit((q) => (q.voice = defaultVoice(op === 'color' ? (arg as Score['voice']['color']) : s.voice.color)))
+      break
+    case 'set':
+      edit((q) => setPath(q, arg, b))
+      break
+    case 'bypass':
+      if (s.voice.routing !== 'dry') oldRoute = s.voice.routing
+      edit(
+        (q) => (q.voice.routing = q.voice.routing === 'dry' ? (oldRoute as Score['voice']['routing']) : 'dry'),
+      )
+      break
+    case 'chordLock':
+      edit((q) => {
+        const r = q.harmony.regions[bar]
+        r.locked = !r.locked
+      })
+      break
+    case 'pin':
+      edit((q) => {
+        const r = q.harmony.regions[bar]
+        r.pin = r.pin ? null : solve(q.harmony)[bar].midi.slice()
+      })
+      break
+    case 'propose':
+      edit((q) => {
+        q.harmony = propose(q.harmony, randomSeed())
+      })
+      break
+    case 'markReply':
+      local((h) => {
+        h.action = 'reply'
+      })
+      break
+    case 'degree':
+      edit((q) => (q.support.motif[idx] = +b))
+      break
+    case 'solo':
+      ui.monitor = ui.monitor === arg ? 'mix' : arg
+      refreshMonitor()
+      break
+    case 'mute': {
+      const k = arg as Lane
+      if (s.levels[k]) muted[k] = s.levels[k]
+      edit((q) => (q.levels[k] = s.levels[k] ? 0 : muted[k] || 1))
+      break
+    }
+    case 'resetMix':
+      edit((q) => {
+        for (const k in q.levels) q.levels[k as Lane] = 1
+      })
+      break
+    case 'safety':
+      edit((q) => (q.safety = !q.safety))
+      break
+    case 'allRoutes':
+      edit((q) => {
+        const enable = !q.routes.some((r) => r.enabled)
+        q.routes.forEach((x) => (x.enabled = enable))
+      })
+      break
+    case 'enable':
+      edit((q) => (q.routes[idx].enabled = !q.routes[idx].enabled))
+      break
+    case 'addRoute':
+      if (s.routes.length >= 8) throw Error('Up to eight routes')
+      edit((q) => q.routes.push({ ...defaultRoutes()[0], enabled: false }))
+      break
+    case 'removeRoute':
+      if (s.routes.length <= 1) throw Error('Disable the last row to bypass the matrix')
+      ui.monitor = 'mix'
+      edit((q) => q.routes.splice(idx, 1))
+      break
+    case 'window':
+      edit((q) => Object.assign(q.fill, { from: bar * 4, to: bar * 4 + 3, land: bar * 4 + 4 }))
+      break
+    case 'trick':
+    case 'reroll':
+      edit((q) => {
+        if (arg === 'position' || arg === 'surprise') q.fill.positionSeed = randomSeed()
+        if (arg === 'content' || arg === 'surprise') q.fill.contentSeed = randomSeed()
+        swerve(q, op === 'trick' ? (arg as Trick) : 'surprise')
+      })
+      break
+    case 'lockHit':
+      local((h) => (h.locked = !h.locked))
+      break
+    case 'attack':
+      local((h) => (h.attack = !h.attack))
+      break
+    case 'unlink':
+      local((h) => (h.curve = null))
+      break
+    case 'duplicate': {
+      const next = (i + 1) % s.hits.length
+      if (s.hits[next].locked) throw Error('Next hit is pinned')
+      edit((q) => {
+        q.hits[next] = { ...structuredClone(q.hits[i]), id: 'h' + next, locked: false }
+      })
+      break
+    }
+    case 'blind':
+      if (!ui.trial) throw Error('Choose a comparison first')
+      ui.blind = !ui.blind
+      if (ui.blind) {
+        ui.range = 'scene'
+        ui.monitor = 'mix'
+        a = undefined
+        matchOrder = shuffle(trials[ui.trial as Trial].length)
+        command('stimulus:0')
+      } else {
+        ui.part = matchOrder[ui.part] ?? 0
+        paint()
+        tell('Take order · ' + matchOrder.map((n) => trials[ui.trial as Trial][n]).join(' / '))
+      }
+      break
+    case 'trial':
+      ui.trial = arg
+      ui.blind = false
+      ui.compare = ['vowel', 'drive', 'pace', 'harmony'].includes(arg)
+      ui.monitor = 'mix'
+      ui.i = 0
+      ui.range = 'scene'
+      a = undefined
+      command('stimulus:0')
+      break
+    case 'stimulus': {
+      if (ui.part === 0 && idx !== 0 && !a) {
+        if (!ready()) throw Error('Wait for the starting take to finish rendering')
+        capture()
+      }
+      const test = experiment(ui.trial as Trial, ui.blind ? matchOrder[idx] : idx, s.voice.color)
+      ui.part = idx
+      apply(test)
+      break
+    }
+  }
+}
+function assignCurve(q: Score, line: number[]) {
+  if (ui.scope === 'patch') {
+    q.voice.curve = line
+  } else {
+    const h = q.hits[ui.i]
+    if (['rest', 'hold', 'plain', 'open', 'close'].includes(h.action)) h.action = 'turn'
+    if (h.source === 'sample') h.source = 'patch'
+    h.curve = line
+  }
+}
+function run(fn: () => void) {
+  try {
+    fn()
+  } catch (e) {
+    paint()
+    tell(e)
+  }
+}
+// Selection repaints the grid. Browsers cannot dispatch a native double
+// click to a removed button, so track successive clicks by stable beat.
+let lastClick = { i: -1, time: 0 }
+document.addEventListener('click', (e) => {
+  const el = (e.target as Element).closest<HTMLElement>('[data-do]')
+  const step = el?.dataset.event
+  const again = step !== undefined && +step === lastClick.i && e.timeStamp - lastClick.time <= 430
+  lastClick = { i: step !== undefined && !again ? +step : -1, time: e.timeStamp }
+  if (el) run(() => command(el.dataset.do!))
+  if (again) shot()
+  if ((e.target as HTMLElement).closest('#overview')) {
+    const el = by('overview'),
+      rect = el.getBoundingClientRect(),
+      fraction = clamp((e.clientX - rect.left) / rect.width, 0, 0.99999)
+    choose(Math.floor(fraction * s.hits.length))
+    player.seek(Math.floor(fraction * (displayed()?.out.length || 0)))
+  }
+})
+document.addEventListener('change', (e) => {
+  const el = e.target as HTMLInputElement
+  run(() => {
+    if (el.id === 'bars') edit((q) => resize(q, +el.value))
+    if (el.id === 'preset' && el.value) {
+      ui.blind = false
+      ui.trial = ''
+      ui.page = 'voice'
+      apply(create(patterns.indexOf(el.value as (typeof patterns)[number])), s, true)
+    }
+    const path = el.dataset.key
+    if (path) {
+      if (path.endsWith('.source') && el.value === 'sample' && !s.clip) {
+        paint()
+        openFile(true)
+        return
+      }
+      edit((q) => setPath(q, path, el.value))
+    }
+  })
+})
+function liveInput(el: HTMLInputElement) {
+  const x = Number(el.value),
+    fraction = (x - +el.min) / (+el.max - +el.min)
+  const parent = el.closest('.param,.knob')
+  if (el.id === 'volume') player.level(x)
+  if (!parent) return
+  parent.querySelector('output')!.innerHTML = showValue(x, el.dataset.unit!)
+  el.style.setProperty('--x', 100 * fraction + '%')
+  const dial = parent.querySelector<HTMLElement>('.dial')
+  if (dial) {
+    dial.style.setProperty('--rot', -135 + 270 * fraction + 'deg')
+    dial.querySelector('.lit')!.setAttribute('d', arc(fraction))
+  }
+}
+document.addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement
+  if (el.type === 'range') liveInput(el)
+})
+let drag = -1
+root.ondragstart = (e) => {
+  const b = (e.target as Element).closest<HTMLElement>('[data-event]')
+  if (b) {
+    drag = +b.dataset.event!
+    e.dataTransfer!.setData('text/plain', String(drag))
+  }
+}
+root.ondragover = (e) => {
+  if (drag >= 0) e.preventDefault()
+}
+root.ondragend = () => (drag = -1)
+root.ondrop = (e) => {
+  e.preventDefault()
+  const b = (e.target as Element).closest<HTMLElement>('[data-event]')
+  if (!b || drag < 0) return
+  const i = +b.dataset.event!,
+    j = drag
+  drag = -1
+  if (i === j) return
+  if (s.hits[i].locked || s.hits[j].locked) return tell('Unpin those beats to rearrange them')
+  ui.i = i
+  run(() =>
+    edit((q) => {
+      const copy = structuredClone(q.hits[i])
+      q.hits[i] = { ...q.hits[j], id: 'h' + i }
+      if (!e.altKey) q.hits[j] = { ...copy, id: 'h' + j }
+    }),
+  )
+}
+document.addEventListener('pointerdown', (e) => {
+  const target = e.target as HTMLElement
+  const dial = target.closest<HTMLInputElement>('.dial input')
+  const point = target.closest<HTMLElement>('.handle')
+  if (!dial && !point) return
+  e.preventDefault()
+  const prev = structuredClone(s)
+  const y = e.clientY,
+    x = Number(dial?.value)
+  const pointer = e.pointerId
+  target.setPointerCapture(pointer)
+  const move = (event: PointerEvent) => {
+    if (event.pointerId !== pointer) return
+    if (point) {
+      const box = by('tracebox').getBoundingClientRect(),
+        arr = chartValues(s, ui).slice()
+      arr[Number(point.dataset.point)] =
+        Math.round(100 * clamp((box.bottom - event.clientY) / box.height)) / 100
+      assignCurve(s, arr)
+      pointCurve()
+    } else if (dial) {
+      const amount = (y - event.clientY) / (event.shiftKey ? 640 : 150)
+      dial.value = String(x + amount * (+dial.max - +dial.min))
+      liveInput(dial)
+      setPath(s, dial.dataset.key!, dial.value)
+    }
+  }
+  const up = (event: PointerEvent) => {
+    if (event.pointerId !== pointer) return
+    target.removeEventListener('pointermove', move)
+    target.removeEventListener('lostpointercapture', up)
+    if (event.type === 'pointercancel') s = prev
+    else if (JSON.stringify(s) !== JSON.stringify(prev)) {
+      const next = structuredClone(s)
+      next.revision++
+      s = prev
+      run(() => apply(next, prev))
+    }
+  }
+  target.addEventListener('pointermove', move)
+  target.addEventListener('lostpointercapture', up)
+})
+document.addEventListener('keydown', (e) => {
+  const el = e.target as HTMLElement
+  if (el.matches('input,select,textarea') || modal.open) return
+  const key = e.key.toLowerCase()
+  if (el.dataset.point && ['arrowup', 'arrowdown'].includes(key)) {
+    e.preventDefault()
+    const idx = +el.dataset.point
+    edit((q) => {
+      const line = chartValues(s, ui).slice()
+      line[idx] = clamp(line[idx] + (key === 'arrowup' ? 0.04 : -0.04))
+      assignCurve(q, line)
+    })
+    document.querySelector<HTMLElement>('[data-point="' + idx + '"]')?.focus()
+    return
+  }
+  if (e.ctrlKey || e.metaKey) {
+    if (['z', 'y', 's'].includes(key)) {
+      e.preventDefault()
+      command(key === 's' ? 'save' : key === 'y' || e.shiftKey ? 'redo' : 'undo')
+    }
+    return
+  }
+  const op: Record<string, string> = {
+    ' ': 'play',
+    l: 'loop',
+    escape: 'stop',
+    h: 'shot',
+    a: 'a',
+    b: 'b',
+    arrowleft: 'event:' + (ui.i - 1),
+    arrowright: 'event:' + (ui.i + 1),
+  }
+  if (op[key]) {
+    e.preventDefault()
+    if (!e.repeat || key.startsWith('arrow')) run(() => command(op[key]))
+  }
+})
+window.addEventListener('resize', visual)
+window.addEventListener('pagehide', () => {
+  if (committed) cache('last', committed)
+})
+paint()
+queue()
+tick()

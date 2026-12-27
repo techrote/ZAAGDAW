@@ -1,0 +1,343 @@
+import { driveDelta, type Drive } from './grind.ts'
+
+export type Voice = Drive & {
+  color: 'zaag' | 'krach'
+  sweep: number
+  click: number
+  clickMs: number
+  tilt: number
+  grain: number
+  tear: number
+  bloom: number
+  split: number
+  whistle: number
+  follow: number
+  flutter: number
+  rate: number
+  duty: number
+  phase: number
+  motion: number
+  // Zero stretches the contour over the full strike. Otherwise it is timed in ms.
+  curveMs: number
+  mode: 'weights' | 'eq' | 'retune' | 'slide' | 'level'
+  curve: number[]
+}
+
+export type Strike = {
+  sampleRate: number
+  frames: number
+  beatFrames: number
+  hz: number
+  chordHz: number[]
+  seed: number
+}
+
+export type Hit = Record<'front' | 'body' | 'upper' | 'bus', Float32Array>
+
+export function defaultVoice(color: Voice['color']): Voice {
+  const torn = color === 'zaag'
+  return {
+    color,
+    sweep: torn ? 0.63 : 0.58,
+    click: torn ? 0.35 : 0.24,
+    clickMs: 9,
+    tilt: torn ? 0.61 : 0.52,
+    grain: torn ? 0.76 : 0.51,
+    tear: 0,
+    bloom: 0,
+    split: torn ? 0.39 : 0.22,
+    whistle: 0,
+    drive: torn ? 0.76 : 0.69,
+    fold: torn ? 0.32 : 0.24,
+    bias: 0.57,
+    emphasis: 0.53,
+    air: 0.51,
+    mix: torn ? 0.63 : 0.53,
+    routing: 'upper',
+    oversample: 2,
+    follow: 1,
+    flutter: torn ? 0.29 : 0.69,
+    rate: torn ? 4 : 6,
+    duty: 0.62,
+    phase: 0.12,
+    motion: torn ? 0.88 : 0.95,
+    mode: 'weights',
+    curveMs: 0,
+    curve: torn ? [0.18, 0.92, 0.63, 0.22] : [0.76, 0.17, 0.45, 0.91],
+  }
+}
+
+const TAU = 2 * Math.PI
+const W = 2048
+const LOW = [4, 6, 8, 12, 17, 24, 35, 50, 72, 103, 148, 215, 308]
+const GROUPS = LOW.length - 1
+const tables = new Map<number, Float32Array>()
+const sine = Float32Array.from({ length: W }, (_, i) => Math.sin((i * TAU) / W))
+
+function clamp(x: number) {
+  return Math.max(0, Math.min(1, x))
+}
+function smooth(x: number) {
+  x = clamp(x)
+  return x * x * (3 - 2 * x)
+}
+
+function random(seed: number) {
+  let x = (seed | 0) ^ 0x6dd237d5
+  return () => {
+    x = (Math.imul(x, 1664525) + 1013904223) | 0
+    return (x >>> 0) / 4294967296
+  }
+}
+
+// Fixed phases keep the sound pitched even at the highest grain setting. The bands
+// share a phase accumulator, so opening the mouth does not retrigger any partials.
+function makeBank(seed: number) {
+  const cached = tables.get(seed)
+  if (cached) return cached
+  const bank = new Float32Array(W * GROUPS)
+  const rng = random(seed)
+  for (let j = 0; j < GROUPS; j++) {
+    let energy = 0
+    for (let h = LOW[j]; h < LOW[j + 1]; h++) {
+      const shift = Math.floor(rng() * W)
+      const amp = (0.45 + 0.55 * rng()) * (h === 6 || h === 18 ? 2.3 : 1)
+      energy += 0.5 * amp * amp
+      for (let i = 0; i < W; i++) bank[j * W + i] += amp * sine[(i * h + shift) & (W - 1)]
+    }
+    const scale = 1 / Math.sqrt(energy)
+    for (let i = 0; i < W; i++) bank[j * W + i] *= scale
+  }
+  if (tables.size >= 24) tables.delete(tables.keys().next().value!)
+  tables.set(seed, bank)
+  return bank
+}
+
+function contour(curve: number[], x: number) {
+  const k = Math.min(2, Math.floor(x * 3))
+  return curve[k] + (curve[k + 1] - curve[k]) * smooth(x * 3 - k)
+}
+
+// Sample-moving two-formant spectrum on overlapping weight trajectories. The rolloff
+// is based on the top partial in each band, not its centre. Interpolate per sample.
+function spectrum(out: Float64Array, pitch: number, opening: number, sr: number, v: Voice) {
+  const torn = v.color === 'zaag'
+  const f1 = Math.log2(torn ? 260 : 202) + 2.1 * opening
+  const f2 = Math.log2(torn ? 1260 : 820) + (torn ? 1.62 : 1.4) * opening
+  let energy = 0
+  for (let j = 0; j < GROUPS; j++) {
+    const ceil = pitch * (LOW[j + 1] - 1)
+    const f = Math.log2(pitch * Math.sqrt(LOW[j] * LOW[j + 1]))
+    const d1 = (f - f1) * 2.6,
+      d2 = (f - f2) * 1.9
+    const breath = v.grain * (0.35 + 0.44 * smooth((f - 10) * 0.6))
+    const vowel = (torn ? 1.55 : 1.02) * Math.exp(-d1 * d1) + 0.91 * Math.exp(-d2 * d2)
+    const edge = !torn && j === 1 ? 0.87 : 0
+    const gain = (0.09 + breath + vowel + edge) * Math.pow(2, (v.tilt - 0.5) * (f - 10.6))
+    out[j] = gain * smooth((sr * 0.44 - ceil) / (sr * 0.16))
+    energy += out[j] * out[j]
+  }
+  const norm = 1 / Math.sqrt(energy + 1e-12)
+  for (let j = 0; j < GROUPS; j++) out[j] *= norm
+}
+
+/** One isolated hit. Beat time drives flutter, hit time drives the four-point contour. */
+export function synthesize(v: Voice, p: Strike): Hit {
+  const { frames: n, sampleRate: sr, beatFrames, hz, seed } = p
+  if (
+    v.curve.length !== 4 ||
+    !v.curve.every((x) => x >= 0 && x <= 1) ||
+    !(hz > 0 && hz <= 352 && beatFrames > 0 && Number.isInteger(n) && n > 0 && sr >= 22050)
+  ) {
+    throw new RangeError('Invalid kick contour, pitch, sample rate or duration')
+  }
+  const front = new Float32Array(n),
+    body = new Float32Array(n),
+    upper = new Float32Array(n)
+  const bus = new Float32Array(n)
+  const bank = makeBank(seed)
+  const rng = random(seed ^ 0x195b3712)
+  const torn = v.color === 'zaag'
+  const moving = v.mode === 'weights' || v.mode === 'retune'
+  const retune = v.mode === 'retune' && p.chordHz.length > 0
+  const colorHz = v.follow * hz + (1 - v.follow) * 46.25
+  const tuning = [0, 1, 2].map((i) => {
+    if (!retune) return 1
+    const f = p.chordHz[i % p.chordHz.length]
+    if (!Number.isFinite(f) || f <= 0) throw new RangeError('Invalid upper chord pitch')
+    return (f * Math.pow(2, Math.round(Math.log2(colorHz / f)))) / colorHz
+  })
+  const normalized = 1 / Math.max(n - 1, 1)
+  const contourRate = v.curveMs ? 1000 / (v.curveMs * sr) : normalized
+  const clickLength = (v.clickMs * sr) / 1000
+  const backFade = Math.min(n * 0.16, sr * 0.007)
+  const gains = new Float64Array(GROUPS),
+    delta = new Float64Array(GROUPS)
+  const attack = (t: number) => 155 * Math.exp(-t * 244) + 28 * Math.exp(-t * 70)
+  const duration = Math.max(1, Math.min(sr * 0.066, n - 1))
+  const pocket = Math.min(sr * 0.029, n * 0.25)
+  const bloom = Math.min(sr * 0.032, n * 0.22)
+  const pulseDepth = v.flutter
+  const duty = Math.cos(Math.PI * (0.07 + 0.86 * v.duty))
+  let loPhase = 0,
+    hiPhase = 0,
+    smack = 0,
+    harmonic1 = 0,
+    harmonic2 = 0,
+    harmonic3 = 0
+  let oldClick = 0,
+    band = 0,
+    low = 0,
+    narrow = 0,
+    under = 0
+  let twin = 0
+  const block = 24
+  for (let i = 0; i < n; i++) {
+    const t = i / sr
+    const pos = i * normalized
+    const shape = (contour(v.curve, Math.min(1, i * contourRate)) - 0.5) * v.motion
+    const opening = moving ? shape + 0.5 : 0.5
+    const sweep = v.sweep * attack(t)
+    const slide = v.mode === 'slide' ? Math.pow(2, shape * 1.35) : 1
+    const freq = (hz + sweep) * slide
+    const topHz = (colorHz + sweep * v.follow) * slide
+    const revoice = retune ? Math.pow(2, shape * 0.62) : 1
+    if (i % block === 0) {
+      const limit = retune
+        ? Math.max(1, tuning[0] * revoice, tuning[1] / revoice, tuning[2] * Math.sqrt(revoice))
+        : 1
+      spectrum(delta, topHz * limit, opening, sr, v)
+      for (let j = 0; j < GROUPS; j++) delta[j] = (delta[j] - gains[j]) / block
+    }
+    const a = hiPhase * W
+    const whole = a | 0
+    const next = (whole + 1) & (W - 1)
+    const fraction = a - whole
+    let raw = 0
+    for (let j = 0; j < GROUPS; j++) {
+      gains[j] += delta[j]
+      const l = bank[j * W + whole],
+        r = bank[j * W + next]
+      raw += (l + fraction * (r - l)) * gains[j]
+    }
+    if (retune) {
+      // Revoice the broad low, middle and high groups, retaining a shared-root residual.
+      let pitched = 0
+      for (let j = 0; j < GROUPS; j++) {
+        const x = (j < 3 ? harmonic1 : j < 6 ? harmonic2 : harmonic3) * W
+        const k = x | 0
+        const l = bank[j * W + k],
+          r = bank[j * W + ((k + 1) & (W - 1))]
+        pitched += (l + (x - k) * (r - l)) * gains[j]
+      }
+      raw = 0.52 * raw + 0.8 * pitched
+      harmonic1 = (harmonic1 + (topHz * tuning[0] * revoice) / sr) % 1
+      harmonic2 = (harmonic2 + (topHz * tuning[1]) / (revoice * sr)) % 1
+      harmonic3 = (harmonic3 + (topHz * tuning[2] * Math.sqrt(revoice)) / sr) % 1
+    }
+    if (torn) {
+      // Crossfade neighbouring stacks of integer harmonics. The ear can follow
+      // a bend while no oscillator moves off the fundamental's harmonic grid.
+      const partial = 4 + 4.2 * opening
+      const lower = partial | 0
+      const f = smooth(partial - lower)
+      const phase = TAU * hiPhase
+      const a = lower * phase,
+        b = a + phase
+      const bark = Math.sin(a) + 0.68 * Math.sin(a * 3 + 0.33) + 0.35 * Math.sin(a * 5 + 1.12)
+      const yelp = Math.sin(b) + 0.68 * Math.sin(b * 3 + 0.33) + 0.35 * Math.sin(b * 5 + 1.12)
+      const taper = smooth((sr * 0.45 - 45 * topHz) / (sr * 0.12))
+      raw = 0.96 * raw + 0.84 * taper * (bark + f * (yelp - bark))
+    } else {
+      // A strong sixth partial binds the tearing surface to the bottom, its own
+      // third harmonic moving in the opposite direction to the main vowel.
+      const carrier = 6 * TAU * hiPhase
+      const rasp = Math.sin(carrier) + (0.85 - 0.52 * opening) * Math.sin(3 * carrier + 0.37)
+      raw = 0.9 * raw + (0.97 - 0.19 * v.grain) * rasp * smooth((sr * 0.45 - 18 * topHz) / (sr * 0.12))
+    }
+    // Drift a second bank through the first. Wide groups comb in and out
+    // at different speeds while a pair of low partials ties them to the hit.
+    if (v.tear > 0) {
+      const x = twin * W,
+        k = x | 0,
+        next = (k + 1) & (W - 1)
+      let doubled = 0
+      for (let j = 0; j < GROUPS; j++) {
+        const l = bank[j * W + k]
+        doubled += (l + (bank[j * W + next] - l) * (x - k)) * gains[j]
+      }
+      const mouth = opening * opening * (3 - 2 * opening)
+      const edge = Math.sin(TAU * hiPhase * 3 + 0.36) + 0.66 * Math.sin(TAU * hiPhase * 5 + 0.5)
+      const teeth = Math.sin(TAU * twin * 7 + 0.21) + 0.55 * Math.sin(TAU * twin * 14 + 1.4)
+      raw += v.tear * (0.88 * doubled + 1.35 * (1 - mouth * 0.65) * edge + (0.55 + 0.67 * mouth) * teeth)
+      twin =
+        (twin + (topHz * (1 + v.tear * (0.009 + 0.018 * opening + 0.006 * Math.sin(TAU * 7.9 * t)))) / sr) % 1
+    }
+    const angle = TAU * loPhase
+    const bass = Math.sin(angle)
+    const third = bass * (3 - 4 * bass * bass)
+    const fifth = bass * (5 + bass * bass * (-20 + 16 * bass * bass))
+    const end = smooth((n - 1 - i) / backFade)
+    const weight = 0.638 * bass + (torn ? 0.139 : 0.174) * third + 0.067 * fifth
+    const pocketDip = 0.25 * smooth(i / pocket) * (1 - smooth((i - pocket) / bloom))
+    body[i] = weight * smooth(t * 820) * (1.03 + 0.14 * Math.exp(-t * 26) - pocketDip - 0.09 * pos) * end
+
+    if (i < duration || i < clickLength) {
+      const punch = Math.sin(smack) + 0.47 * Math.sin(2 * smack + 0.25) + 0.31 * Math.sin(5 * smack)
+      const snap = rng() * 2 - 1
+      const tick = v.click * 0.86 * (snap - 0.72 * oldClick) * smooth(1 - i / clickLength)
+      oldClick = snap
+      front[i] =
+        (Math.tanh(punch * 1.9) * 0.69 * Math.exp(-t * 54) * smooth(3 * (1 - i / duration)) + tick) *
+        smooth(i / (sr * 0.00023)) *
+        end
+      smack += (TAU * (103 + 149 * Math.exp(-t * 134) + (420 + 1600 * v.sweep) * Math.exp(-t * 1080))) / sr
+    }
+
+    // TPT state-variable filter. Moving notch splits the rasp. The optional narrow
+    // parallel band is kept independent of the broad moving-EQ comparison.
+    const center = v.mode === 'eq' ? shape + 0.5 : opening
+    const g = Math.tan((Math.PI * (345 * Math.pow(7, center))) / sr)
+    const q = v.mode === 'eq' ? 0.99 : 0.57
+    const b = (band + g * (raw - low)) / (1 + g * (g + q))
+    const lp = low + g * b
+    band = 2 * b - band
+    low = 2 * lp - low
+    raw = v.mode === 'eq' ? 0.31 * raw + 1.95 * b : raw - v.split * 0.57 * b
+    if (v.whistle) {
+      const w = Math.tan((Math.PI * (770 + 2800 * opening)) / sr)
+      const bp = (narrow + w * (raw - under)) / (1 + w * (w + 0.085))
+      under += 2 * w * bp
+      narrow = 2 * bp - narrow
+      raw += v.whistle * (0.83 * bp - 0.72 * raw)
+    }
+    const wave = Math.cos(TAU * ((i * v.rate) / beatFrames + v.phase))
+    const gate = smooth(0.5 + (wave - duty) * (torn ? 0.72 : 1.3))
+    const amp = 1 - pulseDepth * (1 - gate)
+    const envelope = smooth((i - 0.64 * pocket) / bloom) * (0.99 + 0.05 * Math.cos(TAU * pos))
+    const swell = 1 + v.bloom * (1.46 * smooth(i / Math.min(n * 0.58, sr * 0.165)) - 0.68)
+    upper[i] = (torn ? 0.194 : 0.191) * raw * amp * envelope * end * swell
+    loPhase = (loPhase + freq / sr) % 1
+    hiPhase = (hiPhase + topHz / sr) % 1
+  }
+
+  if (v.routing !== 'dry' && v.mix) {
+    const joint = v.routing === 'joint'
+    if (joint) for (let i = 0; i < n; i++) bus[i] = front[i] + body[i] + upper[i]
+    const fx = driveDelta(joint ? bus : upper, v, sr)
+    for (let i = 0; i < n; i++) {
+      const trim = smooth(i / (sr * 0.0008)) * smooth((n - 1 - i) / backFade)
+      if (joint) bus[i] = fx[i] * trim
+      else upper[i] += fx[i] * trim
+    }
+  }
+  // Level is a listening control. Keep filtering and shaping exactly as in a
+  // flat pass, then apply a playback envelope instead of modulating the drive.
+  if (v.mode === 'level') {
+    for (let i = 0; i < n; i++) {
+      const scale = 1 + 0.91 * (contour(v.curve, Math.min(1, i * contourRate)) - 0.5) * v.motion
+      upper[i] *= scale
+    }
+  }
+  return { front, body, upper, bus }
+}
