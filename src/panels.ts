@@ -183,7 +183,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
                 dial('mass', 'Mass') +
                 dial('focus', 'Focus') +
                 dial('pump', 'Pump') +
-                dial('tear', 'Tear') +
+                dial('impact', 'Impact') +
                 dial('bloom', 'Bloom')
               : dial('sweep', 'Punch') +
                 dial('tilt', 'Tilt') +

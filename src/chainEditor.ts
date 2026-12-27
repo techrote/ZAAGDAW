@@ -42,6 +42,7 @@ export function mountChain(host: Host) {
     ${button('open', 'Open chain JSON', 'FolderOpen', 'Open')}
     <input hidden type="file" accept=".json" id="chainFile">
     ${button('save', 'Save chain JSON', 'Save', 'Save chain')}
+    ${button('zip', 'Export aligned WAV stems, master and project up to 32 bars', 'Download', 'Stems ZIP')}
     <div class="spacer"></div><small>SONGS</small>
     ${bank.map((c, i) => button('song' + i, 'Load ' + c.name, undefined, c.name)).join('')}
   </div>
@@ -72,6 +73,7 @@ export function mountChain(host: Host) {
   let chain: Chain, editing: Entry | undefined
   const history: { chain: Chain; editing?: Entry }[] = []
   let job: Worker | undefined,
+    zip: Worker | undefined,
     print: Print | undefined,
     pendingPlay = false,
     pendingWav = false
@@ -83,6 +85,8 @@ export function mountChain(host: Host) {
   function info() {
     const bars = chain.scenes.reduce((n, e) => n + (e.repeat * e.score.hits.length) / 4, 0)
     const size = bars + ' bars · ' + chain.scenes[0].score.sr / 1000 + ' kHz'
+    control('zip').disabled = !!zip || bars > 32
+    if (zip) return status('Printing stems… · ' + size)
     status((job || timer ? 'Rendering… · ' : '') + size + (cached ? '' : ' · Cache full. Save a JSON copy.'))
   }
   function draw() {
@@ -146,6 +150,26 @@ export function mountChain(host: Host) {
     })
     host.download(bytes, chain.name + '.wav', 'audio/wav')
     status('Exported ' + chain.name + ' · ' + print.out.length + ' frames')
+  }
+  function exportStems() {
+    if (zip) return
+    const snapshot = chain
+    const w = (zip = host.worker())
+    info()
+    function finish(error?: unknown) {
+      w.terminate()
+      zip = undefined
+      info()
+      if (error) status(error)
+      else status('Exported ' + snapshot.name + ' · Stems ZIP')
+    }
+    w.onerror = (e) => finish(e.message || 'Stem export failed')
+    w.onmessage = ({ data }) => {
+      if (data.error) return finish(data.error)
+      host.download(data.bytes, snapshot.name + ' - Stems.zip', 'application/zip')
+      finish()
+    }
+    w.postMessage({ id: 1, chain: snapshot, zip: true })
   }
   function cancel() {
     clearTimeout(timer)
@@ -287,6 +311,9 @@ export function mountChain(host: Host) {
       case 'wav':
         render()
         exportAudio()
+        break
+      case 'zip':
+        exportStems()
         break
       case 'open':
         by('chainFile').click()

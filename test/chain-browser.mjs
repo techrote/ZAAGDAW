@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
+import { unzipSync } from 'fflate'
 import { renderChain, validateChain } from '../src/chain.ts'
 
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome', args: ['--mute-audio'] })
@@ -112,6 +113,20 @@ try {
   for (let i = 0; i < out.length; i++)
     delta = Math.max(delta, Math.abs(wav.readFloatLE(pos + 8 + i * 4) - out[i]))
   assert.ok(delta <= 2e-6, 'Maximum difference vs Node ' + delta)
+  const files = unzipSync((await download('zip')).buffer)
+  const parse = (key) => JSON.parse(new TextDecoder().decode(files[key]))
+  assert.deepEqual(parse('chain.json'), chain)
+  const manifest = parse('manifest.json')
+  assert.equal(manifest.frames, out.length)
+  assert.ok(manifest.maxFloat32NullError < 2e-6)
+  assert.ok(manifest.sumOrder.length >= 4)
+  for (const path of manifest.sumOrder) assert.ok(files[path].length > out.byteLength)
+  console.log(
+    'Whole chain ZIP ·',
+    manifest.sumOrder.length,
+    'aligned WAV stems · maximum error',
+    manifest.maxFloat32NullError,
+  )
   assert.deepEqual(errors, [])
   console.log(
     'Chain editing, playback, JSON round trip and WAV passed ·',

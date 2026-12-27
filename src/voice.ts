@@ -1,8 +1,9 @@
 import { driveDelta, type Drive } from './grind.ts'
 import { Resonance } from './resonance.ts'
+import { impact } from './impact.ts'
 
 // The all-zero path is the first edition, including its original envelope.
-export const extension = { mass: 0, smack: 0, focus: 0, pump: 0, coupling: 0 }
+export const extension = { mass: 0, smack: 0, focus: 0, pump: 0, coupling: 0, impact: 0 }
 
 export type Voice = Drive &
   typeof extension & {
@@ -378,6 +379,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
     hiPhase = (hiPhase + topHz / sr) % 1
   }
 
+  if (v.impact) impact(front, sr, v.color, v.impact)
   if (v.routing !== 'dry' && v.mix) {
     const joint = v.routing === 'joint'
     if (joint) for (let i = 0; i < n; i++) bus[i] = front[i] + body[i] + upper[i]

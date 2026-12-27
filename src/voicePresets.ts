@@ -53,6 +53,7 @@ export function soloVoice(family: 'zaag' | 'krach'): Score {
     s.voice = {
       ...s.voice,
       mass: 0.89,
+      impact: 0.82,
       smack: 0.9,
       focus: 0.73,
       pump: 0.5,
@@ -91,6 +92,7 @@ export function soloVoice(family: 'zaag' | 'krach'): Score {
     s.voice = {
       ...s.voice,
       mass: 1,
+      impact: 0.88,
       smack: 0.58,
       focus: 0.83,
       pump: 0.58,

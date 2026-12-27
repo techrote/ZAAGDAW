@@ -3,11 +3,18 @@ import type { Score } from './score.ts'
 import { measure } from './meter.ts'
 import { archive } from './prints.ts'
 import { renderChain, type Chain } from './chain.ts'
-type Job = { score: Score; id: number; zip?: boolean; extra?: boolean } | { id: number; chain: Chain }
+import { chainArchive } from './chainPrint.ts'
+type Job =
+  { score: Score; id: number; zip?: boolean; extra?: boolean } | { id: number; chain: Chain; zip?: boolean }
 self.onmessage = (e: MessageEvent<Job>) => {
   const { id } = e.data
   try {
     if ('chain' in e.data) {
+      if (e.data.zip) {
+        const bytes = chainArchive(e.data.chain)
+        self.postMessage({ id, bytes }, { transfer: [bytes.buffer] })
+        return
+      }
       const result = renderChain(e.data.chain)
       self.postMessage({ id, result }, { transfer: [result.out.buffer] })
       return

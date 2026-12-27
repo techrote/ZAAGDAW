@@ -482,6 +482,8 @@ export function validate(s: Score) {
   if (s.voice && Object.keys(extension).every((k) => !Object.hasOwn(s.voice, k))) {
     Object.assign(s.voice, extension)
   }
+  // The first 0.2 projects predate the optional second striker.
+  if (s.voice && typeof s.voice === 'object' && !Object.hasOwn(s.voice, 'impact')) s.voice.impact = 0
   shape(s.voice, d.voice, 'voice')
   const v = s.voice
   one(v.color, ['zaag', 'krach'], 'color')
