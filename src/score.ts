@@ -473,6 +473,15 @@ function line(xs: number[], n: number, lo = 0, hi = 1) {
   assertRule(Array.isArray(xs) && xs.length === n, 'curve length')
   xs.forEach((x) => num(x, lo, hi, 'curve value'))
 }
+export function nextAttack(s: Score, after: number) {
+  for (let d = 1; d <= s.hits.length; d++) {
+    const i = (after + d) % s.hits.length
+    const h = s.hits[i]
+    if (h.attack && h.velocity > 0 && !['hold', 'rest'].includes(h.action)) return i
+  }
+  return -1
+}
+
 // Never run a loaded object as code. Check limits before allocating render buffers.
 export function validate(s: Score) {
   const d = create()

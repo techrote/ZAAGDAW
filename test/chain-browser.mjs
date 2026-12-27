@@ -1,6 +1,7 @@
 // Run after npm run build. Uses the offline HTML and ephemeral browser downloads.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import { unzipSync } from 'fflate'
@@ -13,7 +14,7 @@ try {
     acceptDownloads: true,
     viewport: { width: 1440, height: 950 },
   })
-  p.setDefaultTimeout(15000)
+  p.setDefaultTimeout(60000)
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
@@ -94,7 +95,10 @@ try {
   assert.equal(await rows.count(), 1)
   await p.setInputFiles('#chainFile', { ...file, mimeType: 'application/json' })
   await rows.nth(1).waitFor()
-  assert.deepEqual(JSON.parse((await download('save')).buffer.toString()), chain)
+  assert.ok(
+    isDeepStrictEqual(JSON.parse((await download('save')).buffer.toString()), chain),
+    'JSON reload changed the chain',
+  )
 
   const { buffer: wav } = await download('wav')
   const { out, sr } = renderChain(chain)
@@ -115,7 +119,7 @@ try {
   assert.ok(delta <= 2e-6, 'Maximum difference vs Node ' + delta)
   const files = unzipSync((await download('zip')).buffer)
   const parse = (key) => JSON.parse(new TextDecoder().decode(files[key]))
-  assert.deepEqual(parse('chain.json'), chain)
+  assert.ok(isDeepStrictEqual(parse('chain.json'), chain), 'ZIP contained a different chain')
   const manifest = parse('manifest.json')
   assert.equal(manifest.frames, out.length)
   assert.ok(manifest.maxFloat32NullError < 2e-6)

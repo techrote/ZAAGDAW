@@ -678,6 +678,20 @@ input[type='range']::-moz-range-thumb {
   font-size: 11px;
   margin-top: 11px;
 }
+.gesture-mark,
+.attack-mark {
+  color: var(--mint);
+  font-size: 12px;
+  line-height: 1;
+}
+.attack-mark {
+  color: var(--accent);
+  font-size: 9px;
+}
+#patch05 {
+  min-width: 0;
+  max-width: 34%;
+}
 .colors {
   gap: 9px;
 }
@@ -1066,10 +1080,9 @@ footer button {
 }
 .route {
   display: grid;
-  grid-template-columns: 40px repeat(2, minmax(99px, 1.3fr)) minmax(89px, 1fr) repeat(
-      5,
-      minmax(88px, 1fr)
-    ) 134px;
+  grid-template-columns:
+    40px repeat(2, minmax(99px, 1.3fr)) minmax(89px, 1fr) repeat(5, minmax(88px, 1fr))
+    134px;
   align-items: end;
   gap: 14px;
   border-top: 1px solid var(--line);

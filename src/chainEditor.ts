@@ -496,6 +496,11 @@ export function mountChain(host: Host) {
         add(host.current())
         break
       case 'edit':
+        // The comparison bar is unavailable while a scene is checked out.
+        // Drop the excerpt loop and monitor trim along with it.
+        player.pause(true)
+        resetPair()
+        if (print) player.change(view(print))
         editing = entry
         el.close()
         host.edit(structuredClone(entry.score), i)

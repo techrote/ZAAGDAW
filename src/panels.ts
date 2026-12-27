@@ -1,5 +1,7 @@
 import { btn, icon, knob, param, select, pad, note, esc, opts, t, type Icon } from './design.ts'
-import { lanes, actions, curveFor, type Score } from './score.ts'
+import { neutralGesture, type Gesture } from './gesture.ts'
+import { patchNames } from './stress.ts'
+import { lanes, actions, curveFor, nextAttack, type Score } from './score.ts'
 import { chordNames, solve } from './harmony.ts'
 import { defaultVoice } from './voice.ts'
 import { backingNames } from './backing.ts'
@@ -59,7 +61,7 @@ const b = (cmd: string, caption: string, active = false) => btn(cmd, caption, un
 export type UI = {
   page: Page
   i: number
-  scope: 'patch' | 'hit'
+  scope: 'patch' | 'hit' | keyof Gesture
   monitor: string
   part: number
   range: 'scene' | 'bar' | 'hit'
@@ -78,6 +80,7 @@ export function nav(ui: UI) {
 }
 export function chartValues(s: Score, ui: UI) {
   const h = s.hits[ui.i]
+  if (ui.scope !== 'hit' && ui.scope !== 'patch') return (h.gesture ?? neutralGesture())[ui.scope]
   const voice = h.source === 'zaag' || h.source === 'krach' ? defaultVoice(h.source) : s.voice
   return ui.scope === 'patch' ? s.voice.curve : curveFor(voice, h)
 }
@@ -94,6 +97,9 @@ export function panels(s: Score, ui: UI, r?: Render) {
   const grid = (x: string, cols = 2) => '<div class="grid" style="--cols:' + cols + '">' + x + '</div>'
   const shape = chartValues(s, ui)
   const shared = ui.scope === 'patch'
+  const gesture = !shared && ui.scope !== 'hit'
+  const target = nextAttack(s, ui.i)
+  const pinned = s.hits[target]?.pinAttack
   const paths = shape
     .map(
       (y, i) =>
@@ -124,42 +130,72 @@ export function panels(s: Score, ui: UI, r?: Render) {
         '<div class="two">' +
         card(
           title(
-            'Upper contour',
+            gesture ? 'Gesture · ' + pad(ui.i + 1) : 'Upper contour',
             '<div class="segments">' +
               b('scope:patch', 'Shared', shared) +
-              b('scope:hit', 'This hit', !shared) +
+              b('scope:hit', 'This hit', ui.scope === 'hit') +
+              b('scope:resonance', 'Gesture', gesture) +
               '</div>',
             'Activity',
           ) +
             '<div id="scope" class="scope"><canvas id="wave"></canvas><div id="tracebox"><svg id="line" viewBox="0 0 600 150" preserveAspectRatio="none"><path id="trace"></path></svg>' +
             paths +
-            '</div><div id="needle"></div><div class="scope-info"><span class="legend">GRIND</span><span class="legend curve">OPENING</span></div><div id="ms">0 MS</div></div>' +
+            '</div><div id="needle"></div><div class="scope-info"><span class="legend">GRIND</span><span class="legend curve">' +
+            (gesture ? ui.scope.toUpperCase() : 'OPENING') +
+            '</span></div><div id="ms">0 MS</div></div>' +
             '<div class="presets">' +
-            Object.entries({
-              plain: 'Flat',
-              open: 'Rise',
-              close: 'Fall',
-              dip: 'Dip',
-              turn: 'Turn',
-              late: 'Late',
-            })
-              .map(([k, n]) => b('curve:' + k, n))
-              .join('') +
+            (gesture
+              ? '<div class="segments">' +
+                b('scope:resonance', 'Resonance', ui.scope === 'resonance') +
+                b('scope:grit', 'Grit', ui.scope === 'grit') +
+                b('scope:articulation', 'Articulation', ui.scope === 'articulation') +
+                '</div>' +
+                btn('clearGesture', 'Clear', undefined, 'quiet', 'Clear all three curves on this beat')
+              : Object.entries({
+                  plain: 'Flat',
+                  open: 'Rise',
+                  close: 'Fall',
+                  dip: 'Dip',
+                  turn: 'Turn',
+                  late: 'Late',
+                })
+                  .map(([k, n]) => b('curve:' + k, n))
+                  .join('')) +
             btn('shot', 'Hear hit', 'Play', 'listen', 'Audition selected hit (H)') +
             '</div>' +
             '<div class="under">' +
-            select('voice.mode', 'Movement', modes, v.mode) +
-            vk('follow', 'Root follow') +
-            vk('motion', 'Depth') +
+            (gesture
+              ? select(hitKey + 'repeats', 'Subdivisions', ['2', '3', '4', '6'], h.repeats) +
+                vk('shove', 'Shove') +
+                (target < 0
+                  ? '<small>No attack</small>'
+                  : btn(
+                      'pinNext',
+                      (pinned ? 'Unpin ' : 'Pin next · ') + pad(target + 1),
+                      undefined,
+                      pinned ? 'on' : '',
+                      'Fade earlier kick tails before this attack, including across a loop or scene boundary',
+                    ))
+              : select('voice.mode', 'Movement', modes, v.mode) +
+                vk('follow', 'Root follow') +
+                vk('motion', 'Depth')) +
             '</div>' +
             '<p class="foot">' +
-            (shared
-              ? h.source !== 'patch' ||
-                h.curve ||
-                ['open', 'plain', 'close', 'cut', 'double', 'front'].includes(h.action)
-                ? 'This step has a local shape. Edit This hit or select Drawn turn to follow the shared curve.'
-                : 'Drag a point to shape the shared voice. Plain hits keep a flat contour.'
-              : 'Draw a local variation. The other hits keep their shape.') +
+            (gesture
+              ? h.source === 'sample' && h.action !== 'hold'
+                ? 'Sample audio stays intact. Choose a synth source to hear this gesture.'
+                : h.action === 'rest'
+                  ? 'Select a sounding beat or a held tail to hear the gesture.'
+                  : (h.action === 'hold' ? 'Held tail · ' : 'This beat · ') +
+                    (h.gesture ? 'Three curves active. ' : 'Drag to add a curve. ') +
+                    'Subdivisions also set rolls and chops. Shove affects the shared voice.'
+              : shared
+                ? h.source !== 'patch' ||
+                  h.curve ||
+                  ['open', 'plain', 'close', 'cut', 'double', 'front'].includes(h.action)
+                  ? 'This step has a local shape. Edit This hit or select Drawn turn to follow the shared curve.'
+                  : 'Drag a point to shape the shared voice. Plain hits keep a flat contour.'
+                : 'Draw a local variation. The other hits keep their shape.') +
             '</p>',
           'contour',
         ) +
@@ -174,6 +210,9 @@ export function panels(s: Score, ui: UI, r?: Render) {
             'Waves',
           ) +
             '<div class="colors">' +
+            '<select id="patch05" title="Apply a shared voice and a gesture on the selected beat" aria-label="Voice patch"><option value="">Patches…</option>' +
+            opts(patchNames, '') +
+            '</select>' +
             voiceColor('zaag', 'Zaag', 'M0 15L8 3L8 16L17 3L17 16L26 3L26 16L35 3L35 16L40 9') +
             voiceColor('krach', 'Krach', 'M0 9H3V3H7V16H11V5H15V13H19V2H24V16H28V6H31V14H35V3H39V10') +
             '</div>' +
@@ -184,7 +223,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
                 dial('focus', 'Focus') +
                 dial('pump', 'Pump') +
                 dial('impact', 'Impact') +
-                dial('bloom', 'Bloom')
+                dial('shove', 'Shove')
               : dial('sweep', 'Punch') +
                 dial('tilt', 'Tilt') +
                 dial('grain', 'Grain') +
@@ -602,13 +641,25 @@ export function sequencer(s: Score, ui: UI) {
         '" data-event="' +
         i +
         '" draggable="true" ' +
-        t('Beat ' + (i + 1) + ' · ' + actions[x.action]) +
+        t(
+          'Beat ' +
+            (i + 1) +
+            ' · ' +
+            actions[x.action] +
+            (x.gesture ? ' · Gesture' : '') +
+            (x.pinAttack ? ' · Pinned attack' : ''),
+        ) +
         ' class="step ' +
         (x.action === 'rest' ? 'empty ' : '') +
         (ui.i === i ? 'selected ' : '') +
         (s.fill.land === i ? 'landing' : '') +
         '"><span>' +
         pad(i + 1) +
+        (x.pinAttack
+          ? '<strong class="attack-mark">▲</strong>'
+          : x.gesture
+            ? '<strong class="gesture-mark">∿</strong>'
+            : '') +
         (x.locked ? icon('LockKeyhole', 11) : x.source !== 'patch' ? esc(x.source[0].toUpperCase()) : '') +
         '</span><canvas id="hit-' +
         i +

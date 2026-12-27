@@ -12,11 +12,23 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 Open **Chain**, choose **[Velvet Teeth](examples/Velvet%20Teeth.chain.json)** for a 174 BPM zaag or **[Low Tide Radio](examples/Low%20Tide%20Radio.chain.json)** for a 166 BPM krach, then press **Play chain**. Click the waveform or a scene name to cue a section.
 
-On either built-in song, **A · 0.3** and **B · 0.4** switch performances at the current playback position. Both versions are editable. The monitor matches loudness across the whole song. Saving or exporting uses the selected version at its written level. Make a change to leave comparison mode, or reload the song to compare again.
+Use **A · 0.4** for the original take, **B · 0.5** for the new performance and **C · New voice on 0.4** to isolate the patch change. C keeps the old notes, hit overrides, backing, FX and level settings. After matching, switch at the current playback position or loop the opening, answer or return. Each loop has its own loudness match. **Save chain** and **Export WAV** use the complete selected take at its written level. Reload the built-in song to compare again after an edit.
+
+| What to play | Listen for |
+| --- | --- |
+| Velvet Teeth | The kick sings alone from 0:00. The pluck arrives at 0:03.79. The second answer at 0:13.21 ends in two dry taps. A silent beat sets up 0:27.59. |
+| Low Tide Radio | The upper pattern changes over one low note at 0:13.01. Catch the false opening at 0:20.60 and the real one at 0:23.13. |
+| [Pressure Test](examples/Pressure%20Test.chain.json) | At 0:05.33 the subdivisions step through 2, 3, 4 and 6. Listen for the slow sweep at 0:08 and the pinned return at 0:13.33. |
 
 Use **Edit** to take a row into the instrument. Return to **Chain → Update scene** to put your changes back. **Add current scene** makes an independent copy instead. Set repeats and move rows with the arrows. **Carry** sends a final **Drag tail** over the next downbeat. **Drag + carry** changes the last hit to create that tail. **Cut** releases at the boundary. Press **Join** to start two beats before the transition and hear the landing.
 
 **Save chain** writes an editable project including any loaded samples. **Open** restores it. Chains can contain 16 scenes and 64 bars at one sample rate, with different tempos. **Export WAV** prints the entire chain. **Stems ZIP** supports up to 32 bars and includes aligned tracks, the master, the project and a reconstruction guide.
+
+## Play the upper texture
+
+Choose **Chain → Pressure Test**. Edit the Ratchet row, select a Hold, press Space and open **Voice → Gesture**. Drag the four points for **Resonance**, **Grit** or **Articulation**. The tail keeps running through a Hold. **Hear hit** cues that beat during playback or previews it once when stopped. **Shove** sets a short pitched push behind the shared attack. **Pin next** protects the numbered attack by fading earlier kick tails before it, including a carry from another scene.
+
+The **Patches** menu applies a shared synth and a gesture on the selected beat. Try Piston for punch, Copper for a bright sweep, Ratchet for broken-up accents, Undercurrent for a sustained swell and Snapback for a quick answer.
 
 ## Three ways into the instrument
 

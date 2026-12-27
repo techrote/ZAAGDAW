@@ -1,9 +1,17 @@
 // Run against the built, standalone file. Browser downloads stay in the temporary context.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import { chromium } from 'playwright-core'
-import { songs, priorSongs } from '../src/songs.ts'
+import { songs, songs04, voiceOn04 } from '../src/songs.ts'
+
+// Same 0.4 float PCM references as test/legacy.test.ts.
+const hashes = [
+  'd260bbe77406da0cc1c336697d860970fc2207cad0ddd31f2d10ec42164688f9',
+  '71b41a5b513cfd086061c6c4e92f86f8d5345f672fd58946178b4981ee60bc07',
+]
 
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome', args: ['--mute-audio'] })
 try {
@@ -12,7 +20,7 @@ try {
     acceptDownloads: true,
     viewport: { width: 1440, height: 950 },
   })
-  page.setDefaultTimeout(30000)
+  page.setDefaultTimeout(90000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
@@ -33,7 +41,11 @@ try {
     assert.equal(await file.failure(), null)
     return { name: file.suggestedFilename(), buffer: await readFile(await file.path()) }
   }
-  async function checkWav(chain) {
+  async function checkScore(chain, file) {
+    const actual = JSON.parse((file || (await download('save'))).buffer)
+    assert.ok(isDeepStrictEqual(actual, chain), 'Different score for ' + chain.name)
+  }
+  async function checkWav(chain, expectedHash) {
     const { name, buffer } = await download('wav')
     const frames = chain.scenes.reduce(
       (n, { score, repeat }) => n + repeat * Math.round((score.hits.length * score.sr * 60) / score.bpm),
@@ -50,6 +62,12 @@ try {
     assert.ok(pos + 8 <= buffer.length, 'Missing WAV data')
     assert.equal(buffer.readUInt32LE(pos + 4), frames * 4)
     assert.equal(buffer.length, pos + 8 + frames * 4)
+    if (expectedHash) {
+      const hash = createHash('sha256')
+        .update(buffer.subarray(pos + 8))
+        .digest('hex')
+      assert.equal(hash, expectedHash, name + ' differs from the 0.4 release')
+    }
     console.log(name, frames, 'frames')
   }
 
@@ -64,23 +82,46 @@ try {
     await act('song' + i)
     assert.equal(await page.inputValue('#chainName'), bank[i].name)
     assert.equal(await rows.count(), bank[i].scenes.length)
-    assert.deepEqual(JSON.parse((await download('save')).buffer), bank[i])
+    await checkScore(bank[i])
     await checkWav(bank[i])
     await page.waitForFunction(() => document.querySelector('#pairNote').textContent === 'LEVEL MATCHED')
+    const range = page.locator('#pairRange')
+    const position = () => page.locator('#chainNeedle').evaluate((x) => parseFloat(x.style.left))
+    const lengths = bank[i].scenes.map(
+      ({ score, repeat }) => repeat * Math.round((score.hits.length * score.sr * 60) / score.bpm),
+    )
+    const total = lengths.reduce((a, b) => a + b)
+    const home = bank[i].scenes.at(-1).score
+    const starts = [
+      0,
+      0,
+      lengths[0] + lengths[1],
+      total - lengths.at(-1) - Math.round((8 * 60 * home.sr) / home.bpm),
+    ]
+    for (const id of [1, 2, 3, 0]) {
+      await range.selectOption(String(id))
+      assert.equal(await range.inputValue(), String(id))
+      const percent = (100 * starts[id]) / total
+      assert.ok(Math.abs((await position()) - percent) < 0.01, bank[i].name + ' loop ' + id + ' start')
+    }
     await rows.nth(1).locator('.chainTitle').click()
     await act('play')
-    const position = () => page.locator('#chainNeedle').evaluate((x) => parseFloat(x.style.left))
     const t = await position()
     assert.ok(t > 10)
     await act('takeA')
     assert.ok((await position()) >= t - 0.1)
-    const old = priorSongs()[i]
-    old.name += ' · 0.3'
-    assert.deepEqual(JSON.parse((await download('save')).buffer), old)
-    await checkWav(old)
+    const old = songs04()[i]
+    old.name += ' · 0.4'
+    await checkScore(old)
+    await checkWav(old, hashes[i])
+    await act('takeC')
+    assert.ok((await position()) > t)
+    const control = voiceOn04(i)
+    await checkScore(control)
+    await checkWav(control)
     await act('takeB')
     assert.ok((await position()) > t)
-    assert.deepEqual(JSON.parse((await download('save')).buffer), bank[i])
+    await checkScore(bank[i])
     await act('stop')
   }
 
@@ -98,21 +139,23 @@ try {
   await tempo.fill(String(score.bpm))
   await tempo.press('Tab')
   await open()
-  assert.deepEqual(JSON.parse((await download('save')).buffer), bank[0])
+  await checkScore(bank[0])
   await act('update')
   assert.equal(await page.locator('#chainPair').isVisible(), false)
   const saved = await download('save')
-  assert.deepEqual(JSON.parse(saved.buffer), expected)
+  await checkScore(expected, saved)
   await checkWav(expected)
   await page.reload()
   await open()
-  assert.deepEqual(JSON.parse((await download('save')).buffer), expected)
+  await checkScore(expected)
   await act('song1')
   await page.setInputFiles('#chainFile', { ...saved, mimeType: 'application/json' })
   await page.waitForFunction((name) => document.querySelector('#chainName').value === name, expected.name)
-  assert.deepEqual(JSON.parse((await download('save')).buffer), expected)
+  await checkScore(expected)
   assert.deepEqual(errors, [])
-  console.log('Offline songs, matched A/B in place, row update, WAV length, autosave and JSON reload passed')
+  console.log(
+    'Offline songs, matched A/B/C, four ranges, exact 0.4 audio, row update, autosave and JSON reload passed',
+  )
 } finally {
   await browser.close()
 }

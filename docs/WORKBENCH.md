@@ -5,7 +5,7 @@ Save [ZAAGDAW.html](https://github.com/techrote/ZAAGDAW/raw/refs/heads/main/ZAAG
 ## Hear a change in context
 
 1. In **Rubber Choir**, press Space and capture A with the copy icon beside the A/B buttons. Leave the range on Scene.
-2. On beat 11 choose **This hit** and **Late**. Drag the third cream point down, listen through the return, then put it back up. H plays the selected beat once, including everything under it. The orange scope shows the grind lane over the selected beat. The cream curve describes the control over its own duration.
+2. On beat 11 choose **This hit** and **Late**. Drag the third cream point down, listen through the return, then put it back up. H previews the selected beat when stopped and jumps there during playback. The orange scope shows the grind lane over the selected beat. The cream curve describes the control over its own duration.
 3. Press A and B during playback. A holds an immutable render. B is the editable project. Editing returns to B. The switch preserves the fractional beat and uses a short fade. The copy button replaces A.
 4. Open **Compare** to choose matched loudness or common gain. Matching applies to playback of the complete mix only. Hover the comparison status for the trim. Common gain keeps the surrounding attacks comparable when one version has a hole.
 5. Try **Export → Append a bar of the return → Scene WAV**. The loop is four bars, the printed file is five. The extra bar repeats the first audio of the loop. In a longer scene with an internal landing, the original landing remains inside the scene.
@@ -13,8 +13,8 @@ Save [ZAAGDAW.html](https://github.com/techrote/ZAAGDAW/raw/refs/heads/main/ZAAG
 | Control | Action |
 |---|---|
 | Space, Esc, L | Play or pause, stop and reset, toggle loop |
-| Left / right, H | Select a beat, play its one-beat slice once |
-| Double-click a beat | Select and play that slice |
+| Left / right, H | Select a beat, preview it or cue it in playback |
+| Double-click a beat | Select and preview or cue that slice |
 | A / B | Hear the snapshot or the working project |
 | Ctrl or Cmd + Z, Shift + Z, Y | Undo or redo an edit with the modifier held |
 | Ctrl or Cmd + S | Save an editable score |

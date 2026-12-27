@@ -1,4 +1,6 @@
-import { create, curves, resize, swerve, validate, type Score, type Trick } from './score.ts'
+import { neutralGesture } from './gesture.ts'
+import { applyPatch } from './stress.ts'
+import { create, curves, nextAttack, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
 import { applyBacking } from './backing.ts'
 import { mountChain } from './chainEditor.ts'
@@ -296,9 +298,10 @@ function visual() {
   const [lo, hi] = interval(ui.i % sc.hits.length, sc)
   w('wave', data.stems.upper.subarray(lo, hi), '#fa6e36', false, 1.39)
   if (by('ms'))
-    by('ms').textContent = s.voice.curveMs
-      ? 'CURVE ' + s.voice.curveMs + ' MS'
-      : Math.round(((hi - lo) * 1000) / sc.sr) + ' MS'
+    by('ms').textContent =
+      (ui.scope === 'hit' || ui.scope === 'patch') && s.voice.curveMs
+        ? 'CURVE ' + s.voice.curveMs + ' MS'
+        : Math.round(((hi - lo) * 1000) / sc.sr) + ' MS'
 }
 function tap(render: Render) {
   const m = ui.monitor
@@ -355,7 +358,9 @@ function shot() {
     sc = ui.alt && a ? a.score : committed
   if (v && sc) {
     const [start, end] = interval(ui.i % sc.hits.length, sc)
-    player.one(v.x.slice(start, end), v.sr, v.gain)
+    // Cue the selected beat in context without stopping loop playback.
+    if (player.running) player.play(v, start)
+    else player.one(v.x.slice(start, end), v.sr, v.gain)
     refresh()
   }
 }
@@ -681,6 +686,15 @@ function command(cmd: string) {
     case 'zip':
       printAudio(op)
       break
+    case 'clearGesture':
+      edit((q) => (q.hits[ui.i].gesture = null))
+      break
+    case 'pinNext':
+      edit((q) => {
+        const h = q.hits[nextAttack(q, ui.i)]
+        if (h) h.pinAttack = !h.pinAttack
+      })
+      break
     case 'scope':
       ui.scope = arg as UI['scope']
       paint()
@@ -835,6 +849,10 @@ function command(cmd: string) {
 function assignCurve(q: Score, line: number[]) {
   if (ui.scope === 'patch') {
     q.voice.curve = line
+  } else if (ui.scope !== 'hit') {
+    const h = q.hits[ui.i]
+    h.gesture ??= neutralGesture()
+    h.gesture[ui.scope] = line
   } else {
     const h = q.hits[ui.i]
     if (['rest', 'hold', 'plain', 'open', 'close'].includes(h.action)) h.action = 'turn'
@@ -872,6 +890,13 @@ document.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement
   run(() => {
     if (el.id === 'bars') edit((q) => resize(q, +el.value))
+    if (el.id === 'patch05' && el.value) {
+      const name = el.value
+      ui.scope = 'resonance'
+      edit((q) => applyPatch(q, name, ui.i))
+      tell(name + ' · Shared voice and gesture on beat ' + pad(ui.i + 1))
+      return
+    }
     if (el.id === 'preset' && el.value) {
       ui.blind = false
       ui.trial = ''
