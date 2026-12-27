@@ -6,6 +6,9 @@ import { duck, type Lane, type Lanes } from './mixer.ts'
 import { lanes, curveFor, validate, type Score, type Hit, type Clip } from './score.ts'
 
 export const ticks = 96
+// Longest release used by a pinned strike. Chain replaces this full window
+// when a final Drag leaves a pinned loop for a different destination.
+export const pinReleaseSeconds = 0.008
 export function frame(tick: number, sr: number, bpm: number) {
   return Math.round((tick * 60 * sr) / (ticks * bpm))
 }
@@ -257,7 +260,7 @@ export function render(s: Score) {
     const roll = a === 'upper' ? upperSlice(base.upper, sr, v.pump, repeats) : null
     const write = (name: Lane, from: Float32Array, start: number, limit: number, scale = 1, wrap = false) => {
       const len = Math.max(0, Math.min(Math.round(limit), barrier - start)),
-        fade = Math.round((name === 'body' ? 0.008 : 0.0025) * sr)
+        fade = Math.round((name === 'body' ? pinReleaseSeconds : 0.0025) * sr)
       if (name === 'upper' && held) from = chopHolds(from, start, len, s, i + 1, held)
       copyInto(dry[name], from, start, len, e.velocity * scale, fade, wrap)
       if (joint) copyInto(joint, from, start - e.start, len, e.velocity * scale, fade)

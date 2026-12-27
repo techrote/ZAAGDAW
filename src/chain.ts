@@ -1,4 +1,4 @@
-import { db, frame, master, render, schedule, ticks } from './engine.ts'
+import { db, frame, master, pinReleaseSeconds, render, schedule, ticks } from './engine.ts'
 import { lanes, validate, type Score } from './score.ts'
 import type { Lanes } from './mixer.ts'
 
@@ -85,6 +85,7 @@ function assemble(c: Chain, stems?: Lanes) {
   })
   const out = new Float32Array(total)
   if (stems) for (const name of lanes) stems[name] = new Float32Array(total)
+  const exitFrames = Math.round(sr * pinReleaseSeconds)
   const attack = Math.round(sr * 0.00025),
     release = Math.round(sr * 0.002)
   const fade = (i: number, n: number) => 0.5 - 0.5 * Math.cos((Math.PI * i) / n)
@@ -114,7 +115,7 @@ function assemble(c: Chain, stems?: Lanes) {
     for (let j = 0; j < repeat; j++) {
       out.set(loop, pos)
       const exit = free && j === repeat - 1 ? free : undefined
-      if (exit) out.set(exit.out.subarray(-release), pos + loop.length - release)
+      if (exit) out.set(exit.out.subarray(-exitFrames), pos + loop.length - exitFrames)
       if (stems && parts) {
         for (const name of lanes) {
           const gain = score.levels[name] * db(score.master)
@@ -125,7 +126,7 @@ function assemble(c: Chain, stems?: Lanes) {
           if (first) for (let k = 0; k < first.length; k++) dst[pos + k] = first[k] * gain
           for (let k = first?.length ?? 0; k < src.length; k++) dst[pos + k] = src[k] * gain
           if (exit)
-            for (let k = src.length - release; k < src.length; k++) dst[pos + k] = exit.stems[name][k] * gain
+            for (let k = src.length - exitFrames; k < src.length; k++) dst[pos + k] = exit.stems[name][k] * gain
         }
       }
       if (!j) {

@@ -45,3 +45,19 @@ test('A pin in the next scene stops a carry. A pin in the source protects only i
   for (const lane of Object.keys(clean.stems) as Array<keyof typeof clean.stems>)
     assert.deepEqual(partial.stems[lane].subarray(edge), clean.stems[lane].subarray(edge))
 })
+
+test('Velvet sends its final drag intact through the scene boundary, even with its own entry pinned', () => {
+  const song = songs()[0]
+  song.scenes = song.scenes.slice(1, 3)
+  const entry = song.scenes[0].score.hits[0]
+  assert.equal(entry.pinAttack, true)
+  const pinned = renderChainStems(song)
+  entry.pinAttack = false
+  const free = renderChainStems(song)
+  const at = pinned.starts[1]
+  const window = (x: Float32Array) => x.subarray(at - 480, at + 480)
+  assert.deepEqual(window(pinned.out), window(free.out))
+  for (const lane of Object.keys(free.stems) as Array<keyof typeof free.stems>) {
+    assert.deepEqual(window(pinned.stems[lane]), window(free.stems[lane]))
+  }
+})
