@@ -11,6 +11,7 @@
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "render": "node scripts/render.ts",
+    "songs": "node scripts/songs.ts",
     "audition": "node scripts/audition.ts",
     "ui:test": "node test/browser.mjs"
   },
