@@ -1,4 +1,5 @@
-import { create, curves, resize, swerve, patterns, validate, type Score, type Trick } from './score.ts'
+import { create, curves, resize, swerve, validate, type Score, type Trick } from './score.ts'
+import { demo } from './catalog.ts'
 import { defaultVoice } from './voice.ts'
 import { propose, solve } from './harmony.ts'
 import { defaultRoutes, type Lane } from './mixer.ts'
@@ -867,7 +868,7 @@ document.addEventListener('change', (e) => {
       ui.blind = false
       ui.trial = ''
       ui.page = 'voice'
-      apply(create(patterns.indexOf(el.value as (typeof patterns)[number])), s, true)
+      apply(demo(el.value), s, true)
     }
     const path = el.dataset.key
     if (path) {

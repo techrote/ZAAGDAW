@@ -2,9 +2,17 @@ import { render } from './engine.ts'
 import type { Score } from './score.ts'
 import { measure } from './meter.ts'
 import { archive } from './prints.ts'
-self.onmessage = (e: MessageEvent<{ score: Score; id: number; zip?: boolean; extra?: boolean }>) => {
-  const { score, id, zip, extra } = e.data
+import { renderChain, type Chain } from './chain.ts'
+type Job = { score: Score; id: number; zip?: boolean; extra?: boolean } | { id: number; chain: Chain }
+self.onmessage = (e: MessageEvent<Job>) => {
+  const { id } = e.data
   try {
+    if ('chain' in e.data) {
+      const result = renderChain(e.data.chain)
+      self.postMessage({ id, result }, { transfer: [result.out.buffer] })
+      return
+    }
+    const { score, zip, extra } = e.data
     const start = performance.now()
     const r = render(score)
     if (zip) {

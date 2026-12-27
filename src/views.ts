@@ -1,6 +1,7 @@
 import { esc, pad, btn, icon, select, opts, param, type Icon } from './design.ts'
 import { pages, nav, panels, sequencer, type UI } from './panels.ts'
-import { patterns, type Score } from './score.ts'
+import type { Score } from './score.ts'
+import { demoNames } from './catalog.ts'
 import type { Render } from './engine.ts'
 import type { Meter } from './trials.ts'
 
@@ -8,7 +9,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
   const i = (command: string, name: Icon, label: string, cls = '') =>
     btn(command, '', name, 'square ' + cls, label)
   const visible = ui.blind && ui.trial ? 'Blind take ' + (ui.part + 1) : s.name
-  const preset = opts([...patterns], '')
+  const preset = opts(demoNames, '')
   const tools =
     '<header><div class="brand"><svg width="36" height="27" viewBox="0 0 36 27"><path d="M1 25L11 2V25L22 2V25L33 2V25" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linejoin="bevel"/></svg>ZAAGDAW</div>' +
     '<div class="session"><span class="led"></span><strong>' +
