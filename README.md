@@ -4,7 +4,7 @@ An exploratory instrument for writing zaag and krach kicks you can imitate, move
 
 **First build** · Play a plain kick. Draw a turn in its upper sound while the low keeps its weight. Let a few plain hits establish the step. Cut one short, let the high part answer in its place, then bring the original kick back exactly on time.
 
-[Implementation epic](docs/EPIC.md) · [Listening and adversarial review](docs/REVIEW.md) · [First audition protocol](docs/AUDITION.md)
+[Track Epic 01](https://github.com/techrote/ZAAGDAW/issues/1) · [Implementation plan](docs/EPIC.md) · [Listening and adversarial review](docs/REVIEW.md) · [First audition protocol](docs/AUDITION.md)
 
 ## Where the project stands
 
