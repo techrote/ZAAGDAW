@@ -9,16 +9,17 @@
         "bpm": 166,
         "sr": 48000,
         "seed": 45,
-        "revision": 2,
+        "revision": 3,
         "voice": {
           "mass": 0.97,
           "smack": 0.39,
           "focus": 0.96,
           "pump": 0.86,
           "coupling": 0.31,
+          "impact": 0.8,
           "color": "krach",
           "sweep": 0.8,
-          "click": 0.27,
+          "click": 0.14,
           "clickMs": 9,
           "tilt": 0.55,
           "grain": 0.59,
@@ -174,6 +175,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -190,6 +192,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -206,6 +209,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -222,6 +226,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -238,6 +243,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -254,6 +260,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -270,6 +277,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 3,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -286,6 +294,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -302,6 +311,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": -5,
             "curve": [
               0.04,
               0.17,
@@ -323,6 +333,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -339,6 +350,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -355,6 +367,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -371,6 +384,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -387,6 +401,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -403,6 +418,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -419,6 +435,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -437,7 +454,7 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1,
+          "front": 1.24,
           "body": 1,
           "upper": 1.19,
           "bus": 1,
@@ -461,16 +478,17 @@
         "bpm": 166,
         "sr": 48000,
         "seed": 45,
-        "revision": 2,
+        "revision": 3,
         "voice": {
           "mass": 0.97,
           "smack": 0.39,
           "focus": 0.96,
           "pump": 0.86,
           "coupling": 0.31,
+          "impact": 0.8,
           "color": "krach",
           "sweep": 0.8,
-          "click": 0.27,
+          "click": 0.14,
           "clickMs": 9,
           "tilt": 0.55,
           "grain": 0.59,
@@ -626,6 +644,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -642,6 +661,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -658,6 +678,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -674,6 +695,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -690,6 +712,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -706,6 +729,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -722,6 +746,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -738,6 +763,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -754,6 +780,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -770,6 +797,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -786,6 +814,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -802,6 +831,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -818,6 +848,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -834,6 +865,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -850,6 +882,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -866,6 +899,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -884,7 +918,7 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1,
+          "front": 1.24,
           "body": 1,
           "upper": 1.19,
           "bus": 1,
@@ -908,16 +942,17 @@
         "bpm": 166,
         "sr": 48000,
         "seed": 45,
-        "revision": 2,
+        "revision": 3,
         "voice": {
           "mass": 0.97,
           "smack": 0.39,
           "focus": 0.96,
           "pump": 0.86,
           "coupling": 0.31,
+          "impact": 0.8,
           "color": "krach",
           "sweep": 0.8,
-          "click": 0.27,
+          "click": 0.14,
           "clickMs": 9,
           "tilt": 0.55,
           "grain": 0.59,
@@ -1073,6 +1108,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1089,6 +1125,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1105,6 +1142,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1121,6 +1159,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1137,6 +1176,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": [
               0.8,
               0.22,
@@ -1158,6 +1198,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1174,6 +1215,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1190,6 +1232,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1206,6 +1249,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1222,6 +1266,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1238,6 +1283,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": -4,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1254,6 +1300,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1270,6 +1317,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1286,6 +1334,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1301,7 +1350,8 @@
             "tail": 0.62,
             "attack": true,
             "offset": 0,
-            "bend": 7,
+            "bend": 0,
+            "upperPitch": 7,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1318,6 +1368,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1336,7 +1387,7 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1,
+          "front": 1.24,
           "body": 1,
           "upper": 1.19,
           "bus": 1,
@@ -1360,16 +1411,17 @@
         "bpm": 166,
         "sr": 48000,
         "seed": 45,
-        "revision": 2,
+        "revision": 3,
         "voice": {
           "mass": 0.97,
           "smack": 0.39,
           "focus": 0.96,
           "pump": 0.86,
           "coupling": 0.31,
+          "impact": 0.8,
           "color": "krach",
           "sweep": 0.8,
-          "click": 0.27,
+          "click": 0.14,
           "clickMs": 9,
           "tilt": 0.55,
           "grain": 0.59,
@@ -1525,6 +1577,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1541,6 +1594,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1557,6 +1611,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1573,6 +1628,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1589,6 +1645,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1605,6 +1662,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1621,6 +1679,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1637,6 +1696,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1653,6 +1713,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1669,6 +1730,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1685,6 +1747,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 4
@@ -1701,6 +1764,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1717,6 +1781,7 @@
             "attack": true,
             "offset": 0,
             "bend": 7,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1733,6 +1798,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1749,6 +1815,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1765,6 +1832,7 @@
             "attack": false,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": [
               0.92,
               0.73,
@@ -1788,7 +1856,7 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1,
+          "front": 1.24,
           "body": 1,
           "upper": 1.19,
           "bus": 1,
@@ -1812,16 +1880,17 @@
         "bpm": 166,
         "sr": 48000,
         "seed": 45,
-        "revision": 2,
+        "revision": 3,
         "voice": {
           "mass": 0.97,
           "smack": 0.39,
           "focus": 0.96,
           "pump": 0.86,
           "coupling": 0.31,
+          "impact": 0.8,
           "color": "krach",
           "sweep": 0.8,
-          "click": 0.27,
+          "click": 0.14,
           "clickMs": 9,
           "tilt": 0.55,
           "grain": 0.59,
@@ -1977,6 +2046,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -1993,6 +2063,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2009,6 +2080,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2025,6 +2097,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2041,6 +2114,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2057,6 +2131,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2073,6 +2148,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 3,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2089,6 +2165,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2105,6 +2182,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": -5,
             "curve": [
               0.04,
               0.17,
@@ -2126,6 +2204,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2142,6 +2221,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2158,6 +2238,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2174,6 +2255,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": [
               0.06,
               0.84,
@@ -2195,6 +2277,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2211,6 +2294,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2227,6 +2311,7 @@
             "attack": true,
             "offset": 0,
             "bend": 0,
+            "upperPitch": 0,
             "curve": null,
             "seed": 45,
             "repeats": 3
@@ -2245,7 +2330,7 @@
           "contentSeed": 47
         },
         "levels": {
-          "front": 1,
+          "front": 1.24,
           "body": 1,
           "upper": 1.19,
           "bus": 1,

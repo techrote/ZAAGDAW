@@ -1,5 +1,6 @@
 import { type Score, create, hit, swerve } from './score.ts'
 import { defaultVoice, extension } from './voice.ts'
+import { splitVoice } from './voicePresets.ts'
 import { db } from './engine.ts'
 import { measure } from './meter.ts'
 
@@ -13,7 +14,7 @@ export const trials = {
   handover: ['Inside the kick', 'Roll only', 'Answer', 'Answer with pocket', 'Shorter tail'],
   placement: ['Fixed fill', 'Scattered fill', 'Straight', 'Same fill earlier'],
   harmony: ['Pedal', 'Moving bass', 'Voiced top'],
-  revision: ['Original', 'Redialled', 'New synth', 'New phrase', 'Uncoupled'],
+  revision: ['Original', 'Redialled', 'New synth', 'New phrase', 'Uncoupled', 'Split pitch'],
 }
 export type Trial = keyof typeof trials
 
@@ -21,7 +22,7 @@ export type Trial = keyof typeof trials
 export function experiment(group: Trial, index: number, color: Score['voice']['color'] = 'zaag'): Score {
   if (group === 'revision') {
     const id = color === 'zaag' ? 6 : 7
-    const s = create(id, index < 3)
+    const s = index === 5 ? splitVoice(color) : create(id, index < 3)
     // The first three takes use the same score. Compare new settings on
     // the old signal path before giving the new processing any credit.
     if (index === 1 || index === 2) {

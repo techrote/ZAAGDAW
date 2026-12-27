@@ -112,6 +112,9 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
             param(key + 'seed', 'Texture seed', h.seed, 1, 512, 1, '') +
             param(key + 'bend', 'Kick pitch', h.bend, -12, 12, 0.1, ' st'),
         ) +
+        (h.source === 'sample'
+          ? ''
+          : param(key + 'upperPitch', 'Grind pitch only', h.upperPitch, -12, 12, 0.1, ' st')) +
         '<div class="row wrap">' +
         btn('attack', h.attack ? 'Attack on' : 'Attack off', 'Zap', h.attack ? 'on' : '') +
         btn('unlink', 'Clear local curve', 'Undo2') +

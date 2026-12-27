@@ -201,6 +201,7 @@ export function render(s: Score) {
         beatFrames,
         hz,
         chordHz: ch.hz,
+          upperPitch: h.upperPitch,
         seed: h.seed,
       })
     const base = make(Math.max(count, Math.round(sr * 0.045)))

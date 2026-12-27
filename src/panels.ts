@@ -577,7 +577,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
           btn('library', 'Favourites', 'FolderOpen') +
           '</div>' +
           (ui.trial === 'revision' && !ui.blind
-            ? '<p class="foot">The first three takes keep the old pattern. Redialled uses the original engine with the new settings. New phrase changes the performance too. Uncoupled removes only the low oscillator from the upper drive input.</p>'
+            ? '<p class="foot">The first three takes keep the old pattern. New phrase is the 0.2 performance. Uncoupled removes the low oscillator from the drive input. Split pitch adds the new attack and moves the grind independently over a fixed pedal.</p>'
             : '<p class="foot">Try the same reply cold, after a matching cue, and after the wrong cue. The audition script adds hidden repeats and a separate level check.</p>'),
       )
   }

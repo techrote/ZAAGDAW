@@ -35,6 +35,7 @@ export type Strike = {
   beatFrames: number
   hz: number
   chordHz: number[]
+  upperPitch?: number
   seed: number
 }
 
@@ -176,6 +177,11 @@ export function synthesize(v: Voice, p: Strike): Hit {
   const moving = v.mode === 'weights' || v.mode === 'retune'
   const retune = v.mode === 'retune' && p.chordHz.length > 0
   const colorHz = v.follow * hz + (1 - v.follow) * 46.25
+  // Resolve the chord against the unshifted anchor. A semitone change
+  // moves the entire upper bank without reselecting chord octaves.
+  const offset = p.upperPitch ?? 0
+  if (!(offset >= -12 && offset <= 12)) throw new RangeError('Invalid grind pitch')
+  const ratio = Math.pow(2, offset / 12)
   const tuning = [0, 1, 2].map((i) => {
     if (!retune) return 1
     const f = p.chordHz[i % p.chordHz.length]
@@ -223,7 +229,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const sweep = v.sweep * attack(t)
     const slide = v.mode === 'slide' ? Math.pow(2, shape * 1.35) : 1
     const freq = (hz + sweep) * slide
-    const topHz = (colorHz + sweep * v.follow) * slide
+    const topHz = (colorHz * ratio + sweep * v.follow) * slide
     const revoice = retune ? Math.pow(2, shape * 0.62) : 1
     if (i % block === 0) {
       const limit = retune

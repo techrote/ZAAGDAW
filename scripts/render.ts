@@ -9,6 +9,7 @@ import { measure } from '../src/meter.ts'
 import { archive } from '../src/prints.ts'
 import { create, patterns, validate, type Score } from '../src/score.ts'
 import { experiment } from '../src/trials.ts'
+import { soloVoice, splitVoice } from '../src/voicePresets.ts'
 import { encodeWav, type WavMeta } from '../src/wav.ts'
 
 type Job = { s: Score; bundle?: boolean; hit?: boolean; turn?: boolean; returnBar?: boolean }
@@ -41,6 +42,9 @@ function examples(): Job[] {
     { s: fixed },
     { s: moving },
     ...demos.slice(6, 8).map((job) => ({ ...job, bundle: true, returnBar: true })),
+    ...(['zaag', 'krach'] as const).flatMap((family) =>
+      [splitVoice(family), soloVoice(family)].map((s) => ({ s, bundle: true, returnBar: true })),
+    ),
   ]
 }
 

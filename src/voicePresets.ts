@@ -1,5 +1,53 @@
 import { create, hit, type Action, type Score } from './score.ts'
 
+// Reuse the 0.2 performance clock. Each interval belongs to the upper
+// bank, so the downbeats and low pedal keep their place under the reply.
+export function splitVoice(family: 'zaag' | 'krach'): Score {
+  const zaag = family === 'zaag'
+  const s = create(zaag ? 6 : 7)
+  s.revision = 3
+  const h = s.hits
+  for (const step of h) {
+    step.upperPitch = step.bend
+    step.bend = 0
+  }
+  if (zaag) {
+    Object.assign(s.voice, {
+      impact: 0.76,
+      click: 0.19,
+      mode: 'retune',
+      motion: 0.95,
+      split: 0.31,
+      curve: [0.06, 0.29, 0.98, 0.25],
+    })
+    s.levels.front = 1.14
+    h[1].upperPitch = 3
+    h[2].tail = 0.74
+    h[6].upperPitch = -4
+    h[7].upperPitch = 3
+    h[10].upperPitch = 7
+    h[14].upperPitch = 7
+  } else {
+    Object.assign(s.voice, {
+      impact: 0.8,
+      click: 0.14,
+      clickMs: 14,
+      flutter: 0.24,
+      rate: 3,
+      phase: 0.16,
+      curve: [0.75, 0.12, 0.07, 0.63],
+    })
+    s.levels.front = 1.24
+    h[4].upperPitch = -4
+    h[6].upperPitch = 3
+    h[7].upperPitch = -2
+    h[8].upperPitch = -5
+    h[11].upperPitch = 3
+    h[14].upperPitch = -5
+  }
+  return s
+}
+
 export function soloVoice(family: 'zaag' | 'krach'): Score {
   const zaag = family === 'zaag'
   const s = create(zaag ? 6 : 7)

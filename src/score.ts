@@ -34,6 +34,7 @@ export type Hit = {
   attack: boolean
   offset: number
   bend: number
+  upperPitch: number
   curve: number[] | null
   seed: number
   repeats: number
@@ -91,6 +92,7 @@ export function hit(i: number, action: Action = 'plain'): Hit {
     attack: true,
     offset: 0,
     bend: 0,
+    upperPitch: 0,
     curve: null,
     seed: 45,
     repeats: action === 'double' ? 2 : 3,
@@ -419,7 +421,7 @@ export function swerve(s: Score, kind: Trick) {
   if ((kind === 'linked' || kind === 'detour') && candidates.length < 4)
     throw Error('Give the bridge at least four unlocked beats')
   if (kind === 'scatter' && candidates.length < 3) throw Error('Scatter needs three unlocked beats')
-  for (const i of candidates) Object.assign(s.hits[i], { action: 'plain', curve: null, bend: 0 })
+  for (const i of candidates) Object.assign(s.hits[i], { action: 'plain', curve: null, bend: 0, upperPitch: 0 })
   const n = candidates.length
   const set = (i: number, action: Action, bend = 0) => Object.assign(s.hits[candidates[i]], { action, bend })
   if (kind === 'clear') return
@@ -541,6 +543,7 @@ export function validate(s: Score) {
     one(s.clip.rate, [44100, 48000], 'sample rate')
   }
   s.hits.forEach((h, i) => {
+    if (h && typeof h === 'object' && !Object.hasOwn(h, 'upperPitch')) h.upperPitch = 0
     shape(h, hit(i), 'event')
     assertRule(h.id === 'h' + i, 'event ID')
     one(h.action, Object.keys(actions), 'action')
@@ -549,6 +552,7 @@ export function validate(s: Score) {
     num(h.velocity, 0, 1.25, 'velocity')
     num(h.offset, 0, 72, 'offset')
     num(h.bend, -12, 12, 'transpose')
+    num(h.upperPitch, -12, 12, 'grind pitch')
     num(h.length, 0.12, 1.5, 'length')
     num(h.tail, 0, 1, 'tail')
     num(h.body, 0, 1, 'body')

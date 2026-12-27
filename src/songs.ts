@@ -5,6 +5,10 @@ type Entry = Chain['scenes'][number]
 
 function scene(source: 6 | 7, name: string, symbols: string, parts: Action[][]): Score {
   const s = create(source)
+  s.voice.impact = source === 6 ? 0.76 : 0.8
+  s.voice.click = source === 6 ? 0.19 : 0.14
+  s.levels.front = source === 6 ? 1.14 : 1.24
+  s.revision = 3
   s.name = name
   s.hits = parts.flat().map((action, i) => hit(i, action))
   const chords = symbols.split(' ')
@@ -48,6 +52,9 @@ function velvetTeeth(): Chain {
     ['turn', 'plain', 'cut', 'drag'],
   )
   groove.support.phrase = 'echo'
+  groove.hits[6].upperPitch = 3
+  groove.hits[7].upperPitch = 7
+  groove.hits[11].upperPitch = -4
   groove.hits[15].body = 0
   groove.hits[15].curve = [0.8, 0.23, 0.16, 0.72]
 
@@ -62,7 +69,7 @@ function velvetTeeth(): Chain {
   lift.harmony.bass = 'root'
   lift.support.timbre = 'brass'
   lift.hits[6].velocity = 0.85
-  lift.hits[14].bend = 5
+  lift.hits[14].upperPitch = 5
 
   const trick = part(
     'Missing step',
@@ -111,6 +118,8 @@ function lowTideRadio(): Chain {
   ])
   anchor.hits[8].curve = [0.04, 0.17, 0.82, 1]
   anchor.hits[8].seed = 50
+  anchor.hits[6].upperPitch = 3
+  anchor.hits[8].upperPitch = -5
 
   const calls = part(
     'Radio check',
@@ -137,7 +146,8 @@ function lowTideRadio(): Chain {
   under.voice.motion = 0.63
   under.harmony.regions[1].inversion = 2
   under.hits[4].curve = [0.8, 0.22, 0.36, 0.88]
-  under.hits[14].bend = 7
+  under.hits[10].upperPitch = -4
+  under.hits[14].upperPitch = 7
   under.hits[14].tail = 0.62
 
   const snap = part(

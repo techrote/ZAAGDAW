@@ -1,8 +1,9 @@
-/** npm run songs [-- path/to/project.chain.json] */
+/** npm run songs [-- [--stems] [path/to/project.chain.json]] */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { renderChain, validateChain } from '../src/chain.ts'
+import { chainArchive } from '../src/chainPrint.ts'
 import { measure } from '../src/meter.ts'
 import { songs } from '../src/songs.ts'
 import { encodeWav } from '../src/wav.ts'
@@ -20,7 +21,7 @@ function exampleFiles(refresh: boolean) {
   })
 }
 
-function print(file: string, dir: string, track: number) {
+function print(file: string, dir: string, track: number, stems: boolean) {
   const c = validateChain(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')))
   const { out, sr, starts } = renderChain(c)
   const levels = measure(out, sr)
@@ -41,6 +42,15 @@ function print(file: string, dir: string, track: number) {
   const path = join(dir, name)
   writeFileSync(path, wav)
   assert.ok(readFileSync(path).equals(wav), 'Incomplete WAV print')
+  const archive = stems ? safe + ' - Stems.zip' : undefined
+  if (archive) {
+    if (c.scenes.some(({ score }) => score.clip))
+      console.log('The stem ZIP includes embedded sample audio. Check before sharing.')
+    const bytes = chainArchive(c)
+    const zip = join(dir, archive)
+    writeFileSync(zip, bytes)
+    assert.ok(readFileSync(zip).equals(bytes), 'Incomplete stem print')
+  }
   const scenes = c.scenes.map(({ score, repeat, transition }, i) => ({
     name: score.name,
     bpm: score.bpm,
@@ -63,13 +73,27 @@ function print(file: string, dir: string, track: number) {
     levels.truePeakDb.toFixed(2),
     'dBTP',
   )
-  return { file: name, source: basename(file), bars, sampleRate: sr, frames: out.length, levels, scenes }
+  if (archive) console.log(archive, '· aligned stems, master and chain JSON')
+  return {
+    file: name,
+    archive,
+    source: basename(file),
+    bars,
+    sampleRate: sr,
+    frames: out.length,
+    levels,
+    scenes,
+  }
 }
 
 function main(args: string[]) {
+  const stems = args.includes('--stems')
+  args = args.filter((arg) => arg !== '--stems')
   if (args.length > 1 || args[0] === '--help') {
     console.log('npm run songs                       Print the two example chains to renders/songs')
     console.log('npm run songs -- path/to/song.json  Print a saved chain to renders/songs/custom')
+    console.log('npm run songs -- --stems            Also print stem ZIPs for chains up to 32 bars')
+    console.log('npm run songs -- --stems path/to/song.json  Print a saved chain with stems')
     console.log(
       'npm run songs -- --refresh-examples Overwrite both examples with the built-in scores and print',
     )
@@ -82,7 +106,7 @@ function main(args: string[]) {
   const dir = join(project, 'renders', 'songs', custom ? 'custom' : '')
   mkdirSync(dir, { recursive: true })
   console.log('Printing mono float WAVs in', dir)
-  const tracks = files.map((f, i) => print(f, dir, i + 1))
+  const tracks = files.map((f, i) => print(f, dir, i + 1, stems))
   writeFileSync(
     join(dir, 'manifest.json'),
     JSON.stringify({ format: 'zaagdaw-songs/1', tracks }, null, 2) + '\n',
