@@ -2,6 +2,7 @@ import { btn, icon, knob, param, select, pad, note, esc, opts, t, type Icon } fr
 import { lanes, actions, curveFor, type Score } from './score.ts'
 import { chordNames, solve } from './harmony.ts'
 import { defaultVoice } from './voice.ts'
+import { backingNames } from './backing.ts'
 import { trials } from './trials.ts'
 import type { Render } from './engine.ts'
 
@@ -339,7 +340,13 @@ export function panels(s: Score, ui: UI, r?: Render) {
       return (
         '<div class="two">' +
         card(
-          title('Supporting voices', '', 'Waves') +
+          title(
+            'Supporting voices',
+            '<select id="backing" title="Replace the backing and its sidechains" aria-label="Backing preset"><option value="">Load backing…</option>' +
+              opts(backingNames, '') +
+              '</select>',
+            'Waves',
+          ) +
             '<div class="knobs drive">' +
             pk('pluck', 'Reply') +
             pk('pad', 'Chord bed') +

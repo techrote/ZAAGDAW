@@ -1,5 +1,6 @@
 import { create, curves, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
+import { applyBacking } from './backing.ts'
 import { mountChain } from './chainEditor.ts'
 import type { Chain } from './chain.ts'
 import { defaultVoice } from './voice.ts'
@@ -876,6 +877,12 @@ document.addEventListener('change', (e) => {
       ui.trial = ''
       ui.page = 'voice'
       apply(demo(el.value), s, true)
+    }
+    if (el.id === 'backing' && el.value) {
+      const name = el.value
+      ui.monitor = 'mix'
+      edit((q) => applyBacking(q, name))
+      tell(name + ' · Backing levels and sidechains updated')
     }
     const path = el.dataset.key
     if (path) {

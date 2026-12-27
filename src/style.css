@@ -459,6 +459,10 @@ main {
   margin-bottom: 15px;
   min-height: 32px;
 }
+.heading:has(#backing) {
+  flex-wrap: wrap;
+  gap: 7px;
+}
 .engine,
 .contour {
   display: flex;
