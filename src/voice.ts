@@ -1,3 +1,4 @@
+import { beater, recess } from './punch.ts'
 import { driveDelta, type Drive } from './grind.ts'
 import { Resonance } from './resonance.ts'
 import { strike } from './strike.ts'
@@ -29,6 +30,8 @@ export const extension = {
 export type Voice = Drive &
   typeof extension & {
     color: 'zaag' | 'krach'
+    punch?: number
+    space?: number
     sweep: number
     click: number
     clickMs: number
@@ -491,6 +494,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
   if (v.impact) impact(front, sr, v.color, v.impact)
   if (shove) for (let i = 0; i < shove.length; i++) front[i] += shove[i]
   if (contactSource) strike(front, contactSource, v.strike, sr, torn)
+  if (v.punch) beater(front, sr, torn, v.punch)
   const joint = v.routing === 'joint'
   // The independent drive uses a zero-phase filter. Edit after that stage
   // to keep its filter tails from bleeding across the gesture boundaries.
@@ -498,6 +502,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
   if (joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr)
   if (joint) fray?.mix(upper, v.fray, backFade)
   if (joint && binding) bind(upper, binding, sr, torn, v.bind, p.bindCurve)
+  if (joint && v.punch) recess(upper, sr, beatFrames, v.punch)
   if (v.routing !== 'dry' && v.mix) {
     if (joint) for (let i = 0; i < n; i++) bus[i] = front[i] + body[i] + upper[i]
     // Use the internal oscillator, before the sequencer's independent
@@ -521,5 +526,6 @@ export function synthesize(v: Voice, p: Strike): Hit {
       upper[i] *= scale
     }
   }
+  if (!joint && v.punch) recess(upper, sr, beatFrames, v.punch)
   return { front, body, upper, bus }
 }

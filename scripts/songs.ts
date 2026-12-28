@@ -5,6 +5,7 @@ import { basename, join, resolve } from 'node:path'
 import { renderChain, validateChain } from '../src/chain.ts'
 import { chainArchive } from '../src/chainPrint.ts'
 import { measure } from '../src/meter.ts'
+import { landfall } from '../src/landfall.ts'
 import { breakwater } from '../src/breakwater.ts'
 import { crosscurrent } from '../src/crosscurrent.ts'
 import { undertongue } from '../src/undertongue.ts'
@@ -17,7 +18,7 @@ const examples = join(project, 'examples')
 
 function exampleFiles(refresh: boolean) {
   mkdirSync(examples, { recursive: true })
-  return [...songs(), stressDemo(), undertongue(), crosscurrent(), breakwater()].map((c) => {
+  return [...songs(), stressDemo(), undertongue(), crosscurrent(), breakwater(), landfall()].map((c) => {
     const file = join(examples, c.name + '.chain.json')
     // Normal reruns should play hand edits to the examples.
     if (refresh || !existsSync(file)) writeFileSync(file, JSON.stringify(c, null, 2) + '\n')

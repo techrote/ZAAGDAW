@@ -1,3 +1,4 @@
+import { tailSpace } from './punch.ts'
 import { auxReturn } from './upperFx.ts'
 import { bindSamples, type BindPoint } from './automation.ts'
 import { defaultVoice, synthesize, type Voice } from './voice.ts'
@@ -100,6 +101,7 @@ function copyInto(
 export function voiceAt(s: Score, h: Hit): Voice {
   const patch = h.source === 'zaag' || h.source === 'krach' ? defaultVoice(h.source) : s.voice
   const v = { ...patch, curve: curveFor(patch, h) }
+  if (!h.attack && v.punch) v.punch = 0
   if (v.throat) v.throat *= h.diction
   if (h.action === 'flutter') v.flutter = Math.max(0.84, v.flutter)
   if (h.action === 'hollow') v.split = Math.max(0.55, v.split)
@@ -275,9 +277,11 @@ export function render(s: Score) {
       if (name === 'upper' && len && (s.aux.chorus || s.aux.harmony)) {
         let wet: Float32Array = auxReturn(from.subarray(0, len), sr, start, s.aux)
         if (held) wet = chopHolds(wet, start, len, s, i + 1, held)
+        if (v.space) wet = tailSpace(wet, len, sr, v.space)
         copyInto(dry.aux, wet, start, len, e.velocity * scale, fade, wrap)
       }
       if (name === 'upper' && held) from = chopHolds(from, start, len, s, i + 1, held)
+      if (name === 'upper' && v.space) from = tailSpace(from, len, sr, v.space)
       copyInto(dry[name], from, start, len, e.velocity * scale, fade, wrap)
       if (kickBus) copyInto(kickBus, from, start - e.start, len, e.velocity * scale, fade)
     }

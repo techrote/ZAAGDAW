@@ -70,7 +70,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     s.sr / 1000 +
     ' KHZ</span><span>R' +
     pad(s.revision) +
-    '</span><span>ZAAGDAW 0.9</span></footer>'
+    '</span><span>ZAAGDAW 0.10</span></footer>'
   )
 }
 export interface Favorite {
@@ -100,7 +100,7 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
             param('harmony.root', 'Pedal', s.harmony.root, 24, 38, 1, 'note'),
         ) +
         group(param('voice.strike', 'Strike', v.strike) + param('voice.fray', 'Fray', v.fray)) +
-        '<p>Strike brings the pitched grind into the first 90 ms of the front. Fray keeps a torn edge ringing between fast upper accents.</p>' +
+        '<p>Punch adds a falling drum attack and leaves a pocket behind it. Tail space fades the grind and effects over the last part of the note, up to 48 ms.</p><p>Strike brings the pitched grind into the first 90 ms of the front. Fray keeps a torn edge ringing between fast upper accents.</p>' +
         group(param('voice.throat', 'Throat', v.throat) + param('voice.flow', 'Flow', v.flow)) +
         '<p>Throat sends pitched pulses through three moving resonances. Flow keeps more of the grind audible between pulses and shifts its vowel instead.</p>' +
         group(

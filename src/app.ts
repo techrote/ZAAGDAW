@@ -4,6 +4,7 @@ import { applyPatch } from './stress.ts'
 import { create, curves, nextAttack, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
 import { applyBacking } from './backing.ts'
+import { frontPair } from './landfall.ts'
 import { breakwater } from './breakwater.ts'
 import { crosscurrent } from './crosscurrent.ts'
 import { undertongue } from './undertongue.ts'
@@ -39,16 +40,19 @@ const ui: UI = {
   alt: false,
   character: false,
 }
+const revisedSong = location.hash === '#breakwater-10'
 const wideSong = location.hash === '#breakwater'
 const freshSong = location.hash === '#crosscurrent'
-const spotlight = wideSong || freshSong || location.hash === '#undertongue'
-const store = wideSong
-  ? 'zaagdaw-breakwater-1:'
-  : freshSong
-    ? 'zaagdaw-crosscurrent-1:'
-    : spotlight
-      ? 'zaagdaw-undertongue-2:'
-      : 'zaagdaw-1:'
+const spotlight = revisedSong || wideSong || freshSong || location.hash === '#undertongue'
+const store = revisedSong
+  ? 'zaagdaw-breakwater-10:'
+  : wideSong
+    ? 'zaagdaw-breakwater-1:'
+    : freshSong
+      ? 'zaagdaw-crosscurrent-1:'
+      : spotlight
+        ? 'zaagdaw-undertongue-2:'
+        : 'zaagdaw-1:'
 let saveTimer = 0
 function recover<T>(k: string, def: T): T {
   try {
@@ -566,6 +570,10 @@ function setPath(q: Score, path: string, val: string | number) {
   for (const part of keys) {
     if (!Object.hasOwn(record, part)) throw Error('Unsupported control')
     record = record[part] as Record<string, unknown>
+  }
+  if (path === 'voice.punch' || path === 'voice.space') {
+    record[key] = Number(val)
+    return
   }
   if (!Object.hasOwn(record, key)) throw Error('Unsupported control')
   record[key] = typeof record[key] === 'number' ? Number(val) : val
@@ -1123,7 +1131,15 @@ const arrange = mountChain({
   recover: () =>
     recover<Chain | Takebook | null>(
       'chain',
-      wideSong ? breakwater() : freshSong ? crosscurrent() : spotlight ? undertongue() : null,
+      revisedSong
+        ? frontPair()
+        : wideSong
+          ? breakwater()
+          : freshSong
+            ? crosscurrent()
+            : spotlight
+              ? undertongue()
+              : null,
     ),
   save: (c) => cache('chain', c),
 })

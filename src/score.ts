@@ -548,6 +548,8 @@ export function validate(s: Score) {
     if (!Object.hasOwn(s.voice, 'shove')) s.voice.shove = 0
     if (!Object.hasOwn(s.voice, 'pulseRatio')) s.voice.pulseRatio = 1
   }
+  if (s.voice && Object.hasOwn(s.voice, 'punch')) d.voice.punch = 0
+  if (s.voice && Object.hasOwn(s.voice, 'space')) d.voice.space = 0
   shape(s.voice, d.voice, 'voice')
   const v = s.voice
   one(v.color, ['zaag', 'krach'], 'color')

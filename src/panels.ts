@@ -234,13 +234,16 @@ export function panels(s: Score, ui: UI, r?: Render) {
                 dial('pump', 'Pump') +
                 dial('impact', 'Impact') +
                 dial('shove', 'Shove')
-              : dial('sweep', 'Punch') +
+              : dial('sweep', 'Sweep') +
                 dial('tilt', 'Tilt') +
                 dial('grain', 'Grain') +
                 dial('split', 'Split') +
                 dial('flutter', 'Flutter') +
                 dial('rate', 'Rate', 1, 12, 1, '×')) +
             '</div>' +
+            grid(
+              param('voice.punch', 'Punch', v.punch ?? 0) + param('voice.space', 'Tail space', v.space ?? 0),
+            ) +
             '<div class="engine-bottom">' +
             btn(
               'character',
