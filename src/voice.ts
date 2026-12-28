@@ -1,8 +1,10 @@
 import { driveDelta, type Drive } from './grind.ts'
 import { Resonance } from './resonance.ts'
+import { strike } from './strike.ts'
 import { impact } from './impact.ts'
 import { Throat } from './throat.ts'
 import { playGestures, raspCarrier, type GestureSpan } from './gesture.ts'
+import { Fray } from './fray.ts'
 
 // Neutral settings preserve the first edition, including its original envelope.
 export const extension = {
@@ -16,6 +18,8 @@ export const extension = {
   flow: 0,
   pulseRatio: 1,
   shove: 0,
+  fray: 0,
+  strike: 0,
 }
 
 export type Voice = Drive &
@@ -184,6 +188,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
       gesture.grit.some((x) => x !== 0.5),
   )
   const gestureSource = spans?.length ? new Float32Array(n) : null
+  const contactSource = v.strike ? new Float32Array(Math.min(n, Math.round(0.092 * sr))) : null
   const shove = v.shove ? new Float32Array(Math.min(n, Math.round(0.1 * sr))) : null
   const thump = Math.max(1, Math.round(134 / hz))
   const bank = makeBank(seed)
@@ -198,6 +203,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
   const rng = random(seed ^ 0x195b3712)
   const torn = v.color === 'zaag'
   const moving = v.mode === 'weights' || v.mode === 'retune'
+  const fray = v.fray ? new Fray(sr, n, torn, spans) : null
   const tract = v.throat ? new Throat(torn) : undefined
   const retune = v.mode === 'retune' && p.chordHz.length > 0
   const colorHz = v.follow * hz + (1 - v.follow) * 46.25
@@ -348,6 +354,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
       const voice = tract.next(hiPhase, v.tear ? twin : hiPhase, texture, vowel, v.flow * (1 - push))
       raw += v.throat * (voice - 0.79 * raw)
     }
+    if (contactSource && i < contactSource.length) contactSource[i] = texture + 0.53 * diffuse
     const angle = TAU * loPhase
     if (shove && i < shove.length) {
       // Lock the short punch to a low-mid harmonic of the actual body,
@@ -411,6 +418,8 @@ export function synthesize(v: Voice, p: Strike): Hit {
     }
     const wave = Math.cos(TAU * ((i * v.rate) / beatFrames + v.phase))
     const gate = smooth(0.5 + (wave - duty) * (torn ? 0.72 : 1.3))
+    // Tap the two pitched banks before the slower pump and the beat chops.
+    fray?.write(i, texture, diffuse, hiPhase, v.tear ? twin : hiPhase, topHz, mouth, push)
     // Move pressure from the volume pulse into the formant sweep. The
     // fast gate still closes independently for explicit flutter accents.
     const pressure = v.pump * ((torn ? 1.36 : 1.16) * push - 0.98)
@@ -431,11 +440,13 @@ export function synthesize(v: Voice, p: Strike): Hit {
 
   if (v.impact) impact(front, sr, v.color, v.impact)
   if (shove) for (let i = 0; i < shove.length; i++) front[i] += shove[i]
+  if (contactSource) strike(front, contactSource, v.strike, sr, torn)
   const joint = v.routing === 'joint'
   // The independent drive uses a zero-phase filter. Edit after that stage
   // to keep its filter tails from bleeding across the gesture boundaries.
   // Joint drive must instead receive the complete performed upper.
   if (joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr)
+  if (joint) fray?.mix(upper, v.fray, backFade)
   if (v.routing !== 'dry' && v.mix) {
     if (joint) for (let i = 0; i < n; i++) bus[i] = front[i] + body[i] + upper[i]
     // Use the internal oscillator, before the sequencer's independent
@@ -449,6 +460,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
     }
   }
   if (!joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr)
+  if (!joint) fray?.mix(upper, v.fray, backFade)
   // Level is a listening control. Keep filtering and shaping exactly as in a
   // flat pass, then apply a playback envelope instead of modulating the drive.
   if (v.mode === 'level') {

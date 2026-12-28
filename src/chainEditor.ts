@@ -3,6 +3,7 @@ import { demo, demoNames } from './catalog.ts'
 import { maxChainBars, validateChain, type Chain, type renderChain } from './chain.ts'
 import { songs, songs04, voiceOn04 } from './songs.ts'
 import { performanceSong } from './performance.ts'
+import { undertongue } from './undertongue.ts'
 import { stressDemo } from './stress.ts'
 import { Player } from './player.ts'
 import { encodeWav } from './wav.ts'
@@ -27,9 +28,35 @@ function button(action: string, title: string, sym?: Icon, label = '', cls = '',
 }
 const time = (n: number) => Math.floor(n / 60) + ':' + pad(Math.floor(n) % 60)
 
+// Scene indices and whole-bar offsets, end exclusive. Use the actual scene
+// origins because Chain rounds each scene separately on the sample clock.
+const passages: [string, number, number, number, number][] = [
+  ['Opening · 4 bars', 0, 0, 0, 4],
+  ['Zaag to krach · 0:22.86', 1, 6, 2, 2],
+  ['Three-bar hold · 0:45.71', 3, 7, 4, 4],
+  ['False start + return · 1:08.93', 5, 6, 7, 2],
+  ['Final return · 1:48.57', 9, 6, 10, 4],
+]
+
+// A legacy file acquires neutral controls at the end of each voice object
+// when validated. Field order must not turn the same score into an edit.
+function scoreKey(c: Chain) {
+  return JSON.stringify(c.scenes, (_, v) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, v[k]]),
+        )
+      : v,
+  )
+}
+
 export function mountChain(host: Host) {
   const bank = songs()
   const sets = bank.map((c, i) => [{ ...songs04()[i], name: c.name + ' · 0.4' }, c, voiceOn04(i)])
+  const reprise = [{ ...performanceSong(), name: 'Undertongue · 0.6' }, undertongue()]
+  const groups = [...sets, reprise]
   const el = document.createElement('dialog')
   el.id = 'arrange'
   el.setAttribute('aria-labelledby', 'chainHeading')
@@ -112,6 +139,7 @@ export function mountChain(host: Host) {
   type Take = { chain: Chain; print: Print; gains: number[] }
   let takes: Take[] = []
   const range = by<HTMLSelectElement>('pairRange')
+  const originalOptions = range.innerHTML
   let ranges: [number, number][] = []
   let selected = 1
   function view(p: Print) {
@@ -120,8 +148,7 @@ export function mountChain(host: Host) {
     const gain = takes[selected]?.gains[excerpt] ?? 1
     return { x: p.out, sr: p.sr, bpm: 120, gain, start, end }
   }
-  // Both shipped songs have the same scene lengths, tempos and beat grid
-  // in all three takes. A range is always in the original sample clock.
+  // Within each comparison all takes share scene lengths, tempos and a beat grid.
   function selectRange(which: number) {
     if (!print) return
     const playing = player.running
@@ -153,16 +180,43 @@ export function mountChain(host: Host) {
     const box = by('chainPair')
     box.hidden = true
     if (editing || !el.open) return
-    const group = sets.find((g) => g.some((c) => c.name === chain.name))
+    const group = groups.find((g) => g.some((c) => c.name === chain.name))
     if (!group) return
-    selected = group.findIndex((c) => c.name === chain.name)
-    if (JSON.stringify(group[selected]) !== JSON.stringify(chain)) return
+    const duet = group === reprise
+    selected = takes.findIndex((t) => t.chain === chain)
+    if (selected < 0) {
+      selected = group.findIndex((c) => c.name === chain.name)
+      if (JSON.stringify(group[selected]) !== JSON.stringify(chain)) {
+        // The original 0.6 project also used the unsuffixed title.
+        const key = scoreKey(chain)
+        if (scoreKey(group[selected]) !== key) {
+          if (!duet || selected !== 1 || scoreKey(reprise[0]) !== key) return
+          selected = 0
+        }
+      }
+    }
+    if (duet !== control('takeC').hidden) {
+      range.innerHTML = duet
+        ? opts(
+            Object.fromEntries(['Full song', ...passages.map(([title]) => title)].map((text, i) => [i, text])),
+            0,
+          )
+        : originalOptions
+      for (const [i, id] of ['takeA', 'takeB'].entries()) {
+        const b = control(id)
+        const version = duet ? ['0.6', '0.7'][i] : ['0.4', '0.5'][i]
+        b.textContent = (i ? 'B · ' : 'A · ') + version
+        b.title = i ? version + ' performance' : 'Original ' + version + ' print'
+        b.setAttribute('aria-label', b.title)
+      }
+      control('takeC').hidden = duet
+    }
     box.hidden = false
     by('pairNote').textContent = takes.length ? 'LEVEL MATCHED' : 'MATCHING…'
     range.disabled = !takes.length
     for (const [i, id] of ['takeA', 'takeB', 'takeC'].entries()) {
       const b = control(id)
-      b.disabled = !takes.length
+      b.disabled = !takes[i]
       b.classList.toggle('on', i === selected)
       b.setAttribute('aria-pressed', String(i === selected))
     }
@@ -170,16 +224,20 @@ export function mountChain(host: Host) {
     const { starts, out, sr } = print
     const home = starts.at(-1)!
     const half = Math.round((8 * 60 * sr) / chain.scenes.at(-1)!.score.bpm)
-    ranges = [
-      [0, out.length],
-      [0, starts[1]],
-      [starts[2], starts[3]],
-      [home - half, home + half],
-    ]
+    const bar = (scene: number, offset: number) =>
+      starts[scene] + Math.round((offset * 4 * 60 * sr) / chain.scenes[scene].score.bpm)
+    ranges = duet
+      ? [[0, out.length], ...passages.map(([_, a, b, c, d]): [number, number] => [bar(a, b), bar(c, d)])]
+      : [
+          [0, out.length],
+          [0, starts[1]],
+          [starts[2], starts[3]],
+          [home - half, home + half],
+        ]
     const base = selected
     const results: Take[] = []
     results[base] = { chain, print, gains: ranges.map(() => 1) }
-    // Compare both siblings to the same reference in parallel. Store gain
+    // Compare every sibling to the same reference in parallel. Store gain
     // ratios and the most conservative reference trim for each excerpt.
     for (const [i, other] of group.entries()) {
       if (i === base) continue
@@ -422,7 +480,10 @@ export function mountChain(host: Host) {
   function paint() {
     pair()
     name.value = chain.name
-    control('undertongue').classList.toggle('on', chain.name === 'Undertongue')
+    control('undertongue').classList.toggle(
+      'on',
+      reprise.some((c) => c.name === chain.name),
+    )
     sets.forEach((set, i) =>
       control('song' + i).classList.toggle(
         'on',
@@ -559,7 +620,9 @@ export function mountChain(host: Host) {
         host.download(JSON.stringify(chain, null, 2) + '\n', chain.name + '.chain.json', 'application/json')
         break
       case 'undertongue':
-        commit(performanceSong())
+        if (takes.length && reprise.some((c) => c.name === chain.name)) swapTake(1)
+        else if (editing || !(timer || job || print) || JSON.stringify(chain) !== JSON.stringify(reprise[1]))
+          commit(structuredClone(reprise[1]))
         break
       case 'stress':
         commit(stressDemo())

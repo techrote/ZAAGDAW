@@ -516,6 +516,8 @@ export function validate(s: Score) {
   if (s.voice && typeof s.voice === 'object') {
     if (!Object.hasOwn(s.voice, 'throat')) s.voice.throat = 0
     if (!Object.hasOwn(s.voice, 'flow')) s.voice.flow = 0
+    if (!Object.hasOwn(s.voice, 'fray')) s.voice.fray = 0
+    if (!Object.hasOwn(s.voice, 'strike')) s.voice.strike = 0
     if (!Object.hasOwn(s.voice, 'shove')) s.voice.shove = 0
     if (!Object.hasOwn(s.voice, 'pulseRatio')) s.voice.pulseRatio = 1
   }
