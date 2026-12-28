@@ -1,0 +1,217 @@
+.sound-rack {
+  container-type: inline-size;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+.sound-rack .rack-module {
+  --accent: #65edca;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #111720;
+  border: 1px solid #303a48;
+  border-radius: 8px;
+}
+.sound-rack .rack-drive {
+  --accent: #ffb369;
+}
+.sound-rack .rack-head,
+.sound-rack .rack-head .field,
+.sound-rack .rack-choices,
+.sound-rack .rack-options {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+}
+.sound-rack .rack-head {
+  gap: 8px;
+}
+.sound-rack .rack-head h2 {
+  margin-right: auto;
+  color: #f1f5fb;
+  font-size: 16px;
+  gap: 6px;
+}
+.sound-rack .rack-head h2 .icon {
+  color: var(--accent);
+}
+.sound-rack .rack-head .eyebrow {
+  display: inline;
+  font-size: 10px;
+  color: #a1afc2;
+}
+.sound-rack .rack-head .field select {
+  width: auto;
+  font-family: var(--mono);
+}
+.sound-rack .rack-head .field span {
+  font-size: 11px;
+  color: #afbdcd;
+}
+.sound-rack button,
+.sound-rack select,
+.sound-rack .field select {
+  font-size: 12px;
+  min-height: 27px;
+  padding: 4px 7px;
+  border: 1px solid #334053;
+  color: #d4dfec;
+  background: #1c2532;
+  border-radius: 5px;
+  gap: 5px;
+}
+.sound-rack .quiet {
+  background: transparent;
+  border-color: transparent;
+  padding: 4px;
+}
+.sound-rack button .icon {
+  height: 14px;
+  width: 14px;
+}
+.sound-rack .rack-options button,
+.sound-rack .rack-choices button,
+.sound-rack #patch05 {
+  flex: 1 0 auto;
+}
+.sound-rack #patch05 {
+  flex: 1 1 31%;
+  max-width: 36%;
+}
+.sound-rack button.chosen,
+.sound-rack button.rack-shot {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, #111720);
+  border-color: color-mix(in srgb, var(--accent) 42%, #111720);
+}
+.sound-rack button:hover,
+.sound-rack select:hover {
+  color: #fff;
+  background: #2b384b;
+  border-color: var(--accent);
+}
+.sound-rack .rack-dials {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-inline: -4px;
+}
+.sound-rack .knob {
+  gap: 0;
+}
+.sound-rack .knob .dial {
+  height: clamp(37px, 14cqi, 53px);
+  margin-bottom: -1px;
+}
+.sound-rack .dial svg {
+  stroke: #354053;
+  stroke-width: 3.6;
+}
+.sound-rack .dial i {
+  border-color: #48566b;
+  background: radial-gradient(ellipse at 45% -10%, #475466, #222b3b 76%);
+  box-shadow:
+    inset 0 1px #ffffff1a,
+    0 2px 4px #060912;
+}
+.sound-rack .dial:hover i,
+.sound-rack .dial:focus-within i {
+  border-color: var(--accent);
+}
+.sound-rack .knob label,
+.sound-rack .rack-lane button {
+  font-size: 12px;
+  font-weight: 500;
+  color: #e8eff9;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.sound-rack .knob output,
+.sound-rack .knob output small {
+  color: var(--accent);
+  line-height: 16px;
+}
+.sound-rack .knob output input.precise[type='number']:not([type='range']):not([type='checkbox']) {
+  width: 44px;
+}
+/* Every dial keeps the same footprint when its caption opens a local envelope. */
+.sound-rack .rack-lane {
+  position: relative;
+}
+.sound-rack .rack-lane label {
+  visibility: hidden;
+}
+.sound-rack .rack-lane button {
+  position: absolute;
+  bottom: 16px;
+  left: 0;
+  width: 100%;
+  min-height: 17px;
+  padding: 0;
+  border: none;
+  background: none;
+  text-decoration: underline dotted #8197af;
+  text-underline-offset: 2px;
+}
+.sound-rack .rack-lane button:hover,
+.sound-rack .rack-lane button.drawn {
+  background: #4a3527;
+  color: var(--accent);
+  text-decoration: none;
+}
+.sound-rack .rack-params {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  align-items: center;
+}
+.sound-rack .rack-params :only-child {
+  grid-column: 1/-1;
+}
+.sound-rack .rack-params .param,
+.sound-rack .rack-params .field {
+  row-gap: 0;
+}
+.sound-rack .rack-params .param span,
+.sound-rack .rack-params .field span {
+  color: #c1cede;
+}
+.sound-rack .rack-params input[type='range'] {
+  height: 15px;
+}
+@container (width < 340px) {
+  .sound-rack .rack-module {
+    padding-inline: 8px;
+  }
+  .sound-rack .rack-options button,
+  .sound-rack .rack-choices button,
+  .sound-rack .rack-head button {
+    padding-inline: 5px;
+    font-size: 11px;
+  }
+  .sound-rack .rack-options svg,
+  .sound-rack .rack-head .field span {
+    display: none;
+  }
+  .sound-rack .knob label,
+  .sound-rack .rack-lane button,
+  .sound-rack .rack-params .param span {
+    font-size: 11px;
+  }
+  .sound-rack .rack-params {
+    column-gap: 9px;
+  }
+}
+@container (width < 295px) {
+  .sound-rack .rack-head .eyebrow,
+  .sound-rack .rack-choices svg {
+    display: none;
+  }
+  .sound-rack .rack-options,
+  .sound-rack .rack-choices {
+    flex-wrap: wrap;
+  }
+}

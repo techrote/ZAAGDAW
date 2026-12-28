@@ -1,10 +1,10 @@
-import { btn, esc, opts, pad } from './design.ts'
-import { maxBars, type Score, type Hit } from './score.ts'
+import { btn, esc, pad } from './design.ts'
+import { type Score, type Hit } from './score.ts'
 import { activeInk } from './inkEditor.ts'
 import { inkPoints, inkBase, inkPrevious, inkValue, inkDuration, type InkKey } from './lanes.ts'
 import type { UI } from './panels.ts'
 
-const names: Record<InkKey, string> = {
+export const names: Record<InkKey, string> = {
   contour: 'Opening',
   resonance: 'Resonance',
   grit: 'Grit',
@@ -32,31 +32,41 @@ export function contourLabel(h: Hit) {
   return h.source === 'patch' ? 'Shared contour' : 'Preset contour'
 }
 
+// Keep the selected source and its local overrides visible next to the drawing.
 export function studioBar(s: Score, ui: UI) {
   const h = s.hits[ui.i]
   const labels = [sourceLabel(h), contourLabel(h), h.gesture ? 'Gesture' : ''].filter(Boolean)
   const keys = Object.keys(h.lanes ?? {}) as InkKey[]
+  const go = (step: number) =>
+    btn(
+      'stepBy:' + step,
+      '',
+      step < 0 ? 'ChevronLeft' : 'ChevronRight',
+      'square',
+      step < 0 ? 'Previous beat' : 'Next beat',
+    )
   return (
-    '<div class="studio-bar"><div class="segments mode-switch">' +
-    btn('studio:controls', 'Controls', 'SlidersHorizontal', !ui.drawing ? 'on' : '') +
-    btn('studio:draw', 'Draw envelopes', 'Activity', ui.drawing ? 'on' : '') +
-    '</div><div class="beat-ledger"><b>BEAT ' +
-    pad(ui.i + 1) +
-    '</b><span>' +
+    '<div class="beat-ledger"><div class="beat-move">' +
+    go(-1) +
+    btn(
+      'locateSelection',
+      'Bar ' + pad(1 + (ui.i >> 2)) + ' · ' + (1 + (ui.i % 4)),
+      undefined,
+      'locator',
+      'Show the selected beat in the sequence',
+    ) +
+    go(1) +
+    '</div><span>' +
     labels.join(' · ') +
-    '</span>' +
+    '</span><div class="lane-tags">' +
     (keys.length
-      ? '<div class="lane-tags">' +
-        keys
+      ? keys
           .map((k) =>
-            btn('editLane:' + k, names[k], undefined, 'lane-tag', 'Edit drawn ' + names[k] + ' on this beat'),
+            btn('showLane:' + k, names[k], undefined, 'lane-tag', 'Edit drawn ' + names[k] + ' on this beat'),
           )
-          .join('') +
-        '</div>'
-      : '') +
-    '</div>' +
-    btn('palette', 'Palette', 'PanelTop', ui.palette ? 'on' : '', 'Show or hide the stamp palette') +
-    '</div>'
+          .join('')
+      : '<small>No drawn lanes</small>') +
+    '</div></div>'
   )
 }
 
@@ -76,10 +86,9 @@ export function lanePath(values: number[]) {
     .join('')
 }
 
-export function automationStrip(s: Score, ui: UI, block: Hit[]) {
-  if (!ui.drawing || (ui.page !== 'drive' && ui.page !== 'voice')) return ''
+export function automationStrip(s: Score, ui: UI, block: Hit[], row: number) {
+  if (ui.page !== 'drive' && ui.page !== 'voice') return ''
   const key = activeInk(ui.page)
-  const page = ui.i >> 4
   return (
     '<div class="motion-row" data-motion="' +
     key +
@@ -88,7 +97,7 @@ export function automationStrip(s: Score, ui: UI, block: Hit[]) {
     '">' +
     block
       .map((h, j) => {
-        const at = page * 16 + j
+        const at = row * 16 + j
         const lane = h.lanes?.[key]
         const base =
           key === 'pitch' || key === 'resonance' || key === 'grit' || key === 'articulation'
@@ -105,7 +114,7 @@ export function automationStrip(s: Score, ui: UI, block: Hit[]) {
         return (
           '<button data-motion-at="' +
           at +
-          '" data-do="event:' +
+          '" data-do="motionBeat:' +
           at +
           '" class="mini-lane ' +
           (lane ? 'drawn' : base ? 'local' : '') +
@@ -131,58 +140,6 @@ export function automationStrip(s: Score, ui: UI, block: Hit[]) {
       })
       .join('') +
     '</div>'
-  )
-}
-
-export function blockRail(s: Score, ui: UI) {
-  const count = s.hits.length / 4,
-    page = ui.i >> 4
-  const blockButtons = Array.from({ length: Math.ceil(count / 4) }, (_, j) => {
-    const beats = s.hits.slice(j * 16, j * 16 + 16)
-    const summary = beats
-      .map(
-        (h) =>
-          '<i class="' +
-          (h.action === 'rest'
-            ? 'silent'
-            : h.lanes || h.gesture || h.curve
-              ? 'custom'
-              : h.action === 'hold'
-                ? 'tied'
-                : '') +
-          '"></i>',
-      )
-      .join('')
-    return (
-      '<button class="phrase-block ' +
-      (page === j ? 'chosen' : '') +
-      '" data-do="page:' +
-      j +
-      '" data-block="' +
-      j +
-      '" draggable="' +
-      (count >= 8) +
-      '" title="Select bars or drag a block with its chords and beat envelopes"><b>' +
-      pad(4 * j + 1) +
-      (count === 1 ? '' : '–' + pad(Math.min(count, 4 * j + 4))) +
-      '</b><span>' +
-      summary +
-      '</span></button>'
-    )
-  }).join('')
-  const sizes = [1, 2, ...Array.from({ length: maxBars / 4 }, (_, i) => 4 * (i + 1))]
-  const options = Object.fromEntries(sizes.map((i) => [String(i), i + (i === 1 ? ' bar' : ' bars')]))
-  return (
-    '<div class="arranger"><select id="bars" aria-label="Scene length" title="Resize the sequence by repeating or trimming the current pattern">' +
-    opts(options, count) +
-    '</select>' +
-    '<div class="block-strip">' +
-    blockButtons +
-    '</div><div class="inline block-tools">' +
-    btn('block:add', '4 bars', 'Plus', '', 'Append four empty bars') +
-    btn('block:duplicate', 'Duplicate', 'Copy', '', 'Insert a copy after this four-bar section') +
-    (count > 4 ? btn('block:remove', '', 'Trash2', 'square', 'Delete this four-bar section') : '') +
-    '</div></div>'
   )
 }
 

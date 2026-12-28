@@ -2,7 +2,10 @@ import { studioBar } from './studio.ts'
 import { inkEditor } from './inkEditor.ts'
 import { palette } from './palette.ts'
 import { esc, pad, btn, icon, select, opts, param, type Icon } from './design.ts'
-import { pages, nav, panels, sequencer, type UI } from './panels.ts'
+import { sequencer } from './trackGrid.ts'
+import { rack } from './rack.ts'
+import { bindEditor } from './bindEditor.ts'
+import { nav, panels, type UI } from './panels.ts'
 import type { Score } from './score.ts'
 import { demoNames } from './catalog.ts'
 import type { Render } from './engine.ts'
@@ -12,10 +15,18 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
   const i = (command: string, name: Icon, label: string, cls = '') =>
     btn(command, '', name, 'square ' + cls, label)
   const studio = (ui.page === 'voice' || ui.page === 'drive') && !ui.blind
-  const panel =
-    ui.drawing && !ui.blind && (ui.page === 'voice' || ui.page === 'drive')
-      ? inkEditor(s, ui.i, ui.page)
-      : panels(s, ui, r)
+  const panel = studio
+    ? '<div class="sound-desk">' +
+      rack(s, ui, r) +
+      '<div class="draw-desk">' +
+      studioBar(s, ui) +
+      inkEditor(s, ui.i, ui.page === 'drive' ? 'drive' : 'voice') +
+      panels(s, { ...ui, page: 'drive' }, r) +
+      '</div></div>'
+    : panels(s, ui, r)
+  const lower = studio
+    ? '<section class="sculpt">' + panels(s, { ...ui, page: 'voice' }, r) + bindEditor(s, ui.i) + '</section>'
+    : ''
   const visible = ui.blind && ui.trial ? 'Blind take ' + (ui.part + 1) : s.name
   const preset = opts(demoNames, '')
   const tools =
@@ -30,7 +41,8 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     '<div class="inline history">' +
     i('undo', 'Undo2', 'Undo (Ctrl+Z)', !undo ? 'dim' : '') +
     i('redo', 'Redo2', 'Redo (Ctrl+Y)', !redo ? 'dim' : '') +
-    '</div><div class="spacer"></div>' +
+    '</div>'
+  const files =
     '<div class="inline files">' +
     btn('chain', '<span>Chain</span>', 'Waypoints', 'fileBtn', 'Arrange scenes and play songs') +
     i('library', 'Heart', 'Saved favourites') +
@@ -63,28 +75,37 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     icon('Volume2', 17) +
     '<input id="volume" aria-label="Playback volume" type="range" max="1" step="0.01" min="0" value=".32"></div></section>'
   return (
+    '<div class="docked">' +
     tools +
     transport +
-    '<div class="workspace"><aside><nav>' +
+    files +
+    '<div class="module-bar"><nav aria-label="Editor panels">' +
     nav(ui) +
     '</nav>' +
+    '<div class="jumps">' +
+    (ui.blind
+      ? ''
+      : btn('locate', 'Sequence', 'PanelTop', 'quiet', 'Jump to the selected row') +
+        btn('jump:contour', 'Contour', 'Activity', 'quiet', 'Four-point contours and gestures') +
+        btn('jump:bindLane', 'Bind', 'Blend', 'quiet', 'Draw Bind over the scene') +
+        btn('jump:stamp-palette', 'Palette', 'Copy', 'quiet', 'Saved and reusable beats')) +
     i('help', 'CircleHelp', 'Help & shortcuts') +
-    '</aside><main class="' +
-    (studio ? 'composer' : '') +
-    (studio && ui.palette ? ' expanded' : '') +
-    '">' +
-    (studio ? studioBar(s, ui) : '') +
-    '<div id="panel">' +
+    '</div></div></div>' +
+    '<main class="desk"><div id="panel">' +
     panel +
-    '</div>' +
+    '</div><div class="arrange-desk' +
+    (ui.blind ? ' listening' : '') +
+    '"><div class="arrange-main">' +
     sequencer(s, ui) +
-    (studio && ui.palette ? palette(s, ui.i) : '') +
-    '</main></div>' +
+    lower +
+    '</div>' +
+    (ui.blind ? '' : '<div class="stamp-bank">' + palette(s, ui.i) + '</div>') +
+    '</div></main>' +
     '<footer><div class="status"><span class="led"></span><span id="status">Preparing audio</span></div><button data-do="solo:mix" id="solo" hidden></button><span class="spacer"></span><span>' +
     s.sr / 1000 +
     ' KHZ</span><span>R' +
     pad(s.revision) +
-    '</span><span>ZAAGDAW 0.13</span></footer>'
+    '</span><span>ZAAGDAW 0.14</span></footer>'
   )
 }
 export interface Favorite {
@@ -269,7 +290,7 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
     case 'help':
       heading = 'Find the pocket'
       body =
-        '<p>Play the loop, select a step and drag the cream curve. Shared shapes drive Drawn turn hits. This hit writes a local override. Draw envelopes writes a local lane on the selected beat. Store the beat in Palette to reuse it. Double-click a beat to hear it alone.</p><p>Drag a beat or four-bar block using Copy, Overwrite or Swap. Alt copies and Shift moves, leaving rests at the source. Ctrl+C and Ctrl+V copy a beat across sections. Blocks carry chords and local automation. Bind stays on the arrangement clock.</p><p>Drag dials up or down. Shift slows the motion. Select a step to inspect it, then use its gear for offsets and rolls. Pin your favourites before changing the variation window.</p><p>Capture A with the copy button. Edit B and switch between the two versions at the same point in the phrase. Compare offers controlled starting sessions. Changes during playback enter at a bar boundary.</p><p><b>Space</b> play / pause &nbsp; <b>Esc</b> stop &nbsp; <b>H</b> play hit &nbsp; <b>L</b> loop<br><b>← →</b> select &nbsp; <b>A B</b> compare &nbsp; <b>Ctrl Z / Y</b> history</p><p>Rendering runs on this machine. The last session is cached in this browser when space allows. Save JSON for a durable copy.</p>'
+        '<p>Select a beat. Voice and Drive share one rack. Draw above the waveform to change that beat alone, or drag across the small curves below the steps to draw a longer phrase. The dotted line is the underlying value. Click Contour for the four-point shape, or Bind for an automation lane across the full sequence. Double-click a beat to hear it alone.</p><p>Drag a beat or four-bar block using Copy, Overwrite or Swap. Alt copies and Shift moves, leaving rests at the source. Ctrl+C and Ctrl+V copy a beat across sections. Blocks carry chords and local automation. Bind stays on the arrangement clock.</p><p>Drag dials up or down. Shift slows the motion. Select a step to inspect it, then use its gear for offsets and rolls. Pin your favourites before changing the variation window.</p><p>Capture A with the copy button. Edit B and switch between the two versions at the same point in the phrase. Compare offers controlled starting sessions. Changes during playback enter at a bar boundary.</p><p><b>Space</b> play / pause &nbsp; <b>Esc</b> stop &nbsp; <b>H</b> play hit &nbsp; <b>L</b> loop<br><b>← →</b> select &nbsp; <b>A B</b> compare &nbsp; <b>Ctrl Z / Y</b> history</p><p>Rendering runs on this machine. The last session is cached in this browser when space allows. Save JSON for a durable copy.</p>'
       break
   }
   if (!heading) return ''

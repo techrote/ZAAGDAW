@@ -55,6 +55,8 @@ const html =
   text('src/ink.css') +
   text('src/palette.css') +
   text('src/studio.css') +
+  text('src/rack.css') +
+  text('src/trackGrid.css') +
   '</style><body><div id="studio"></div><script>' +
   main.replace(/<\/script/gi, '<\\/script') +
   '</script><pre hidden>' +

@@ -241,7 +241,9 @@ try {
 
   await page.selectOption('#bars', '16')
   await ready()
-  await click('page:3')
+  assert.equal(await page.locator('.track-row').count(), 4)
+  assert.equal(await page.locator('.step').count(), 64)
+  await click('event:48')
   assert.equal(await page.locator('.step.selected').getAttribute('data-event'), '48')
   const tabs = ['voice', 'drive', 'chords', 'support', 'routes', 'mixer', 'fill', 'lab']
   for (const width of [1280, 393, 320]) {

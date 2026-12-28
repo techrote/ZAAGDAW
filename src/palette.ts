@@ -1,6 +1,7 @@
 import { actions, create, curveFor, hit, validate, type Action, type Hit, type Score } from './score.ts'
 import { esc, icon, pad, t } from './design.ts'
 import type { InkKey } from './lanes.ts'
+import { beatLabels } from './trackGrid.ts'
 
 type Stamp = { name: string; beat: Hit }
 type Mode = 'beat' | 'motion'
@@ -79,7 +80,7 @@ export function readPalette(text: string): Stamp[] {
 }
 
 const shapes: [string, InkKey, number[]][] = [
-  ['Rise', 'resonance', [0.18, 0.22, 0.36, 0.68, 0.93]],
+  ['Lift', 'resonance', [0.18, 0.22, 0.36, 0.68, 0.93]],
   ['Dip', 'resonance', [0.74, 0.48, 0.16, 0.34, 0.8]],
   ['Rip', 'grit', [0.34, 0.51, 0.89, 0.93, 0.73, 0.42]],
   ['Flutter', 'articulation', [0.04, 0.1, 0.62, 0.88, 0.45, 0.12]],
@@ -113,12 +114,7 @@ const templates: Record<Mode, Stamp[]> = {
       'front',
     ] as Action[]
   ).map((action) => ({
-    name:
-      (
-        { turn: 'Turn', cut: 'Cut', hold: 'Hold', upper: 'Top ×3', front: 'Front ×3', drag: 'Drag' } as Partial<
-          Record<Action, string>
-        >
-      )[action] ?? actions[action],
+    name: beatLabels[action],
     beat: hit(0, action),
   })),
   motion: shapes.map(([name, key, points]) => ({
@@ -126,7 +122,6 @@ const templates: Record<Mode, Stamp[]> = {
     beat: { ...hit(0), lanes: { [key]: { points, fade: 8 } } },
   })),
 }
-let mode: Mode = 'beat'
 let saved: Stamp[] = []
 let draft = ''
 let removed: { index: number; stamp: Stamp } | undefined
@@ -162,70 +157,66 @@ function preview(s: Score, h: Hit) {
 }
 
 function details(h: Hit) {
-  const keys = Object.keys(h.lanes ?? {}).map((key) => (key === 'contour' ? 'opening' : key))
-  const parts = [h.curve && !h.lanes?.contour && 'contour', h.gesture && 'gesture', ...keys]
+  const names: Partial<Record<InkKey, string>> = { contour: 'opening', mix: 'wet mix' }
+  const keys = (Object.keys(h.lanes ?? {}) as InkKey[]).map((key) => names[key] ?? key)
+  const parts = [h.curve && !h.lanes?.contour && 'opening', h.gesture && 'gesture', ...keys]
   return parts.filter(Boolean).join(' · ')
 }
-function tile(s: Score, stamp: Stamp, key: string, custom: boolean) {
-  const h = stamp.beat,
-    empty = mode === 'motion' && !hasMotion(h)
-  const info = empty
-    ? 'No local curves'
-    : [mode === 'beat' && actions[h.action], details(h)].filter(Boolean).join(' · ')
-  return (
-    '<button type="button" class="stamp-tile" data-palette-stamp="' +
-    key +
-    '" ' +
-    t(stamp.name === info ? info : stamp.name + ' · ' + info) +
-    (empty ? ' disabled' : ' draggable="true"') +
-    '>' +
-    preview(s, h) +
-    '<span>' +
-    esc(stamp.name) +
-    (custom || mode === 'motion' ? '<small>' + esc(info) + '</small>' : '') +
-    '</span></button>'
-  )
+
+// A saved performance has two drop sources. Choosing a source never changes
+// the meaning of any other tile, including during a drag.
+function tile(s: Score, stamp: Stamp, id: string, mode: Mode) {
+  const { beat: h, name } = stamp
+  const savedBeat = id.startsWith('s')
+  const info = [mode === 'beat' && actions[h.action], details(h)].filter(Boolean).join(' · ')
+  const title = mode === 'beat' ? 'Replace beat with ' + name : 'Overlay ' + name + ' curves'
+  const hint = t(title + (name === info ? '' : ' · ' + info))
+  return `<button type="button" class="stamp-tile" data-palette-stamp="${id}" data-stamp-kind="${mode}" draggable="true" ${hint}>
+    ${preview(s, h)}
+    <span>${esc(name)}${savedBeat || mode === 'motion' ? '<small>' + esc(info) + '</small>' : ''}</span>
+  </button>`
 }
 
 export function palette(s: Score, i: number): string {
   const label = pad(i + 1)
-  const stock = templates[mode].map((x, j) => tile(s, x, 'g' + j, false)).join('')
+  const stock = (mode: Mode) =>
+    templates[mode].map((x, j) => tile(s, x, (mode === 'beat' ? 'g' : 'm') + j, mode)).join('')
   const mine = saved
     .map(
-      (x, j) =>
-        '<div class="stamp-user">' +
-        tile(s, x, 's' + j, true) +
-        '<button type="button" data-palette-delete="' +
-        j +
-        '" ' +
-        t('Remove ' + x.name) +
-        '>' +
-        icon('X', 13) +
-        '</button></div>',
+      (x, j) => `<div class="stamp-user">
+      ${tile(s, x, 's' + j, 'beat')}
+      ${
+        hasMotion(x.beat)
+          ? `<button type="button" class="stamp-curves" data-palette-stamp="c${j}" data-stamp-kind="motion" draggable="true"
+        ${t('Only apply curves from ' + x.name + ' · ' + details(x.beat))}>${icon('Activity', 14)}Curves</button>`
+          : ''
+      }
+      <button type="button" data-palette-delete="${j}" ${t('Remove ' + x.name)}>${icon('X', 13)}</button>
+    </div>`,
     )
     .join('')
   return `<section class="stamp-palette" aria-label="Beat palette">
     <div class="stamp-top">
-      <h2>Palette</h2>
+      <h2>${icon('Copy', 16)} Palette</h2>
       <button type="button" data-palette-op="import" ${t('Import palette JSON')}> ${icon('Upload', 15)}</button>
       <button type="button" data-palette-op="export" ${t('Export palette JSON')} ${saved.length ? '' : 'disabled'}>${icon('Download', 15)}</button>
       <input type="file" accept=".json,application/json" hidden data-palette-import>
     </div>
-    <p>Drag or tap for <b>beat ${label}</b>.</p>
-    <div class="stamp-switch">
-      <button type="button" data-palette-op="beat" aria-pressed="${mode === 'beat'}">Beat</button>
-      <button type="button" data-palette-op="motion" aria-pressed="${mode === 'motion'}">Motion</button>
-    </div>
-    <p>${mode === 'beat' ? 'Replace the step. Voice and Drive stay shared.' : 'Overlay curves. Keep timing and other lanes.'}</p>
+    <p>Drag to a slot or tap for <b>beat ${label}</b></p>
     <form data-palette-save>
       <input aria-label="Name for saved beat" autocomplete="off" maxlength="${nameLimit}" placeholder="Name beat ${label}" value="${esc(draft)}" data-palette-name>
-      <button type="submit" ${t('Save beat ' + label + ' with its local motion in this browser')}>+ Save</button>
+      <button type="submit" ${t('Save beat ' + label + ' and local curves in this browser. Or drag any beat onto the palette.')}>
+        ${icon('Plus', 13)} Save
+      </button>
     </form>
+    <div class="stamp-drop" data-stamp-drop></div>
     <div class="stamp-list">
       ${removed ? '<button type="button" data-palette-op="restore">' + icon('Undo2', 14) + ' Undo removal</button>' : ''}
-      ${mine ? '<h3>Saved · ' + saved.length + '</h3><div class="stamp-bank">' + mine + '</div>' : ''}
-      <h3>${mode === 'beat' ? 'Beats' : 'Envelopes'}</h3>
-      <div class="stamp-grid">${stock}</div>
+      ${mine ? '<h3>Saved <span>' + saved.length + ' in browser</span></h3><div class="stamp-saved">' + mine + '</div>' : ''}
+      <h3>Beats <span>Replace step</span></h3>
+      <div class="stamp-grid">${stock('beat')}</div>
+      <h3>Envelopes <span>Overlay lane</span></h3>
+      <div class="stamp-grid">${stock('motion')}</div>
     </div>
   </section>`
 }
@@ -237,9 +228,14 @@ export function installPalette(host: Host) {
     document.querySelector('.stamp-palette .stamp-list')?.scrollTo(0, 0)
   }
   let pressed: HTMLButtonElement | null = null,
-    dragged: Stamp | undefined,
+    dragged: { stamp: Stamp; mode: Mode } | undefined,
     over: HTMLElement | undefined
-  const stamp = (id: string) => (id[0] === 's' ? saved : templates[mode])[Number(id.slice(1))]
+  const source = (b: HTMLButtonElement) => {
+    const id = b.dataset.paletteStamp!
+    const mode = b.dataset.stampKind as Mode
+    const bank = id[0] === 's' || id[0] === 'c' ? saved : templates[mode]
+    return { stamp: bank[Number(id.slice(1))], mode }
+  }
   const pack = () => JSON.stringify({ version: format, stamps: saved })
   try {
     const stored = localStorage.getItem(format)
@@ -258,7 +254,7 @@ export function installPalette(host: Host) {
     revealTop()
     host.tell(message)
   }
-  const apply = (x: Stamp, i: number) => {
+  const apply = ({ stamp: x, mode }: { stamp: Stamp; mode: Mode }, i: number) => {
     try {
       host.edit((s) => placeStamp(s, i, x, mode))
       if (host.index() !== i) host.choose(i)
@@ -284,27 +280,27 @@ export function installPalette(host: Host) {
     const input = event.target as HTMLInputElement
     if (input.matches('[data-palette-name]')) draft = input.value
   })
-  document.addEventListener('submit', (event) => {
-    if (!(event.target as Element).matches('[data-palette-save]')) return
-    event.preventDefault()
+  const save = (i: number) => {
     try {
-      const entry = captureStamp(host.score(), host.index(), draft)
+      const entry = captureStamp(host.score(), i, draft)
+      if (saved.length === capacity) throw Error('Palette full · Export and remove beats before adding more')
       draft = ''
       removed = undefined
       persist([entry, ...saved], entry.name + ' saved to Palette')
     } catch (e) {
       tellError(e)
     }
+  }
+  document.addEventListener('submit', (event) => {
+    if (!(event.target as Element).matches('[data-palette-save]')) return
+    event.preventDefault()
+    save(host.index())
   })
   document.addEventListener('click', (event) => {
     const b = (event.target as Element).closest<HTMLButtonElement>('.stamp-palette button')
     if (!b || b.disabled) return
     const { paletteStamp: key, paletteOp: op, paletteDelete: del } = b.dataset
-    if (key) return apply(stamp(key), host.index())
-    if (op === 'motion' || op === 'beat') {
-      mode = op
-      return revealTop()
-    }
+    if (key) return apply(source(b), host.index())
     try {
       if (del !== undefined) {
         removed = { index: +del, stamp: saved[+del] }
@@ -351,14 +347,55 @@ export function installPalette(host: Host) {
   function hover(el?: HTMLElement) {
     if (over) delete over.dataset.paletteTarget
     over = el
-    if (over)
-      over.dataset.paletteTarget = host.score().hits[Number(over.dataset.event)]?.locked ? 'locked' : 'true'
+    if (!over) return
+    const dest = host.score().hits[Number(over.dataset.event)]
+    const motion = dragged?.mode === 'motion'
+    const invalid = motion && (dest.action === 'rest' || dest.source === 'sample')
+    over.dataset.paletteTarget = dest.locked ? 'locked' : invalid ? 'no synth' : motion ? 'curves' : 'beat'
   }
   function clear() {
     hover()
     dragged = undefined
     pressed = null
   }
+  // Give regular beat drags a second destination. A drag onto the palette
+  // always takes a copy, irrespective of the move mode used within the grid.
+  let fromStep: number | undefined
+  let bank: HTMLElement | null = null
+  const endCapture = () => {
+    if (bank) delete bank.dataset.capturing
+    bank = null
+    fromStep = undefined
+  }
+  document.addEventListener('dragstart', (event) => {
+    endCapture()
+    const cell = (event.target as Element).closest<HTMLElement>('[data-event]')
+    const panel = document.querySelector<HTMLElement>('.stamp-palette')
+    if (!cell || !panel || !event.dataTransfer?.types.includes('application/x-zaag-step')) return
+    fromStep = Number(cell.dataset.event)
+    bank = panel
+    bank.dataset.capturing = 'ready'
+    bank.querySelector<HTMLElement>('[data-stamp-drop]')!.textContent = 'Drop to save beat ' + pad(fromStep + 1)
+  })
+  document.addEventListener('dragover', (event) => {
+    if (!bank || !event.dataTransfer) return
+    const within = bank.contains(event.target as Node)
+    bank.dataset.capturing = within ? 'over' : 'ready'
+    if (within) {
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+    }
+  })
+  document.addEventListener('drop', (event) => {
+    const i = fromStep
+    const within = bank?.contains(event.target as Node)
+    endCapture()
+    if (within && i !== undefined) {
+      event.preventDefault()
+      save(i)
+    }
+  })
+  document.addEventListener('dragend', endCapture)
   // Scrolling can move a sticky palette under a stationary cursor between
   // pressing a tile and the browser's native dragstart event.
   const tileAt = (target: EventTarget | null) =>
@@ -392,7 +429,7 @@ export function installPalette(host: Host) {
       if (!b || b.disabled || !event.dataTransfer) return
       event.stopPropagation()
       if (b !== event.target) event.dataTransfer.setDragImage(b, b.offsetWidth / 2, b.offsetHeight / 2)
-      dragged = stamp(b.dataset.paletteStamp!)
+      dragged = source(b)
       event.dataTransfer.setData(mime, b.dataset.paletteStamp!)
       event.dataTransfer.effectAllowed = 'copy'
     },
@@ -407,7 +444,8 @@ export function installPalette(host: Host) {
       if (!step) return
       event.preventDefault()
       event.stopPropagation()
-      event.dataTransfer.dropEffect = over?.dataset.paletteTarget === 'locked' ? 'none' : 'copy'
+      const kind = step.dataset.paletteTarget
+      event.dataTransfer.dropEffect = kind === 'locked' || kind === 'no synth' ? 'none' : 'copy'
     },
     true,
   )

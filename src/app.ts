@@ -48,9 +48,6 @@ const ui: UI = {
   compare: true,
   alt: false,
   character: false,
-  focus: !!document.getElementById('localScore'),
-  drawing: false,
-  palette: true,
   dragMode: 'copy',
 }
 // Separate caches keep experiments in one launcher out of other takes.
@@ -138,23 +135,10 @@ function paint() {
   if (s.voice.surge !== undefined && (ui.scope === 'patch' || ui.scope === 'hit')) ui.scope = 'resonance'
   ui.i = clamp(ui.i, 0, s.hits.length - 1)
   const scroll = document.querySelector('.timeline')?.scrollLeft || 0
-  const navScroll = document.querySelector('aside')?.scrollLeft || 0
   const bankScroll = document.querySelector('.stamp-list')?.scrollTop || 0
-  const blockScroll = document.querySelector('.block-strip')?.scrollLeft || 0
   root.innerHTML = shell(s, ui, r, !!a, history.length, future.length)
   const paletteList = document.querySelector('.stamp-list')
   if (paletteList) paletteList.scrollTop = bankScroll
-  const strip = document.querySelector<HTMLElement>('.block-strip')
-  if (strip) {
-    strip.scrollLeft = blockScroll
-    const activeBlock = strip.querySelector<HTMLElement>('.chosen')
-    if (activeBlock) {
-      const { left, right } = activeBlock.getBoundingClientRect(),
-        box = strip.getBoundingClientRect()
-      if (left < box.left) strip.scrollLeft -= box.left - left
-      else if (right > box.right) strip.scrollLeft += right - box.right
-    }
-  }
   if (initial)
     by<HTMLSelectElement>('preset').add(
       new Option(initial.name + ' · R' + initial.revision + ' original', 'restore-local'),
@@ -162,7 +146,6 @@ function paint() {
     )
   const timeline = document.querySelector('.timeline')
   if (timeline) timeline.scrollLeft = scroll
-  document.querySelector('aside')!.scrollLeft = navScroll
   by<HTMLInputElement>('volume').value = String(player.volume)
   document.querySelector('[data-do="loop"]')!.classList.toggle('on', player.loop)
   if (active) show(active)
@@ -272,7 +255,6 @@ function apply(next: Score, prev: Score = s, reset = false) {
     ui.i = 0
     ui.range = 'scene'
     ui.monitor = 'mix'
-    ui.drawing = false
     ui.scope = 'patch'
   }
   ui.alt = false
@@ -303,6 +285,20 @@ function choose(i: number) {
   ui.i = clamp(i, 0, s.hits.length - 1)
   paint()
   if (ui.range !== 'scene') monitor()
+}
+// Selecting beats edits in place. Only explicit navigation and row operations move the viewport.
+function locateBeat(center = false) {
+  const el = document.querySelector<HTMLElement>('.step.selected')
+  if (!el) return
+  const row = el.closest('.track-row') || el
+  row.scrollIntoView({ block: center ? 'center' : 'nearest', inline: 'nearest' })
+  const timeline = el.closest('.timeline')
+  if (timeline) {
+    const box = timeline.getBoundingClientRect(),
+      cell = el.getBoundingClientRect()
+    if (cell.left < box.left + 76 || cell.right > box.right)
+      timeline.scrollLeft += cell.left - box.left - box.width / 2
+  }
 }
 function pointCurve() {
   const line = by('trace')
@@ -360,16 +356,33 @@ function visual() {
     const can = by<HTMLCanvasElement>(id)
     if (can) wave(can, x, col, mini, gain)
   }
-  w('overviewWave', data.out, '#777d7b', true, 1.05)
+  w('overviewWave', data.out, '#8b9fb8', true, 1.05)
   document.querySelectorAll<HTMLElement>('[data-event]').forEach((el) => {
     const i = Number(el.dataset.event)
     const [lo, hi] = interval(i, sc)
     const alt = ['rest', 'reply', 'hollow', 'upper', 'front', 'drag'].includes(s.hits[i].action)
-    w('hit-' + i, data.out.subarray(lo, hi), i === ui.i ? '#1a1c1c' : alt ? '#76d9bd' : '#ed8152', true, 1.17)
+    w('hit-' + i, data.out.subarray(lo, hi), i === ui.i ? '#102132' : alt ? '#8eaefc' : '#65edca', true, 1.17)
   })
   for (const [name, x] of Object.entries(data.stems)) w('stem-' + name, x, '#75d4b8', true, 1.65)
   const [lo, hi] = interval(ui.i % sc.hits.length, sc)
-  w('wave', data.stems.upper.subarray(lo, hi), '#fa6e36', false, 1.39)
+  w('wave', data.stems.upper.subarray(lo, hi), '#65edca', false, 1.39)
+  // Match the envelope clock including a shifted strike, a shortened hit or a held beat.
+  const playhead = by('inkPlayhead')
+  if (playhead && ui.i < sc.hits.length) {
+    const samples = (sc.sr * 60) / sc.bpm
+    const first = Math.round(Number(playhead.dataset.start) * samples)
+    const count = Math.max(1, Math.round(Number(playhead.dataset.span) * samples))
+    const mix = data.out
+    const origin = (first + mix.length) % mix.length
+    const part = mix.subarray(origin, origin + count)
+    if (part.length === count) w('beatWave', part, '#82b7dc', false, 0.92)
+    else {
+      const wrapped = new Float32Array(count)
+      wrapped.set(part)
+      wrapped.set(mix.subarray(0, count - part.length), part.length)
+      w('beatWave', wrapped, '#82b7dc', false, 0.92)
+    }
+  }
   if (by('ms'))
     by('ms').textContent =
       (ui.scope === 'hit' || ui.scope === 'patch') && s.voice.curveMs
@@ -574,7 +587,7 @@ function tick() {
   by('position').textContent =
     pad(1 + Math.floor(place / 4)) + '.' + (1 + (beat % 4)) + '.' + pad(Math.floor((place - beat) * 96))
   by('playline').style.left = clamp(place / v.hits.length) * 100 + '%'
-  if (ui.drawing) inkPlayhead(player.running ? place : -1)
+  inkPlayhead(player.running ? place : -1)
   const playingBlock = player.running ? Math.floor(beat / 16) : -1
   if (frameCounter % 6 === 0)
     document
@@ -674,35 +687,28 @@ function command(cmd: string) {
       document.querySelector('[data-do="loop"]')!.classList.toggle('on', player.loop)
       monitor()
       break
-    case 'focus':
-      if (ui.page !== 'voice' && ui.page !== 'drive') {
+    case 'stepBy':
+      choose(i + idx)
+      break
+    case 'locate':
+    case 'locateSelection':
+      locateBeat(true)
+      break
+    case 'jump':
+    case 'editBeat': {
+      if (arg !== 'stamp-palette' && ui.page !== 'drive' && ui.page !== 'voice') {
         ui.page = 'voice'
-        ui.blind = false
-        ui.focus = true
-      } else ui.focus = !ui.focus
-      paint()
+        paint()
+      }
+      document.querySelector(op === 'editBeat' ? '.draw-desk' : '.' + arg)?.scrollIntoView({ block: 'start' })
       break
-    case 'studio':
-      ui.drawing = arg === 'draw'
-      if (ui.drawing && ui.page === 'voice')
-        selectInk(ui.scope === 'hit' || ui.scope === 'patch' ? 'contour' : ui.scope)
-      paint()
-      break
+    }
+    case 'showLane':
     case 'editLane':
       ui.page = inkPage(arg as InkKey)
       selectInk(arg as InkKey)
-      ui.drawing = true
       paint()
-      break
-    case 'palette':
-      if (window.innerWidth <= 1100 && ui.palette) {
-        document.querySelector('.stamp-palette')?.scrollIntoView({ block: 'center' })
-        break
-      }
-      ui.palette = !ui.palette
-      paint()
-      if (window.innerWidth <= 1100 && ui.palette)
-        document.querySelector('.stamp-palette')?.scrollIntoView({ block: 'center' })
+      if (op === 'editLane') document.querySelector('.ink-editor')?.scrollIntoView({ block: 'nearest' })
       break
     case 'linkContour':
       local((h) => {
@@ -715,8 +721,9 @@ function command(cmd: string) {
       break
     case 'block':
       edit((q) => {
-        ui.i = editBlock(q, ui.i, arg as 'add' | 'duplicate' | 'remove')
+        ui.i = editBlock(q, b == null ? ui.i : Number(b) * 16, arg as 'add' | 'duplicate' | 'remove')
       })
+      locateBeat()
       break
     case 'tab':
       if (ui.blind && arg !== 'lab') {
@@ -725,7 +732,11 @@ function command(cmd: string) {
       }
       ui.page = arg as Page
       paint()
+      if (window.innerWidth < 930 && arg === 'drive')
+        document.querySelector('.draw-desk')?.scrollIntoView({ block: 'start' })
+      else window.scrollTo(0, 0)
       break
+    case 'motionBeat':
     case 'event':
       choose(idx)
       break
@@ -735,7 +746,7 @@ function command(cmd: string) {
       if (score) player.seek(frame(((idx * 4) % score.hits.length) * ticks, score.sr, score.bpm))
       break
     }
-    case 'page':
+    case 'row':
       choose(idx * 16)
       break
     case 'range':
@@ -851,7 +862,7 @@ function command(cmd: string) {
       })
       break
     case 'scope':
-      ui.scope = arg as UI['scope']
+      ui.scope = arg === 'gesture' ? 'resonance' : (arg as UI['scope'])
       paint()
       break
     case 'curve':
@@ -1303,12 +1314,20 @@ document.addEventListener('keydown', (e) => {
     h: 'shot',
     a: 'a',
     b: 'b',
+    arrowup: 'event:' + (ui.i - 16),
+    arrowdown: 'event:' + (ui.i + 16),
     arrowleft: 'event:' + (ui.i - 1),
     arrowright: 'event:' + (ui.i + 1),
   }
   if (op[key]) {
     e.preventDefault()
-    if (!e.repeat || key.startsWith('arrow')) run(() => command(op[key]))
+    if (!e.repeat || key.startsWith('arrow')) {
+      const fromGrid =
+        el.closest('.timeline') ||
+        (document.querySelector('.track-grid')?.getBoundingClientRect().top ?? Infinity) <= innerHeight * 0.5
+      run(() => command(op[key]))
+      if (key.startsWith('arrow') && fromGrid) locateBeat()
+    }
   }
 })
 window.addEventListener('resize', visual)
@@ -1323,7 +1342,7 @@ const tools = {
   tell,
   choose,
   hear: shot,
-  openLane: (key: InkKey) => command('editLane:' + key),
+  openLane: (key: InkKey) => command('showLane:' + key),
 }
 installPalette(tools)
 installInk({

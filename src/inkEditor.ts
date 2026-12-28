@@ -267,10 +267,10 @@ export function inkEditor(s: Score, i: number, page: Page): string {
           <button data-ink-action="hear" title="Audition selected beat (H)">${icon('Play', 13)}Hear beat</button>
         </div>
         ${toolbar()}
-        <div class="ink-frame">
+        <div class="ink-frame" title="The waveform shows the rendered mix beneath this envelope.">
           <div class="ink-y">${[1, 0.5, 0].map((x) => `<span>${numeric(key, x)}${pitch ? ' st' : '%'}</span>`).join('')}</div>
           <div class="ink-plot" data-ink-plot data-tool="${tool}" tabindex="0" role="slider" aria-label="${labels[key]} envelope, beat ${i + 1}. Left and right move in time. Up and down edit." aria-valuemin="${pitch ? -7 : 0}" aria-valuemax="${pitch ? 7 : 100}" aria-valuenow="${numeric(key, p[0])}">
-            <div data-ink-curve>${chart(v, lane)}</div>
+            <canvas id="beatWave" aria-hidden="true"></canvas><div data-ink-curve>${chart(v, lane)}</div>
             <div class="ink-cursor" hidden><i></i></div>
             <b id="inkPlayhead" hidden data-start="${start}" data-span="${(v.duration * s.bpm) / 60000}"></b>
           </div>
@@ -278,7 +278,7 @@ export function inkEditor(s: Score, i: number, page: Page): string {
         </div>
         <div class="ink-tip"><span>${hints[tool]}</span><output data-ink-readout>${ms(0)} · ${value(key, inkValue(lane, 0, v.duration, v.previous))}</output></div>
       </div>
-      <div class="ink-inspector">
+      <div class="ink-inspector"><small class="ink-heading">Beat envelope</small>
         <div class="ink-targets">${field(false)}${field(true)}</div>
         <div class="ink-join">
           <label>Handover <output data-ink-fade-value>${ms(lane.fade)}</output>
@@ -286,7 +286,7 @@ export function inkEditor(s: Score, i: number, page: Page): string {
           </label>
           <div class="ink-prev">${v.inheritsPrevious ? 'Previous end' : 'Initial value'}<span>${value(key, v.previous)}</span></div>
         </div>
-        <p class="ink-note ${v.warning ? 'ink-warn' : ''}">${v.warning || (lane.fade ? 'Mint shows the fade into your drawing. Orange marks the target.' : v.drawn ? 'This beat uses your drawing. Clear the lane to restore the dotted curve.' : 'Draw to override this value on the selected beat only.')}</p>
+        <p class="ink-note ${v.warning ? 'ink-warn' : ''}">${v.warning || (lane.fade ? 'Mint shows the fade into your drawing. The dashed line shows the target.' : v.drawn ? 'This beat uses your drawing. Clear the lane to restore the dotted curve.' : 'Draw to override this value on the selected beat only.')}</p>
         <div class="ink-actions">
           <button data-ink-action="copy" title="Copy the current envelope and handover">${icon('Copy', 13)} Copy</button>
           <button data-ink-action="paste" ${clipboard ? '' : 'disabled'} title="Paste into this lane">Paste</button>

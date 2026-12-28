@@ -1,18 +1,21 @@
 .stamp-palette {
-  flex: 0 0 210px;
+  --stamp-tone: #65edca;
+  --curve-tone: #ffb369;
+  --stamp-border: #303a48;
+  --stamp-muted: #a4b2c4;
   min-width: 0;
   position: sticky;
-  align-self: flex-start;
-  top: 12px;
+  top: var(--palette-top, 12px);
+  align-self: start;
+  max-height: max(305px, calc(100dvh - var(--palette-top, 12px) - 12px));
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 24px);
-  padding: 13px;
-  gap: 9px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 10px;
   container-type: inline-size;
+  gap: 7px;
+  padding: 10px;
+  background: #111720;
+  border-radius: 8px;
+  border: 1px solid var(--stamp-border);
 }
 .stamp-palette .stamp-top,
 .stamp-palette .stamp-user,
@@ -23,170 +26,234 @@
 }
 .stamp-palette h2 {
   margin-right: auto;
+  font-size: 16px;
+}
+.stamp-palette h2 .icon {
+  color: var(--stamp-tone);
 }
 .stamp-palette .stamp-top button,
 .stamp-palette [data-palette-delete] {
+  min-height: 26px;
   border: 0;
-  min-height: 27px;
-  background: transparent;
-  color: var(--muted);
   padding: 5px;
+  color: var(--stamp-muted);
+  background: transparent;
 }
-.stamp-palette .stamp-top button:hover,
+.stamp-palette .stamp-top button:enabled:hover,
 .stamp-palette [data-palette-delete]:hover {
-  color: var(--ink);
-  background: #34393a;
+  color: #fff;
+  background: #303a48;
 }
 .stamp-palette button:disabled {
-  opacity: 0.46;
+  opacity: 0.4;
   cursor: default;
 }
 .stamp-palette p {
   font-size: 12px;
-  line-height: 1.38;
-  color: #afbbba;
+  color: var(--stamp-muted);
 }
-.stamp-palette b {
-  color: var(--accent);
-}
-.stamp-palette .stamp-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: #141617;
-  padding: 2px;
-}
-.stamp-palette .stamp-switch button {
-  min-height: 27px;
-  padding: 4px;
-  font-size: 12px;
-  background: transparent;
-  border-color: transparent;
-  color: var(--muted);
-}
-.stamp-palette .stamp-switch button[aria-pressed='true'] {
-  background: #2c4140;
-  color: var(--mint);
-}
-.stamp-palette .stamp-switch button:hover {
-  color: var(--ink);
+.stamp-palette p b {
+  color: var(--stamp-tone);
+  white-space: nowrap;
 }
 .stamp-palette form input[data-palette-name] {
-  flex: 1;
   min-width: 0;
+  flex: 1;
+  height: 30px;
+  padding: 6px 8px;
+  border: 1px solid var(--stamp-border);
+  background: #0b1018;
+  border-radius: 5px;
   font-size: 12px;
-  padding: 7px;
-  height: 32px;
 }
 .stamp-palette form input::placeholder {
-  color: var(--muted);
+  color: var(--stamp-muted);
 }
-.stamp-palette form button {
-  color: var(--mint);
-  padding: 5px 7px;
+.stamp-palette form button,
+.stamp-palette [data-palette-op='restore'] {
+  color: var(--stamp-tone);
+  gap: 3px;
+  min-height: 30px;
+  padding: 4px 8px;
   font-size: 12px;
+  background: #193032;
+  border: 1px solid #2a5453;
+  border-radius: 5px;
+}
+.stamp-palette [data-palette-op='restore'] {
+  width: 100%;
+}
+.stamp-palette form button:hover,
+.stamp-palette [data-palette-op='restore']:hover {
+  border-color: var(--stamp-tone);
 }
 .stamp-palette .stamp-list {
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #444e4f transparent;
-  margin: -3px;
-  padding: 3px;
+  scrollbar-color: #425063 transparent;
+  margin: -4px;
+  padding: 4px;
 }
 .stamp-palette .stamp-grid,
-.stamp-palette .stamp-bank {
+.stamp-palette .stamp-saved {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 4px;
 }
-.stamp-palette .stamp-bank {
-  grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr));
+.stamp-palette .stamp-saved {
+  grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr));
 }
 .stamp-palette h3 {
-  margin: 10px 0 6px;
-  font: 500 10px/1.4 var(--mono);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 11px 0 6px;
+  color: #e0e8f4;
+  font: 500 10px/1.5 var(--mono);
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
-.stamp-palette .stamp-list > h3:first-child {
-  margin-top: 2px;
+.stamp-palette h3 span {
+  font:
+    500 11px/1.3 Space,
+    sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--stamp-muted);
 }
-.stamp-palette .stamp-tile {
-  cursor: grab;
-  min-width: 0;
+.stamp-palette .stamp-list > h3:first-child {
+  margin-top: 3px;
+}
+.stamp-palette [data-stamp-kind='motion'] {
+  --stamp-tone: var(--curve-tone);
+}
+.stamp-palette .stamp-tile,
+.stamp-palette .stamp-curves {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  min-width: 0;
+  min-height: 29px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 4px 6px;
   font-size: 12px;
-  line-height: 1.25;
-  padding: 6px 4px;
-  background: #25292a;
-  border-color: #383e3f;
+  line-height: 1.2;
+  text-align: left;
+  color: #dce6f3;
+  background: #1b2430;
+  border-radius: 5px;
+  border: 1px solid #2b3645;
+  cursor: grab;
+  user-select: none;
 }
 .stamp-palette .stamp-tile > svg {
-  color: var(--mint);
+  width: 27px;
+  color: var(--stamp-tone);
 }
-.stamp-palette .stamp-tile:hover:enabled {
+.stamp-palette .stamp-curves {
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  color: var(--stamp-tone);
+  font-size: 10px;
+}
+.stamp-palette [data-palette-stamp]:hover {
   color: white;
-  background: #283635;
-  border-color: #64857e;
+  border-color: var(--stamp-tone);
+  background: color-mix(in srgb, var(--stamp-tone) 11%, #192530);
 }
-.stamp-palette .stamp-tile:active {
+.stamp-palette [data-palette-stamp]:active {
   cursor: grabbing;
 }
-.stamp-palette .stamp-tile > * {
+.stamp-palette [data-palette-stamp] > * {
   pointer-events: none;
 }
 .stamp-palette .stamp-user {
   min-width: 0;
-  gap: 2px;
+  gap: 3px;
 }
 .stamp-palette .stamp-user .stamp-tile {
   flex: 1;
-  flex-direction: row;
-  justify-content: flex-start;
-  padding: 6px 7px;
-  gap: 8px;
-  text-align: left;
-}
-.stamp-palette .stamp-user .stamp-tile > svg {
-  color: var(--accent);
-  width: 29px;
 }
 .stamp-palette .stamp-tile span,
 .stamp-palette .stamp-tile small {
-  min-width: 0;
   display: block;
   overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
   max-width: 100%;
+  text-overflow: ellipsis;
 }
 .stamp-palette .stamp-tile small {
-  font-size: 10px;
-  font-weight: 400;
+  margin-top: 1px;
+  font:
+    400 10.5px/1.2 Space,
+    sans-serif;
+  text-transform: capitalize;
+  color: #acbbd0;
   letter-spacing: 0;
-  margin-top: 2px;
 }
-.stamp-palette [data-palette-op='restore'] {
-  width: 100%;
+.stamp-palette .stamp-drop,
+.stamp-palette[data-capturing] form {
+  display: none;
+}
+.stamp-palette[data-capturing] .stamp-drop {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border-radius: 5px;
+  border: 1px dashed var(--stamp-tone);
+  background: #193032;
   font-size: 12px;
-  color: var(--mint);
+  font-weight: 600;
+  color: var(--stamp-tone);
 }
-@container (min-width: 340px) {
-  .stamp-palette .stamp-switch,
-  .stamp-palette form {
-    max-width: 360px;
+.stamp-palette[data-capturing='over'] {
+  border-color: var(--stamp-tone);
+  box-shadow: inset 0 0 0 1px var(--stamp-tone);
+}
+.stamp-palette[data-capturing='over'] .stamp-drop {
+  background: var(--stamp-tone);
+  color: #111720;
+}
+.track-grid .track-row .step[data-palette-target] {
+  --drop-tone: #65edca;
+  outline-color: var(--drop-tone);
+}
+.track-grid .track-row .step[data-palette-target='curves'] {
+  --drop-tone: #ffb369;
+  background: #472e21;
+}
+.track-grid .track-row .step:is([data-palette-target='locked'], [data-palette-target='no synth']) {
+  --drop-tone: #ff9388;
+  background: #522a25;
+}
+.step[data-palette-target]::before {
+  content: attr(data-palette-target);
+  position: absolute;
+  z-index: 3;
+  align-self: center;
+  padding: 3px;
+  border-radius: 3px;
+  background: var(--drop-tone);
+  color: #0b1018;
+  font-size: 10px;
+}
+@container (max-width: 235px) {
+  .stamp-palette .stamp-grid .stamp-tile {
+    padding-inline: 5px;
+    gap: 5px;
   }
-  .stamp-palette .stamp-grid {
-    grid-template-columns: repeat(auto-fill, minmax(87px, 1fr));
+  .stamp-palette .stamp-grid .stamp-tile > svg {
+    width: 23px;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 900px) {
   .stamp-palette {
     position: static;
-    flex-basis: auto;
-    width: 100%;
-    max-height: 430px;
+    max-height: none;
+  }
+  .stamp-palette .stamp-tile,
+  .stamp-palette .stamp-curves {
+    min-height: 38px;
   }
 }
