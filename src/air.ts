@@ -109,8 +109,15 @@ function brush(
   const air = mode(9280 * bend, 1.08, sr)
   const rim = mode(5550 * bend, 0.24, sr)
   const upper = mode(11450 * bend, 0.29, sr)
-  const tick = Math.exp(-1 / (sr * 0.0064))
-  const decay = Math.exp(-1 / (sr * (0.022 + 0.018 * open)))
+  // A closed stroke catches more of the metal and less of the air.
+  // Five inharmonic modes scatter the stick tip before the wash blooms.
+  const closed = (5 - open) / 4
+  const modes = [3347, 4451, 6337, 8106, 10221].map((hz) => ({
+    rate: (2 * Math.PI * hz * (1 + 0.022 * rand())) / sr,
+    phase: Math.PI * rand(),
+  }))
+  const tick = Math.exp(-1 / (sr * (0.0046 + 0.0062 * closed)))
+  const decay = Math.exp(-1 / (sr * (0.013 + 0.0052 * open * open)))
   const fade = Math.min(size * 0.24, sr * 0.006)
   let tip = 1,
     wash = 1,
@@ -127,11 +134,13 @@ function brush(
       ring = upper(x)
     const grit = 0.53 * edge + 0.39 * ring
     const env = smooth(j / (0.00045 * sr)) * smooth((size - 1 - j) / fade)
-    const hit = (silk * 0.23 + grit * 0.71) * tip
+    let metal = 0
+    if (tip > 0.0001) for (const mode of modes) metal += Math.sin(j * mode.rate + mode.phase)
+    const hit = (silk * 0.18 + grit * 0.69 + metal * (0.048 + 0.155 * closed)) * tip
     // Let the longer strokes brighten over the first 40 ms.
     const lift = smooth(j / (0.04 * sr))
     const breeze = (silk + (0.37 - 0.34 * lift) * edge + (0.06 + 0.42 * lift) * ring) * wash
-    const sample = env * (hit + breeze)
+    const sample = env * (hit + breeze * (1.14 - 0.83 * closed * closed))
     y[start + j] = sample
     peak = Math.max(peak, Math.abs(sample))
     tip *= tick

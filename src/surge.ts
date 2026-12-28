@@ -118,13 +118,15 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
     const fade = ramp(i / (0.006 * sr)) * ramp((n - i - 1) / (0.006 * sr))
     const angle = tau * anchor
     const sub = Math.sin(angle)
-    const root = Math.tanh((1.35 + v.mass * 0.88) * sub)
-    const throat = Math.sin(3 * angle + 0.32 * sub) + 0.52 * Math.sin(5 * angle + 0.57 * sub)
-    body[i] =
-      fade *
-      (0.85 + 0.28 * v.mass) *
-      (0.76 + amount * (0.09 * arc + 0.13 * swing + 0.13 * crest - 0.17 * cutback)) *
-      (root + 0.105 * throat)
+    if (!v.low || v.low === 'classic') {
+      const root = Math.tanh((1.35 + v.mass * 0.88) * sub)
+      const throat = Math.sin(3 * angle + 0.32 * sub) + 0.52 * Math.sin(5 * angle + 0.57 * sub)
+      body[i] =
+        fade *
+        (0.85 + 0.28 * v.mass) *
+        (0.76 + amount * (0.09 * arc + 0.13 * swing + 0.13 * crest - 0.17 * cutback)) *
+        (root + 0.105 * throat)
+    }
 
     const note = (hz * v.follow + 46.25 * (1 - v.follow)) * 2 ** (pitch / 12)
     const d = note / sr
@@ -244,7 +246,7 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
       const gate = ramp((Math.sqrt(power) - 0.28) / 0.96)
       body[i] =
         fade * (0.9 + 0.32 * v.mass) * (0.77 + 0.27 * gate) * (sub + 0.083 * Math.sin(2 * angle + 0.34 * sub))
-    } else if (v.low === 'open') body[i] = 0
+    }
     anchor = wrap(anchor + hz / sr)
     core = wrap(core + d)
     poly = wrap(poly + (hz * third) / sr)

@@ -33,17 +33,19 @@ export function rework(song: Song): Chain {
       s.support.tick = [0.74, 0.9, 0.76, 0.99, 0.69, 0.34, 1, 0.86][i]
       continue
     }
-    s.support.tick = z ? 0.61 : 0.78
+    s.support.tick = z ? 0.74 : 0.78
+    if (z) s.aux.chorus = 0.62
     Object.assign(s.voice, {
-      weave: z ? 0.84 : 0.96,
-      pump: z ? 0.52 : 0.48,
-      flow: 0.88,
-      focus: 0.16,
-      mix: z ? 0.32 : 0.55,
-      tear: z ? 0.69 : 0.38,
+      weave: 0.96,
+      pump: z ? 0.61 : 0.48,
+      flow: z ? 0.77 : 0.88,
+      focus: z ? 0.1 : 0.16,
+      mix: z ? 0.39 : 0.55,
+      tear: z ? 0.87 : 0.38,
       tilt: z ? 0.5 : 0.39,
-      fray: z ? 0.46 : 0.41,
-      pulseRatio: 0.5,
+      fray: z ? 0.43 : 0.41,
+      pulseRatio: z ? 1 : 0.5,
+      coupling: z ? 0.16 : 0.02,
     })
     s.levels.body = z ? 1.36 : 1.51
     s.levels.upper = z ? 1.09 : 1.28
