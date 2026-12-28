@@ -39,12 +39,12 @@ function parse(symbol: string, bar: number): Triad {
 }
 
 export function defaultHarmony(bars: number): Harmony {
-  if (!Number.isInteger(bars) || bars < 1 || bars > 16) throw Error('Choose 1 to 16 bars.')
+  if (!Number.isInteger(bars) || bars < 1 || bars > 64) throw Error('Choose 1 to 64 bars.')
   const plan =
     bars <= 4
       ? ['Fm', 'Db', 'C', 'Fm']
       : ['Fm', 'Fm', 'Bbm', 'Db', 'Ab', 'Bbm', 'C', 'Fm', 'Fm', 'Eb', 'Bbm', 'C', 'Fm', 'Gb', 'C', 'Fm']
-  const regions = plan.slice(0, bars).map((name, i) => ({
+  const regions = Array.from({ length: bars }, (_, i) => plan[i % plan.length]).map((name, i) => ({
     symbol: i === bars - 1 ? 'Fm' : name,
     locked: i === 0 || i === bars - 1 || (bars === 16 && i === 12),
     inversion: -1,
@@ -62,8 +62,8 @@ function check(h: Harmony) {
   if (!['pedal', 'steps', 'root', 'inversion'].includes(h.bass)) throw Error('Choose a bass policy.')
   if (!Array.isArray(h.tuning) || h.tuning.length !== 12 || !h.tuning.every(cent))
     throw Error('Supply 12 tuning offsets within ±100 cents.')
-  if (!Array.isArray(h.regions) || h.regions.length < 1 || h.regions.length > 16)
-    throw Error('Supply one chord per bar, up to 16 bars.')
+  if (!Array.isArray(h.regions) || h.regions.length < 1 || h.regions.length > 64)
+    throw Error('Supply one chord per bar, up to 64 bars.')
   for (const [i, r] of h.regions.entries()) {
     if (!r || typeof r.locked !== 'boolean' || ![-1, 0, 1, 2].includes(r.inversion) || !cent(r.cents))
       throw Error('Bar ' + (i + 1) + ' has an invalid lock, inversion or tuning offset.')

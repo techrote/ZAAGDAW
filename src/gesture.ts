@@ -1,3 +1,5 @@
+import { inkAt, type InkSpan } from './lanes.ts'
+
 export type Gesture = {
   resonance: number[]
   grit: number[]
@@ -5,7 +7,7 @@ export type Gesture = {
   pitch?: number[] // upper oscillator offsets in semitones
 }
 
-export type GestureSpan = { start: number; end: number; gesture: Gesture; repeats: number }
+export type GestureSpan = { start: number; end: number; gesture: Gesture; repeats: number; ink?: InkSpan }
 
 export function neutralGesture(): Gesture {
   return { resonance: [0.5, 0.5, 0.5, 0.5], grit: [0.5, 0.5, 0.5, 0.5], articulation: [0, 0, 0, 0] }
@@ -24,13 +26,19 @@ function point(curve: number[], pos: number) {
  * Leave the attack exciter unchanged. On a Hold the entire beat belongs to
  * the continuing oscillator. A small slew smooths joins between drawn lines. */
 export function upperBends(spans: GestureSpan[] | undefined, n: number, sr: number, protect: number) {
-  if (!spans?.some((s) => s.gesture.pitch?.some((x) => x !== 0))) return
+  if (!spans?.some((s) => s.ink?.lanes.pitch || s.gesture.pitch?.some((x) => x !== 0))) return
   const offsets = new Float32Array(n)
   for (const {
     start,
     end,
+    ink,
     gesture: { pitch },
   } of spans) {
+    if (ink?.lanes.pitch) {
+      for (let i = Math.max(start, protect); i < Math.min(end, n); i++)
+        offsets[i] = 14 * (inkAt(ink, 'pitch', i) - 0.5)
+      continue
+    }
     if (!pitch) continue
     if (pitch.length !== 4 || !pitch.every((v) => Number.isFinite(v) && Math.abs(v) <= 7))
       throw RangeError('Invalid upper pitch gesture')
@@ -63,30 +71,60 @@ export function raspCarrier(phase: number, hz: number, sr: number, time: number)
   )
 }
 
+// Connect adjacent drawings on one sustained oscillator when their edges
+// agree, or the incoming edge explicitly fades from the outgoing value.
+// Isolated four-point gestures retain their short dry safety fades.
+export function joinsGesture(a?: GestureSpan, b?: GestureSpan) {
+  if (!a?.ink || !b?.ink || a.end !== b.start || a.end - a.start < 2 || b.end - b.start < 2) return false
+  let shared = false
+  for (const key of ['resonance', 'grit', 'articulation'] as const) {
+    const left = a.ink.lanes[key],
+      right = b.ink.lanes[key]
+    if (left && right) shared = true
+    const from = left?.points.at(-1) ?? a.gesture[key][3]
+    const to = right?.points[0] ?? b.gesture[key][0]
+    if (!right?.fade && from !== to) return false
+  }
+  return shared
+}
+
 /** A local performance over a running note. Times are half-open source
  * frame intervals. Continue the filter state from a short dry lead-in, then
  * crossfade back to the untouched sound inside each interval. */
-export function playGestures(upper: Float32Array, teeth: Float32Array, spans: GestureSpan[], sr: number) {
+export function playGestures(
+  upper: Float32Array,
+  teeth: Float32Array,
+  spans: GestureSpan[],
+  sr: number,
+  depth = 1,
+) {
   const soft = Math.tan((Math.PI * 920) / sr)
   // Visit the last beat first so each lead-in reads the original audio.
   for (let j = spans.length - 1; j >= 0; j--) {
-    const { start, end, gesture, repeats } = spans[j]
-    const left = Math.max(0, start)
-    const right = Math.min(end, upper.length)
+    const right = Math.min(spans[j].end, upper.length)
+    while (j > 0 && joinsGesture(spans[j - 1], spans[j])) j--
+    let current = j
+    const left = Math.max(0, spans[j].start)
     if (right - left < 3) continue
     const edge = Math.min(sr * 0.003, (right - left) * 0.25)
-    const span = end - start
-    const period = span / repeats
     let low = 0,
       mid = 0,
       floor = 0,
       slope = 0
     for (let i = Math.max(0, left - Math.round(0.006 * sr)); i < right; i++) {
+      if (i >= spans[current].end) current++
+      const { start, end, gesture, repeats, ink } = spans[current]
+      const span = end - start,
+        period = span / repeats
       const offset = Math.max(0, i - start)
       const pos = (3 * offset) / (span - 1)
-      const reson = point(gesture.resonance, pos) * 2 - 1
-      const grit = point(gesture.grit, pos) * 2 - 1
-      const articulation = point(gesture.articulation, pos)
+      const reson = ink?.lanes.resonance
+        ? depth * (inkAt(ink, 'resonance', i) * 2 - 1)
+        : point(gesture.resonance, pos) * 2 - 1
+      const grit = (ink?.lanes.grit ? inkAt(ink, 'grit', i) : point(gesture.grit, pos)) * 2 - 1
+      const articulation = ink?.lanes.articulation
+        ? inkAt(ink, 'articulation', i)
+        : point(gesture.articulation, pos)
       const step = (offset / period) % 1
       // The short opening sweeps down during each subdivision and closes
       // sooner than the gain envelope. This leaves a darker trailing sound.

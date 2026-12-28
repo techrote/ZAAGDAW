@@ -1,3 +1,9 @@
+import { drawSpan } from './sweep.ts'
+import { editBlock, transfer, pasteHit, type DragMode } from './arrangement.ts'
+import { inkPage } from './studio.ts'
+import { installInk, selectInk, inkPlayhead } from './inkEditor.ts'
+import { installPalette } from './palette.ts'
+import type { InkKey } from './lanes.ts'
 import { drawBind, putPoint, removePoint } from './bindEditor.ts'
 import { neutralGesture } from './gesture.ts'
 import { applyPatch } from './stress.ts'
@@ -42,6 +48,10 @@ const ui: UI = {
   compare: true,
   alt: false,
   character: false,
+  focus: !!document.getElementById('localScore'),
+  drawing: false,
+  palette: true,
+  dragMode: 'copy',
 }
 // Separate caches keep experiments in one launcher out of other takes.
 const launchers = new Map<string, [string, () => Chain | Takebook]>([
@@ -57,7 +67,10 @@ const launchers = new Map<string, [string, () => Chain | Takebook]>([
   ['#undertongue', ['zaagdaw-undertongue-2:', undertongue]],
 ])
 const spotlight = launchers.get(location.hash)
-const store = spotlight?.[0] ?? 'zaagdaw-1:'
+const bundled = document.getElementById('localScore')?.textContent
+const initial = bundled ? validate(JSON.parse(bundled)) : undefined
+const store =
+  spotlight?.[0] ?? (initial ? 'zaagdaw-local-' + initial.name + '-' + initial.revision + ':' : 'zaagdaw-1:')
 let saveTimer = 0
 function recover<T>(k: string, def: T): T {
   try {
@@ -82,7 +95,7 @@ function tell(msg: unknown) {
   clearTimeout(noticeTimer)
   noticeTimer = window.setTimeout(() => toast.classList.remove('visible'), 3800)
 }
-let s = create()
+let s = structuredClone(initial ?? create())
 try {
   s = validate(recover('last', s))
 } catch {
@@ -126,7 +139,27 @@ function paint() {
   ui.i = clamp(ui.i, 0, s.hits.length - 1)
   const scroll = document.querySelector('.timeline')?.scrollLeft || 0
   const navScroll = document.querySelector('aside')?.scrollLeft || 0
+  const bankScroll = document.querySelector('.stamp-list')?.scrollTop || 0
+  const blockScroll = document.querySelector('.block-strip')?.scrollLeft || 0
   root.innerHTML = shell(s, ui, r, !!a, history.length, future.length)
+  const paletteList = document.querySelector('.stamp-list')
+  if (paletteList) paletteList.scrollTop = bankScroll
+  const strip = document.querySelector<HTMLElement>('.block-strip')
+  if (strip) {
+    strip.scrollLeft = blockScroll
+    const activeBlock = strip.querySelector<HTMLElement>('.chosen')
+    if (activeBlock) {
+      const { left, right } = activeBlock.getBoundingClientRect(),
+        box = strip.getBoundingClientRect()
+      if (left < box.left) strip.scrollLeft -= box.left - left
+      else if (right > box.right) strip.scrollLeft += right - box.right
+    }
+  }
+  if (initial)
+    by<HTMLSelectElement>('preset').add(
+      new Option(initial.name + ' · R' + initial.revision + ' original', 'restore-local'),
+      1,
+    )
   const timeline = document.querySelector('.timeline')
   if (timeline) timeline.scrollLeft = scroll
   document.querySelector('aside')!.scrollLeft = navScroll
@@ -239,6 +272,7 @@ function apply(next: Score, prev: Score = s, reset = false) {
     ui.i = 0
     ui.range = 'scene'
     ui.monitor = 'mix'
+    ui.drawing = false
     ui.scope = 'patch'
   }
   ui.alt = false
@@ -358,8 +392,9 @@ function view(): BufferView | undefined {
   if (!data || !sc) return
   const x = tap(data),
     i = ui.i % sc.hits.length
-  const startBeat = ui.range === 'scene' ? 0 : ui.range === 'bar' ? i - (i % 4) : i
-  const stop = ui.range === 'scene' ? sc.hits.length : startBeat + (ui.range === 'bar' ? 4 : 1)
+  const size = ui.range === 'scene' ? sc.hits.length : ui.range === 'block' ? 16 : ui.range === 'bar' ? 4 : 1
+  const startBeat = i - (i % size)
+  const stop = Math.min(sc.hits.length, startBeat + size)
   const adjust = monitorTrim()
   return {
     x,
@@ -539,6 +574,12 @@ function tick() {
   by('position').textContent =
     pad(1 + Math.floor(place / 4)) + '.' + (1 + (beat % 4)) + '.' + pad(Math.floor((place - beat) * 96))
   by('playline').style.left = clamp(place / v.hits.length) * 100 + '%'
+  if (ui.drawing) inkPlayhead(player.running ? place : -1)
+  const playingBlock = player.running ? Math.floor(beat / 16) : -1
+  if (frameCounter % 6 === 0)
+    document
+      .querySelectorAll<HTMLElement>('[data-block]')
+      .forEach((el) => el.classList.toggle('is-playing', Number(el.dataset.block) === playingBlock))
   const binding = by('bindPlayhead')
   if (binding) {
     binding.hidden = !player.running
@@ -632,6 +673,50 @@ function command(cmd: string) {
       player.loop = !player.loop
       document.querySelector('[data-do="loop"]')!.classList.toggle('on', player.loop)
       monitor()
+      break
+    case 'focus':
+      if (ui.page !== 'voice' && ui.page !== 'drive') {
+        ui.page = 'voice'
+        ui.blind = false
+        ui.focus = true
+      } else ui.focus = !ui.focus
+      paint()
+      break
+    case 'studio':
+      ui.drawing = arg === 'draw'
+      if (ui.drawing && ui.page === 'voice')
+        selectInk(ui.scope === 'hit' || ui.scope === 'patch' ? 'contour' : ui.scope)
+      paint()
+      break
+    case 'editLane':
+      ui.page = inkPage(arg as InkKey)
+      selectInk(arg as InkKey)
+      ui.drawing = true
+      paint()
+      break
+    case 'palette':
+      if (window.innerWidth <= 1100 && ui.palette) {
+        document.querySelector('.stamp-palette')?.scrollIntoView({ block: 'center' })
+        break
+      }
+      ui.palette = !ui.palette
+      paint()
+      if (window.innerWidth <= 1100 && ui.palette)
+        document.querySelector('.stamp-palette')?.scrollIntoView({ block: 'center' })
+      break
+    case 'linkContour':
+      local((h) => {
+        h.curve = null
+      })
+      break
+    case 'moveMode':
+      ui.dragMode = arg as DragMode
+      paint()
+      break
+    case 'block':
+      edit((q) => {
+        ui.i = editBlock(q, ui.i, arg as 'add' | 'duplicate' | 'remove')
+      })
       break
     case 'tab':
       if (ui.blind && arg !== 'lab') {
@@ -949,10 +1034,55 @@ function run(fn: () => void) {
     tell(e)
   }
 }
+function precision(output: HTMLOutputElement) {
+  const slider = output.closest('.param,.knob')?.querySelector<HTMLInputElement>('input[type=range][data-key]')
+  if (!slider) return
+  const input = document.createElement('input')
+  const mult = slider.dataset.unit === '%' ? 100 : 1
+  input.type = 'number'
+  input.className = 'precise'
+  input.setAttribute('aria-label', 'Exact ' + slider.getAttribute('aria-label'))
+  input.min = String(+slider.min * mult)
+  input.max = String(+slider.max * mult)
+  input.step = 'any'
+  input.value = String(+(+slider.value * mult).toFixed(5))
+  input.title = input.min + ' – ' + input.max + (mult === 100 ? ' %' : '') + ' · Enter to apply, Esc to cancel'
+  const original = output.innerHTML
+  output.replaceChildren(input)
+  let done = false
+  function finish(save: boolean) {
+    if (done) return
+    done = true
+    const v = input.valueAsNumber / mult
+    output.innerHTML = original
+    if (!save || !Number.isFinite(v) || v === +slider!.value) return
+    slider!.value = String(clamp(v, +slider!.min, +slider!.max))
+    slider!.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+  input.onclick = (e) => {
+    e.stopPropagation()
+    e.preventDefault()
+  }
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      e.preventDefault()
+      finish(e.key === 'Enter')
+    }
+  }
+  input.onblur = () => finish(true)
+  input.focus()
+  input.select()
+}
 // Selection repaints the grid. Browsers cannot dispatch a native double
 // click to a removed button, so track successive clicks by stable beat.
 let lastClick = { i: -1, time: 0 }
 document.addEventListener('click', (e) => {
+  const output = (e.target as Element).closest<HTMLOutputElement>('.param output,.knob output')
+  if (output) {
+    e.preventDefault()
+    precision(output)
+    return
+  }
   const el = (e.target as Element).closest<HTMLElement>('[data-do]')
   const step = el?.dataset.event
   const again = step !== undefined && +step === lastClick.i && e.timeStamp - lastClick.time <= 430
@@ -982,7 +1112,7 @@ document.addEventListener('change', (e) => {
       ui.blind = false
       ui.trial = ''
       ui.page = 'voice'
-      apply(demo(el.value), s, true)
+      apply(el.value === 'restore-local' && initial ? structuredClone(initial) : demo(el.value), s, true)
     }
     if (el.id === 'backing' && el.value) {
       const name = el.value
@@ -1020,33 +1150,49 @@ document.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement
   if (el.type === 'range') liveInput(el)
 })
-let drag = -1
+let clipboard: { hit: Score['hits'][number]; clip: Score['clip'] } | undefined
+let drag: { from: number; block: boolean } | undefined
+let over: HTMLElement | null = null
+function clearDrag() {
+  if (over) delete over.dataset.drop
+  over = null
+  drag = undefined
+}
+function dragTarget(e: DragEvent) {
+  if (!drag) return
+  const el = (e.target as HTMLElement).closest<HTMLElement>(drag.block ? '[data-block]' : '[data-event]')
+  if (over && over !== el) delete over.dataset.drop
+  over = el
+  if (!el) return
+  const to = drag.block ? Number(el.dataset.block) * 16 : Number(el.dataset.event)
+  const mode = e.altKey || e.ctrlKey ? 'copy' : e.shiftKey ? 'overwrite' : ui.dragMode
+  el.dataset.drop = s.hits.slice(to, to + (drag.block ? 16 : 1)).some((h) => h.locked) ? 'locked' : mode
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = mode === 'copy' ? 'copy' : 'move'
+  return { to, mode }
+}
 root.ondragstart = (e) => {
-  const b = (e.target as Element).closest<HTMLElement>('[data-event]')
-  if (b) {
-    drag = +b.dataset.event!
-    e.dataTransfer!.setData('text/plain', String(drag))
-  }
+  clearDrag()
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-event],[data-block]')
+  if (!b || !e.dataTransfer) return
+  const block = b.dataset.block !== undefined
+  drag = { from: block ? 16 * Number(b.dataset.block) : Number(b.dataset.event), block }
+  e.dataTransfer.effectAllowed = 'copyMove'
+  e.dataTransfer.setData('application/x-zaag-step', String(drag.from))
 }
 root.ondragover = (e) => {
-  if (drag >= 0) e.preventDefault()
+  dragTarget(e)
 }
-root.ondragend = () => (drag = -1)
+document.addEventListener('dragend', clearDrag)
 root.ondrop = (e) => {
-  e.preventDefault()
-  const b = (e.target as Element).closest<HTMLElement>('[data-event]')
-  if (!b || drag < 0) return
-  const i = +b.dataset.event!,
-    j = drag
-  drag = -1
-  if (i === j) return
-  if (s.hits[i].locked || s.hits[j].locked) return tell('Unpin those beats to rearrange them')
-  ui.i = i
+  const dest = dragTarget(e)
+  const src = drag
+  clearDrag()
+  if (!dest || !src || dest.to === src.from) return
   run(() =>
     edit((q) => {
-      const copy = structuredClone(q.hits[i])
-      q.hits[i] = { ...q.hits[j], id: 'h' + i }
-      if (!e.altKey) q.hits[j] = { ...copy, id: 'h' + j }
+      transfer(q, src.from, dest.to, dest.mode, src.block)
+      ui.i = dest.to
     }),
   )
 }
@@ -1060,6 +1206,9 @@ document.addEventListener('contextmenu', (e) => {
 })
 document.addEventListener('pointerdown', (e) => {
   const target = e.target as HTMLElement
+  const strip = target.closest<HTMLElement>('[data-motion]')
+  if (strip && target.closest('[data-motion-at]'))
+    return drawSpan(e, strip, s, (q) => run(() => apply(q)), paint)
   if (target.closest('#bindLane')) return drawBind(e, s, (next) => run(() => apply(next)))
   const dial = target.closest<HTMLInputElement>('.dial input')
   const point = target.closest<HTMLElement>('.handle')
@@ -1117,6 +1266,20 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (e.ctrlKey || e.metaKey) {
+    if (key === 'c' && !window.getSelection()?.toString()) {
+      e.preventDefault()
+      clipboard = { hit: structuredClone(s.hits[ui.i]), clip: s.clip }
+      tell('Copied beat ' + pad(ui.i + 1) + ' with its local envelopes')
+      return
+    }
+    if (key === 'v' && clipboard) {
+      e.preventDefault()
+      const saved = clipboard
+      if (saved.hit.source === 'sample' && saved.clip?.data !== s.clip?.data)
+        return tell('This beat uses another sample')
+      run(() => edit((q) => pasteHit(q, ui.i, saved.hit)))
+      return
+    }
     if (['z', 'y', 's'].includes(key)) {
       e.preventDefault()
       command(key === 's' ? 'save' : key === 'y' || e.shiftKey ? 'redo' : 'undo')
@@ -1141,6 +1304,23 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', visual)
 window.addEventListener('pagehide', () => {
   if (committed) cache('last', committed)
+})
+const tools = {
+  score: () => s,
+  index: () => ui.i,
+  edit,
+  refresh: paint,
+  tell,
+  choose,
+  hear: shot,
+  openLane: (key: InkKey) => command('editLane:' + key),
+}
+installPalette(tools)
+installInk({
+  ...tools,
+  page: (page: 'voice' | 'drive') => {
+    ui.page = page
+  },
 })
 const arrange = mountChain({
   current: () => s,

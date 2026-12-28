@@ -1,0 +1,192 @@
+.stamp-palette {
+  flex: 0 0 210px;
+  min-width: 0;
+  position: sticky;
+  align-self: flex-start;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+  padding: 13px;
+  gap: 9px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  container-type: inline-size;
+}
+.stamp-palette .stamp-top,
+.stamp-palette .stamp-user,
+.stamp-palette form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.stamp-palette h2 {
+  margin-right: auto;
+}
+.stamp-palette .stamp-top button,
+.stamp-palette [data-palette-delete] {
+  border: 0;
+  min-height: 27px;
+  background: transparent;
+  color: var(--muted);
+  padding: 5px;
+}
+.stamp-palette .stamp-top button:hover,
+.stamp-palette [data-palette-delete]:hover {
+  color: var(--ink);
+  background: #34393a;
+}
+.stamp-palette button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.stamp-palette p {
+  font-size: 12px;
+  line-height: 1.38;
+  color: #afbbba;
+}
+.stamp-palette b {
+  color: var(--accent);
+}
+.stamp-palette .stamp-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #141617;
+  padding: 2px;
+}
+.stamp-palette .stamp-switch button {
+  min-height: 27px;
+  padding: 4px;
+  font-size: 12px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.stamp-palette .stamp-switch button[aria-pressed='true'] {
+  background: #2c4140;
+  color: var(--mint);
+}
+.stamp-palette .stamp-switch button:hover {
+  color: var(--ink);
+}
+.stamp-palette form input[data-palette-name] {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  padding: 7px;
+  height: 32px;
+}
+.stamp-palette form input::placeholder {
+  color: var(--muted);
+}
+.stamp-palette form button {
+  color: var(--mint);
+  padding: 5px 7px;
+  font-size: 12px;
+}
+.stamp-palette .stamp-list {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #444e4f transparent;
+  margin: -3px;
+  padding: 3px;
+}
+.stamp-palette .stamp-grid,
+.stamp-palette .stamp-bank {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 5px;
+}
+.stamp-palette .stamp-bank {
+  grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr));
+}
+.stamp-palette h3 {
+  margin: 10px 0 6px;
+  font: 500 10px/1.4 var(--mono);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.stamp-palette .stamp-list > h3:first-child {
+  margin-top: 2px;
+}
+.stamp-palette .stamp-tile {
+  cursor: grab;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.25;
+  padding: 6px 4px;
+  background: #25292a;
+  border-color: #383e3f;
+}
+.stamp-palette .stamp-tile > svg {
+  color: var(--mint);
+}
+.stamp-palette .stamp-tile:hover:enabled {
+  color: white;
+  background: #283635;
+  border-color: #64857e;
+}
+.stamp-palette .stamp-tile:active {
+  cursor: grabbing;
+}
+.stamp-palette .stamp-tile > * {
+  pointer-events: none;
+}
+.stamp-palette .stamp-user {
+  min-width: 0;
+  gap: 2px;
+}
+.stamp-palette .stamp-user .stamp-tile {
+  flex: 1;
+  flex-direction: row;
+  justify-content: flex-start;
+  padding: 6px 7px;
+  gap: 8px;
+  text-align: left;
+}
+.stamp-palette .stamp-user .stamp-tile > svg {
+  color: var(--accent);
+  width: 29px;
+}
+.stamp-palette .stamp-tile span,
+.stamp-palette .stamp-tile small {
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.stamp-palette .stamp-tile small {
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-top: 2px;
+}
+.stamp-palette [data-palette-op='restore'] {
+  width: 100%;
+  font-size: 12px;
+  color: var(--mint);
+}
+@container (min-width: 340px) {
+  .stamp-palette .stamp-switch,
+  .stamp-palette form {
+    max-width: 360px;
+  }
+  .stamp-palette .stamp-grid {
+    grid-template-columns: repeat(auto-fill, minmax(87px, 1fr));
+  }
+}
+@media (max-width: 1100px) {
+  .stamp-palette {
+    position: static;
+    flex-basis: auto;
+    width: 100%;
+    max-height: 430px;
+  }
+}

@@ -1,3 +1,6 @@
+import { studioBar } from './studio.ts'
+import { inkEditor } from './inkEditor.ts'
+import { palette } from './palette.ts'
 import { esc, pad, btn, icon, select, opts, param, type Icon } from './design.ts'
 import { pages, nav, panels, sequencer, type UI } from './panels.ts'
 import type { Score } from './score.ts'
@@ -8,6 +11,11 @@ import type { Meter } from './trials.ts'
 export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo: number, redo: number) {
   const i = (command: string, name: Icon, label: string, cls = '') =>
     btn(command, '', name, 'square ' + cls, label)
+  const studio = (ui.page === 'voice' || ui.page === 'drive') && !ui.blind
+  const panel =
+    ui.drawing && !ui.blind && (ui.page === 'voice' || ui.page === 'drive')
+      ? inkEditor(s, ui.i, ui.page)
+      : panels(s, ui, r)
   const visible = ui.blind && ui.trial ? 'Blind take ' + (ui.part + 1) : s.name
   const preset = opts(demoNames, '')
   const tools =
@@ -61,16 +69,22 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     nav(ui) +
     '</nav>' +
     i('help', 'CircleHelp', 'Help & shortcuts') +
-    '</aside><main><div id="panel">' +
-    panels(s, ui, r) +
+    '</aside><main class="' +
+    (studio ? 'composer' : '') +
+    (studio && ui.palette ? ' expanded' : '') +
+    '">' +
+    (studio ? studioBar(s, ui) : '') +
+    '<div id="panel">' +
+    panel +
     '</div>' +
     sequencer(s, ui) +
+    (studio && ui.palette ? palette(s, ui.i) : '') +
     '</main></div>' +
     '<footer><div class="status"><span class="led"></span><span id="status">Preparing audio</span></div><button data-do="solo:mix" id="solo" hidden></button><span class="spacer"></span><span>' +
     s.sr / 1000 +
     ' KHZ</span><span>R' +
     pad(s.revision) +
-    '</span><span>ZAAGDAW 0.12.1</span></footer>'
+    '</span><span>ZAAGDAW 0.13</span></footer>'
   )
 }
 export interface Favorite {
@@ -255,7 +269,7 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
     case 'help':
       heading = 'Find the pocket'
       body =
-        '<p>Play the loop, select a step and drag the cream curve. Shared shapes drive Drawn turn hits. This hit writes a local override. Drag a step to move it, or hold Alt and drag to copy. Double-click to hear it alone.</p><p>Drag dials up or down. Shift slows the motion. Select a step to inspect it, then use its gear for offsets and rolls. Pin your favourites before changing the variation window.</p><p>Capture A with the copy button. Edit B and switch between the two versions at the same point in the phrase. Compare offers controlled starting sessions. Changes during playback enter at a bar boundary.</p><p><b>Space</b> play / pause &nbsp; <b>Esc</b> stop &nbsp; <b>H</b> play hit &nbsp; <b>L</b> loop<br><b>← →</b> select &nbsp; <b>A B</b> compare &nbsp; <b>Ctrl Z / Y</b> history</p><p>Rendering runs on this machine. The last session is cached in this browser when space allows. Save JSON for a durable copy.</p>'
+        '<p>Play the loop, select a step and drag the cream curve. Shared shapes drive Drawn turn hits. This hit writes a local override. Draw envelopes writes a local lane on the selected beat. Store the beat in Palette to reuse it. Double-click a beat to hear it alone.</p><p>Drag a beat or four-bar block using Copy, Overwrite or Swap. Alt copies and Shift moves, leaving rests at the source. Ctrl+C and Ctrl+V copy a beat across sections. Blocks carry chords and local automation. Bind stays on the arrangement clock.</p><p>Drag dials up or down. Shift slows the motion. Select a step to inspect it, then use its gear for offsets and rolls. Pin your favourites before changing the variation window.</p><p>Capture A with the copy button. Edit B and switch between the two versions at the same point in the phrase. Compare offers controlled starting sessions. Changes during playback enter at a bar boundary.</p><p><b>Space</b> play / pause &nbsp; <b>Esc</b> stop &nbsp; <b>H</b> play hit &nbsp; <b>L</b> loop<br><b>← →</b> select &nbsp; <b>A B</b> compare &nbsp; <b>Ctrl Z / Y</b> history</p><p>Rendering runs on this machine. The last session is cached in this browser when space allows. Save JSON for a durable copy.</p>'
       break
   }
   if (!heading) return ''

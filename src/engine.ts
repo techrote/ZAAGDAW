@@ -1,4 +1,6 @@
 import { airTrack, beatHat } from './air.ts'
+import { driveInk, inkSamples, inkSpan, type InkSpan, type DriveInk } from './lanes.ts'
+import { neutralGesture } from './gesture.ts'
 import { tailSpace } from './punch.ts'
 import { auxReturn } from './upperFx.ts'
 import { bindSamples, type BindPoint } from './automation.ts'
@@ -173,6 +175,75 @@ function chopHolds(src: Float32Array, start: number, length: number, s: Score, f
   }
   return wave
 }
+// Reuse expensive oversampling on identical gated hits. The whole PCM
+// input and every drive parameter must match. Retain at most 4.4 MiB
+// of float samples across both inputs and differences.
+const jointCache: { key: string; input: Float32Array; delta: Float32Array; drive?: DriveInk; size: number }[] =
+  []
+let jointSamples = 0
+function equalSamples(a?: Float32Array, b?: Float32Array) {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false
+  return true
+}
+
+function busDelta(
+  x: Float32Array,
+  v: Voice,
+  sr: number,
+  pressure: number,
+  drive?: DriveInk,
+  mix?: Float32Array,
+) {
+  const joint = v.routing === 'joint'
+  const n = x.length
+  const key =
+    joint && n <= sr * 2
+      ? JSON.stringify([
+          sr,
+          n,
+          v.color,
+          v.drive,
+          v.fold,
+          v.bias,
+          v.emphasis,
+          v.air,
+          v.mix,
+          v.oversample,
+          pressure,
+          x[n >> 1],
+        ])
+      : undefined
+  if (key) {
+    const cached = jointCache.find(
+      (entry) =>
+        entry.key === key &&
+        equalSamples(entry.input, x) &&
+        equalSamples(entry.drive?.mix, mix) &&
+        equalSamples(entry.drive?.bias, drive?.bias) &&
+        equalSamples(entry.drive?.drive, drive?.drive) &&
+        equalSamples(entry.drive?.fold, drive?.fold),
+    )
+    if (cached) return cached.delta
+  }
+  const delta = joint ? driveDelta(x, v, sr, undefined, drive) : new Float32Array(n)
+  const input = key && pressure ? x.slice() : x
+  if (pressure) {
+    if (joint) for (let j = 0; j < n; j++) x[j] += delta[j]
+    const packed = pressureDelta(x, pressure, v.color === 'zaag' ? 1.19 : 0.98, v.oversample, mix)
+    for (let j = 0; j < n; j++) delta[j] += packed[j]
+  }
+  for (let j = 0; j < n; j++) delta[j] *= Math.min(1, j / (sr * 0.001), (n - 1 - j) / (sr * 0.004))
+  if (key) {
+    const size = n * (2 + (drive ? Object.keys(drive).length : 0))
+    while (jointCache.length >= 32 || jointSamples + size > 48000 * 24) jointSamples -= jointCache.shift()!.size
+    jointCache.push({ key, input, delta, drive, size })
+    jointSamples += size
+  }
+  return delta
+}
+
 export function render(s: Score) {
   validate(s)
   const events = schedule(s),
@@ -250,20 +321,41 @@ export function render(s: Score) {
     }
     const beatFrames = at(ticks)
     const joint = v.routing === 'joint'
-    const pressure = v.routing === 'dry' || !v.mix ? 0 : v.pressure * Math.min(1, v.mix * 2)
-    const kickBus = joint || pressure ? new Float32Array(count) : null
+    let drawn: InkSpan[] | undefined
     const gestures: NonNullable<Parameters<typeof synthesize>[1]['gestures']> = []
     for (let j = i; j <= i + held; j++) {
       const { gesture, repeats: rate } = s.hits[j]
-      if (!gesture) continue
+      if (!gesture && !s.hits[j].lanes) continue
       // A held beat owns its own automation and stays on the score
       // clock even if the original strike came in late.
       const start = j === i ? 0 : at(j * ticks) - e.start
       const end = j === i + held ? count : at((j + 1) * ticks) - e.start
-      if (end > start) gestures.push({ start, end, gesture, repeats: rate })
+      const ink = inkSpan(s, j, start, end)
+      if (ink) (drawn ??= []).push(ink)
+      if (
+        end > start &&
+        (gesture || ink?.lanes.grit || ink?.lanes.resonance || ink?.lanes.articulation || ink?.lanes.pitch)
+      )
+        gestures.push({ start, end, gesture: gesture ?? neutralGesture(), repeats: rate, ink })
     }
-    const make = (len: number, onset = e.start) =>
-      cached(
+    const drive = joint ? driveInk(drawn, count, v) : undefined
+    const mix = joint
+      ? drive?.mix
+      : v.pressure && v.routing !== 'dry'
+        ? inkSamples(drawn, 'mix', count, v.mix)
+        : undefined
+    const pressure = v.routing === 'dry' ? 0 : v.pressure * (mix ? 1 : Math.min(1, v.mix * 2))
+    const kickBus = joint || pressure ? new Float32Array(count) : null
+    const low = inkSamples(drawn, 'body', count, 1),
+      high = inkSamples(drawn, 'upper', count, 1)
+    const make = (len: number, onset = e.start) => {
+      // Retriggers reset oscillator phase but keep reading the same drawing.
+      const shift = drawn ? onset - e.start : 0
+      const local = shift
+        ? drawn?.map((span) => ({ ...span, start: span.start - shift, end: span.end - shift }))
+        : drawn
+      const atStart = (start: number) => local?.find((span) => span.start === start - shift)
+      return cached(
         joint ? { ...v, routing: 'dry' } : v,
         {
           sampleRate: sr,
@@ -272,14 +364,16 @@ export function render(s: Score) {
           hz,
           chordHz: ch.hz,
           upperPitch: h.upperPitch,
+          ink: joint && !local?.some((span) => span.lanes.contour) ? undefined : local,
           lead:
             v.surge === undefined
               ? undefined
               : s.hits
                   .slice(i, i + held + 1)
                   .map((note, k) => ({
-                    start: k === 0 ? 0 : at((i + k) * ticks) - e.start,
-                    end: k === held ? len : Math.min(len, at((i + k + 1) * ticks) - e.start),
+                    start: k === 0 ? 0 : Math.max(0, at((i + k) * ticks) - e.start - shift),
+                    end: k === held ? len : Math.min(len, at((i + k + 1) * ticks) - e.start - shift),
+                    ink: atStart(k === 0 ? 0 : at((i + k) * ticks) - e.start),
                     note: note.upperPitch,
                     accent: note.diction,
                     chord: chords[(i + k) >> 2].hz,
@@ -288,17 +382,33 @@ export function render(s: Score) {
                   }))
                   .filter((part) => part.end > part.start),
           gestures: gestures.length
-            ? gestures.map((g) => ({ ...g, end: Math.min(len, g.end) })).filter((g) => g.start < g.end)
+            ? gestures
+                .map((g) => ({
+                  ...g,
+                  start: Math.max(0, g.start - shift),
+                  end: Math.min(len, g.end - shift),
+                  ink: atStart(g.start),
+                }))
+                .filter((g) => g.start < g.end)
             : undefined,
           seed: h.seed,
         },
         motion && h.source === 'patch' ? { points: motion, start: onset } : undefined,
       )
+    }
     const base = make(Math.max(count, Math.round(sr * 0.045)))
     const roll = a === 'upper' ? upperSlice(base.upper, sr, v.pump, repeats) : null
     const write = (name: Lane, from: Float32Array, start: number, limit: number, scale = 1, wrap = false) => {
       const len = Math.max(0, Math.min(Math.round(limit), barrier - start)),
         fade = Math.round((name === 'body' ? pinReleaseSeconds : 0.0025) * sr)
+      const level = name === 'upper' ? high : name === 'body' ? low : undefined
+      if (level) {
+        // Scale a copy before both the FX send and the joint distortion.
+        // Cached oscillators may be shared by other beats in this render.
+        from = from.slice()
+        const offset = start - e.start
+        for (let j = 0; j < Math.min(len, from.length); j++) from[j] *= level[offset + j]
+      }
       if (name === 'upper' && len && (s.aux.chorus || s.aux.harmony)) {
         let wet: Float32Array = auxReturn(from.subarray(0, len), sr, start, s.aux)
         if (held) wet = chopHolds(wet, start, len, s, i + 1, held)
@@ -332,17 +442,13 @@ export function render(s: Score) {
         )
       if (j === 0 || rolled || a === 'upper') {
         const dur = (rolled || a === 'upper' ? part : count) * top * shorten
-        write('upper', roll ?? z.upper, start, dur, gain, a === 'drag')
+        const segment =
+          roll && drawn && j ? upperSlice(make(base.upper.length, start).upper, sr, v.pump, repeats) : roll
+        write('upper', segment ?? z.upper, start, dur, gain, a === 'drag')
       }
     }
     if (kickBus) {
-      const delta = joint ? driveDelta(kickBus, v, sr) : new Float32Array(count)
-      if (pressure) {
-        if (joint) for (let j = 0; j < count; j++) kickBus[j] += delta[j]
-        const packed = pressureDelta(kickBus, pressure, v.color === 'zaag' ? 1.19 : 0.98, v.oversample)
-        for (let j = 0; j < count; j++) delta[j] += packed[j]
-      }
-      for (let j = 0; j < count; j++) delta[j] *= Math.min(1, j / (sr * 0.001), (count - 1 - j) / (sr * 0.004))
+      const delta = busDelta(kickBus, v, sr, pressure, drive, mix)
       copyInto(
         dry.bus,
         delta,

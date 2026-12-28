@@ -1,4 +1,5 @@
 import { beater, recess } from './punch.ts'
+import { driveInk, inkSamples, type InkSpan } from './lanes.ts'
 import { surgeVoice, type LeadStep } from './surge.ts'
 import { driveDelta, type Drive } from './grind.ts'
 import { Resonance } from './resonance.ts'
@@ -66,6 +67,7 @@ export type Strike = {
   upperPitch?: number
   lead?: LeadStep[]
   gestures?: GestureSpan[]
+  ink?: InkSpan[]
   bindCurve?: Float32Array
   seed: number
 }
@@ -199,7 +201,10 @@ export function synthesize(v: Voice, p: Strike): Hit {
   const depth = v.formant ?? 1
   if (!(depth >= 0 && depth <= 1)) throw new RangeError('Invalid formant depth')
   const original = p.gestures?.filter(
-    ({ gesture }) =>
+    ({ gesture, ink }) =>
+      ink?.lanes.resonance ||
+      ink?.lanes.grit ||
+      ink?.lanes.articulation ||
       gesture.articulation.some((x) => x !== 0) ||
       gesture.resonance.some((x) => x !== 0.5) ||
       gesture.grit.some((x) => x !== 0.5),
@@ -245,6 +250,11 @@ export function synthesize(v: Voice, p: Strike): Hit {
   })
   const normalized = 1 / Math.max(n - 1, 1)
   const contourRate = v.curveMs ? 1000 / (v.curveMs * sr) : normalized
+  // A drawn opening owns just its beat. On other beats continue the
+  // original strike-wide contour without resetting its clock.
+  const local = inkSamples(p.ink, 'contour', n, -1)
+  const openingAt = (i: number) =>
+    local && local[i] >= 0 ? local[i] : contour(v.curve, Math.min(1, i * contourRate))
   const clickLength = (v.clickMs * sr) / 1000
   const backFade = Math.min(n * 0.16, sr * 0.007)
   const gains = new Float64Array(GROUPS),
@@ -280,7 +290,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
   for (let i = 0; i < n; i++) {
     const t = i / sr
     const pos = i * normalized
-    const shape = (contour(v.curve, Math.min(1, i * contourRate)) - 0.5) * v.motion
+    const shape = (openingAt(i) - 0.5) * v.motion
     const originalOpening = moving ? shape + 0.5 : 0.5
     const opening = moving ? shape * depth + 0.5 : 0.5
     const step = i / beatFrames
@@ -505,30 +515,31 @@ export function synthesize(v: Voice, p: Strike): Hit {
   // The independent drive uses a zero-phase filter. Edit after that stage
   // to keep its filter tails from bleeding across the gesture boundaries.
   // Joint drive must instead receive the complete performed upper.
-  if (joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr)
+  if (joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr, depth)
   if (joint) fray?.mix(upper, v.fray, backFade)
   if (joint && binding) bind(upper, binding, sr, torn, v.bind, p.bindCurve)
   if (joint && v.punch) recess(upper, sr, beatFrames, v.punch)
-  if (v.routing !== 'dry' && v.mix) {
+  const curves = driveInk(p.ink, n, v)
+  if (v.routing !== 'dry' && (v.mix || curves?.mix)) {
     if (joint) for (let i = 0; i < n; i++) bus[i] = front[i] + body[i] + upper[i]
     // Use the internal oscillator, before the sequencer's independent
     // body gate. A hollow hit can still have the same ripped surface.
     const key = !joint && v.coupling ? body.map((x) => x * v.coupling * 0.58) : undefined
-    const fx = driveDelta(joint ? bus : upper, v, sr, key)
+    const fx = driveDelta(joint ? bus : upper, v, sr, key, curves)
     for (let i = 0; i < n; i++) {
       const trim = smooth(i / (sr * 0.0008)) * smooth((n - 1 - i) / backFade)
       if (joint) bus[i] = fx[i] * trim
       else upper[i] += fx[i] * trim
     }
   }
-  if (!joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr)
+  if (!joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr, depth)
   if (!joint) fray?.mix(upper, v.fray, backFade)
   if (!joint && binding) bind(upper, binding, sr, torn, v.bind, p.bindCurve)
   // Level is a listening control. Keep filtering and shaping exactly as in a
   // flat pass, then apply a playback envelope instead of modulating the drive.
   if (v.mode === 'level') {
     for (let i = 0; i < n; i++) {
-      const scale = 1 + 0.91 * (contour(v.curve, Math.min(1, i * contourRate)) - 0.5) * v.motion
+      const scale = 1 + 0.91 * (openingAt(i) - 0.5) * v.motion
       upper[i] *= scale
     }
   }

@@ -1,3 +1,5 @@
+import type { DriveInk } from './lanes.ts'
+
 /** Offline, delay-compensated nonlinear stage. No gain normalisation or clipping of the dry path. */
 export type Drive = {
   drive: number
@@ -59,7 +61,13 @@ function changeRate(x: Float32Array, up: boolean, h: Float64Array) {
 // A second, optional knee after the three gated kick layers meet. Only
 // return the difference: this lets the mixer keep the front, low and
 // upper on their original stems. A zero sample never wakes up a cut tail.
-export function pressureDelta(x: Float32Array, amount: number, limit: number, factor: number) {
+export function pressureDelta(
+  x: Float32Array,
+  amount: number,
+  limit: number,
+  factor: number,
+  mix?: Float32Array,
+) {
   const taps = kernel(16)
   let hi = factor === 1 ? x.slice() : x
   for (let r = 1; r < factor; r *= 2) hi = changeRate(hi, true, taps)
@@ -67,7 +75,8 @@ export function pressureDelta(x: Float32Array, amount: number, limit: number, fa
     room = limit - knee
   for (let i = 0; i < hi.length; i++) {
     const a = Math.abs(hi[i]) - knee
-    hi[i] = a > 0 ? Math.sign(hi[i]) * amount * (room * Math.tanh(a / room) - a) : 0
+    const depth = mix ? amount * Math.min(1, 2 * control(mix, i / factor)) : amount
+    hi[i] = a > 0 ? Math.sign(hi[i]) * depth * (room * Math.tanh(a / room) - a) : 0
   }
   for (let r = factor; r > 1; r /= 2) hi = changeRate(hi, false, taps)
   for (let k = 0; k < x.length; k++) if (x[k] === 0) hi[k] = 0
@@ -79,22 +88,40 @@ function knee(x: number) {
   return (x * (27 + x * x)) / (27 + 9 * x * x)
 }
 
+// Interpolate parameters at the waveshaper rate, on the original clock.
+// In particular, do not feed staircase bias into an asymmetric fold.
+function control(curve: Float32Array, frame: number) {
+  const k = Math.floor(frame)
+  return k + 1 < curve.length ? curve[k] + (curve[k + 1] - curve[k]) * (frame - k) : curve[k]
+}
+
 /** Standalone waveshaper. Extra controls let scripts/alias.ts compare interpolation kernels. */
-export function shape(x: Float32Array, v: Drive, factor: number = v.oversample, half = 24) {
+export function shape(x: Float32Array, v: Drive, factor: number = v.oversample, half = 24, ink?: DriveInk) {
   if (![1, 2, 4, 8, 16, 32].includes(factor)) throw new RangeError('Unsupported oversampling factor')
   const h = kernel(half)
   let y = factor === 1 ? x.slice() : x
   for (let r = 1; r < factor; r *= 2) y = changeRate(y, true, h)
-  const gain = 2.8 * Math.pow(10, v.drive * 0.98)
-  const bias = (v.bias - 0.5) * 1.55
-  const zero = knee(bias)
-  const fold = v.fold * 0.72
-  const foldZero = Math.sin(bias)
+  let gain = 2.8 * Math.pow(10, v.drive * 0.98)
+  let bias = (v.bias - 0.5) * 1.55
+  let zero = knee(bias)
+  let folding = v.fold
+  let foldZero = Math.sin(bias)
   const scale = v.routing === 'joint' ? 0.51 : 0.23
   for (let i = 0; i < y.length; i++) {
+    if (ink) {
+      const frame = i / factor
+      if (ink.drive) gain = 2.8 * Math.pow(10, control(ink.drive, frame) * 0.98)
+      if (ink.fold) folding = control(ink.fold, frame)
+      if (ink.bias) {
+        bias = (control(ink.bias, frame) - 0.5) * 1.55
+        zero = knee(bias)
+        foldZero = Math.sin(bias)
+      }
+    }
+    const fold = folding * 0.72
     const input = y[i] * gain
     const saturated = knee(Math.max(-3, Math.min(3, input + bias))) - zero
-    const folded = fold ? Math.sin(input * (1 + v.fold) + bias) - foldZero : 0
+    const folded = fold ? Math.sin(input * (1 + folding) + bias) - foldZero : 0
     y[i] = scale * (saturated + fold * (folded - saturated))
   }
   for (let r = factor; r > 1; r /= 2) y = changeRate(y, false, h)
@@ -139,8 +166,8 @@ function bandpass(x: Float32Array, sr: number) {
 }
 
 /** Return only the effect difference. The caller keeps its unmodified source. */
-export function driveDelta(x: Float32Array, v: Drive, sr: number, carrier?: Float32Array) {
-  if (!v.mix || v.routing === 'dry') return new Float32Array(x.length)
+export function driveDelta(x: Float32Array, v: Drive, sr: number, carrier?: Float32Array, ink?: DriveInk) {
+  if ((!v.mix && !ink?.mix) || v.routing === 'dry') return new Float32Array(x.length)
   if (carrier && carrier.length !== x.length)
     throw new RangeError('Drive carrier must align with the selected signal')
   const local = v.routing === 'band'
@@ -151,13 +178,13 @@ export function driveDelta(x: Float32Array, v: Drive, sr: number, carrier?: Floa
   // F(x + k) - F(k) leaves the cross-products without printing the
   // distorted body into the top. Both passes use identical FIR stages.
   if (carrier) for (let i = 0; i < input.length; i++) input[i] += carrier[i]
-  const y = shape(input, v)
+  const y = shape(input, v, v.oversample, 24, ink)
   if (carrier) {
-    const floor = shape(carrier, v)
+    const floor = shape(carrier, v, v.oversample, 24, ink)
     for (let i = 0; i < y.length; i++) y[i] -= floor[i]
   }
   shelf(y, v.air, 3500, sr)
-  for (let i = 0; i < x.length; i++) y[i] = v.mix * (y[i] - selected[i])
+  for (let i = 0; i < x.length; i++) y[i] = (ink?.mix?.[i] ?? v.mix) * (y[i] - selected[i])
   // Re-confine intermodulation products after processing, without refiltering the dry path.
   if (local) bandpass(y, sr)
   else filter(y, v.routing === 'joint' ? 16 : 165, sr, true)

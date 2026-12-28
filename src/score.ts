@@ -1,5 +1,6 @@
+import { validateLanes, type HitLanes } from './lanes.ts'
 import { defaultAux, type Aux } from './upperFx.ts'
-import { trimDepth, type BindPoint } from './automation.ts'
+import { depthAt, trimDepth, type BindPoint } from './automation.ts'
 import { defaultVoice, extension, type Voice } from './voice.ts'
 import type { Gesture } from './gesture.ts'
 export type { Gesture } from './gesture.ts'
@@ -42,6 +43,7 @@ export type Hit = {
   diction: number
   chop: number
   gesture: Gesture | null
+  lanes?: HitLanes
   pinAttack: boolean
   curve: number[] | null
   seed: number
@@ -406,9 +408,24 @@ export function curveFor(v: Voice, h: Hit) {
   if (['plain', 'cut', 'double', 'front'].includes(h.action)) return curves.plain
   return curves[h.action] || v.curve
 }
+export const maxBars = 64
+export const validBars = (n: number) => n === 1 || n === 2 || (n >= 4 && n <= maxBars && n % 4 === 0)
 export function resize(s: Score, bars: number) {
-  if (s.bind) s.bind = trimDepth(s.bind, 4 * bars)
+  if (!validBars(bars)) throw Error('Choose 1, 2 or a multiple of 4 up to 64 bars')
   const old = s.hits.length
+  if (s.bind) {
+    const next = 4 * bars
+    if (next <= old) s.bind = trimDepth(s.bind, next)
+    else {
+      const prior = s.bind
+      const repeated = prior.slice()
+      for (let i = old; i < next; i += old) {
+        if (repeated.at(-1)!.beat < i) repeated.push({ beat: i, value: depthAt(prior, old) })
+        for (const p of prior) if (p.beat > 0) repeated.push({ ...p, beat: p.beat + i })
+      }
+      s.bind = trimDepth(repeated, next)
+    }
+  }
   s.hits = Array.from({ length: 4 * bars }, (_, i) =>
     i < old ? s.hits[i] : { ...structuredClone(s.hits[i % old]), id: 'h' + i },
   )
@@ -510,7 +527,7 @@ export function validate(s: Score) {
   shape(s.levels, d.levels, 'levels')
   lanes.forEach((l) => num(s.levels[l], 0, 2, 'mix'))
   assertRule(Array.isArray(s.hits), 'events')
-  one(s.hits.length, [4, 8, 16, 32, 64], 'beats')
+  assertRule(validBars(s.hits.length / 4), 'beats')
   if (Object.hasOwn(s, 'bind')) {
     assertRule(Array.isArray(s.bind) && s.bind.length > 0 && s.bind.length <= s.hits.length + 1, 'Bind points')
     let previous = -1
@@ -621,7 +638,12 @@ export function validate(s: Score) {
       if (!Object.hasOwn(h, 'gesture')) h.gesture = null
       if (!Object.hasOwn(h, 'pinAttack')) h.pinAttack = false
     }
-    shape(h, hit(i), 'event')
+    const fields = hit(i)
+    if (h && Object.hasOwn(h, 'lanes')) {
+      validateLanes(h.lanes)
+      fields.lanes = {}
+    }
+    shape(h, fields, 'event')
     if (h.gesture !== null) {
       const pitch = h.gesture && Object.hasOwn(h.gesture, 'pitch')
       shape(

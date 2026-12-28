@@ -1,4 +1,5 @@
-import type { GestureSpan } from './gesture.ts'
+import { joinsGesture, type GestureSpan } from './gesture.ts'
+import { inkAt } from './lanes.ts'
 import { shape } from './grind.ts'
 
 function ease(x: number) {
@@ -25,7 +26,10 @@ export class Fray {
     // Carry the consonant through articulation troughs. The gesture still
     // determines where it frays and where the briefly swallowed sound sits.
     if (spans)
-      for (const { start, end, repeats, gesture } of spans) {
+      for (const [j, span] of spans.entries()) {
+        const { start, end, repeats, gesture, ink } = span
+        const linkedLeft = joinsGesture(spans[j - 1], span)
+        const linkedRight = joinsGesture(span, spans[j + 1])
         const n = end - start
         if (n < 2) continue
         for (let i = Math.max(0, start); i < Math.min(end, length); i++) {
@@ -34,12 +38,16 @@ export class Fray {
             f = ease(3 * pos - k)
           const phase = (((i - start) * repeats) / n) % 1
           const open = ease(phase / 0.07) * ease((0.76 - phase) / 0.41)
-          const edge = ease(Math.min(i - start, end - i - 1) / (sr * 0.004))
+          const edge = ease(
+            Math.min(linkedLeft ? Infinity : i - start, linkedRight ? Infinity : end - i - 1) / (sr * 0.004),
+          )
+          const grit = ink?.lanes.grit ? inkAt(ink, 'grit', i) : point(gesture.grit, k, f)
+          const resonance = ink?.lanes.resonance ? inkAt(ink, 'resonance', i) : point(gesture.resonance, k, f)
+          const articulation = ink?.lanes.articulation
+            ? inkAt(ink, 'articulation', i)
+            : point(gesture.articulation, k, f)
           this.level[i] +=
-            edge *
-            (0.64 * (point(gesture.grit, k, f) - 0.5) +
-              0.23 * (point(gesture.resonance, k, f) - 0.5) +
-              point(gesture.articulation, k, f) * (0.5 * open - 0.27))
+            edge * (0.64 * (grit - 0.5) + 0.23 * (resonance - 0.5) + articulation * (0.5 * open - 0.27))
         }
       }
   }

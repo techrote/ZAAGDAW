@@ -155,7 +155,7 @@ export function opts(labels: string[] | Record<string, string>, selected: unknow
     )
     .join('')
 }
-export const pad = (n: number) => ('0' + n).slice(-2)
+export const pad = (n: number) => String(n).padStart(2, '0')
 export function note(m: number) {
   return 'C Db D Eb E F Gb G Ab A Bb B'.split(' ')[m % 12] + (Math.floor(m / 12) - 1)
 }
@@ -234,7 +234,7 @@ export function knob(path: string, name: string, val: number, lo = 0, hi = 1, st
     step +
     '" value="' +
     val +
-    '"></div><output>' +
+    '"></div><output title="Click to type a value">' +
     showValue(val, unit) +
     '</output></div>'
   )
@@ -243,7 +243,7 @@ export function param(path: string, label: string, value: number, min = 0, max =
   return (
     '<label class="param"><span>' +
     label +
-    '</span><output>' +
+    '</span><output title="Click to type a value">' +
     showValue(value, unit) +
     '</output><input type="range" aria-label="' +
     label +

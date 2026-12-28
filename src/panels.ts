@@ -1,3 +1,5 @@
+import { actionBanner, automationStrip, blockRail, dragTools, stepTag } from './studio.ts'
+import type { DragMode } from './arrangement.ts'
 import { bindEditor } from './bindEditor.ts'
 import { btn, icon, knob, param, select, pad, note, esc, opts, t, type Icon } from './design.ts'
 import { neutralGesture, type Gesture } from './gesture.ts'
@@ -65,7 +67,11 @@ export type UI = {
   scope: 'patch' | 'hit' | keyof Gesture
   monitor: string
   part: number
-  range: 'scene' | 'bar' | 'hit'
+  range: 'scene' | 'block' | 'bar' | 'hit'
+  focus: boolean
+  drawing: boolean
+  palette: boolean
+  dragMode: DragMode
   blind: boolean
   trial: string
   compare: boolean
@@ -73,11 +79,21 @@ export type UI = {
   character: boolean
 }
 export function nav(ui: UI) {
-  return Object.entries(pages)
-    .map(([id, [label, ic]]) =>
-      btn('tab:' + id, '<span>' + label + '</span>', ic, ui.page === id ? 'active' : ''),
-    )
-    .join('')
+  const items = Object.entries(pages).map(([id, [label, ic]]) =>
+    btn('tab:' + id, '<span>' + label + '</span>', ic, ui.page === id ? 'active' : ''),
+  )
+  const small = ui.focus && (ui.page === 'voice' || ui.page === 'drive')
+  return (
+    items.slice(0, 2).join('') +
+    btn(
+      'focus',
+      small ? 'More' : 'Focus',
+      'Menu',
+      small ? 'focused' : '',
+      small ? 'Show supporting panels' : 'Focus on Voice and Drive',
+    ) +
+    (small ? '' : items.slice(2).join(''))
+  )
 }
 export function chartValues(s: Score, ui: UI) {
   const h = s.hits[ui.i]
@@ -219,7 +235,8 @@ export function panels(s: Score, ui: UI, r?: Render) {
                     ? 'This step has a local shape. Edit This hit or select Drawn turn to follow the shared curve.'
                     : 'Drag a point to shape the shared voice. Plain hits keep a flat contour.'
                   : 'Draw a local variation. The other hits keep their shape.') +
-            '</p>',
+            '</p>' +
+            actionBanner(s, ui),
           'contour',
         ) +
         card(
@@ -335,7 +352,11 @@ export function panels(s: Score, ui: UI, r?: Render) {
             '</div>',
         ) +
         card(
-          title('Signal path', '', 'Waypoints') +
+          title(
+            'Signal path',
+            '<span class="eyebrow">' + (h.source === 'patch' ? 'SHARED DRIVE' : 'LOCAL SOURCE') + '</span>',
+            'Waypoints',
+          ) +
             '<div class="path">' +
             [
               'Front + body',
@@ -357,8 +378,28 @@ export function panels(s: Score, ui: UI, r?: Render) {
               .join('') +
             '</div>' +
             vk('pressure', 'Kick pressure') +
-            '<p class="foot">Pressure eases peaks where the kick layers meet. Its difference is on Joint FX. Dry or zero Wet bypasses it.</p>' +
-            '<p class="foot">Body coupling biases the shaper with the low oscillator, then subtracts the shaped low. The body stays clean. Joint prints its own difference lane. Explicit per-hit sources keep their settings.</p>',
+            '<p class="foot">' +
+            (v.routing === 'dry'
+              ? 'Enable a drive route to hear the envelopes.'
+              : v.routing === 'joint'
+                ? 'Joint shapes the combined kick. Pressure tames its peaks.'
+                : 'Coupling uses the low to shape the grind and leaves the body intact.') +
+            '</p>' +
+            '<div class="drive-draw"><span>Draw on beat ' +
+            pad(ui.i + 1) +
+            '</span>' +
+            (['drive', 'fold', 'bias', 'mix'] as const)
+              .map((k, i) =>
+                btn(
+                  'editLane:' + k,
+                  ['Drive', 'Fold', 'Bias', 'Wet'][i],
+                  'Activity',
+                  h.lanes?.[k] ? 'on' : '',
+                  'Draw a local override for this control',
+                ),
+              )
+              .join('') +
+            '</div>',
         ) +
         '</div>' +
         card(
@@ -726,8 +767,7 @@ export function sequencer(s: Score, ui: UI) {
     )
   const h = s.hits[ui.i],
     k = 'hits.' + ui.i + '.',
-    page = ui.i >> 4,
-    count = s.hits.length / 4
+    page = ui.i >> 4
   const block = s.hits.slice(page * 16, page * 16 + 16)
   const grid = block
     .map((x, j) => {
@@ -744,6 +784,7 @@ export function sequencer(s: Score, ui: UI) {
             ' · ' +
             actions[x.action] +
             (x.gesture ? ' · Gesture' : '') +
+            (x.lanes ? ' · Drawn ' + Object.keys(x.lanes).join(', ') : '') +
             (x.pinAttack ? ' · Pinned attack' : ''),
         ) +
         ' class="step ' +
@@ -752,11 +793,7 @@ export function sequencer(s: Score, ui: UI) {
         (s.fill.land === i ? 'landing' : '') +
         '"><span>' +
         pad(i + 1) +
-        (x.pinAttack
-          ? '<strong class="attack-mark">▲</strong>'
-          : x.gesture
-            ? '<strong class="gesture-mark">∿</strong>'
-            : '') +
+        (x.pinAttack ? '<strong class="attack-mark">▲</strong>' : stepTag(x)) +
         (x.locked ? icon('LockKeyhole', 11) : x.source !== 'patch' ? esc(x.source[0].toUpperCase()) : '') +
         '</span><canvas id="hit-' +
         i +
@@ -793,26 +830,23 @@ export function sequencer(s: Score, ui: UI) {
       '</b><i></i></button>'
     )
   }).join('')
-  const pages = Array.from({ length: Math.ceil(count / 4) }, (_, j) =>
-    b('page:' + j, 4 * j + 1 + '–' + Math.min(4 * j + 4, count), page === j),
-  ).join('')
-  const limits =
-    '<select id="bars" aria-label="Scene length">' +
-    opts({ '1': '1 bar', '2': '2 bars', '4': '4 bars', '8': '8 bars', '16': '16 bars' }, count) +
-    '</select>'
   return card(
     title(
       'Sequence',
-      limits +
-        (count > 4 ? '<div class="segments">' + pages + '</div>' : '') +
+      (ui.drawing && (ui.page === 'voice' || ui.page === 'drive')
+        ? '<span class="draw-across">Draw below · Shift for a ramp</span>'
+        : '') +
+        dragTools(ui) +
         '<div class="segments">' +
-        b('range:scene', 'Scene', ui.range === 'scene') +
+        b('range:scene', 'All', ui.range === 'scene') +
+        b('range:block', '4 bars', ui.range === 'block') +
         b('range:bar', 'Bar', ui.range === 'bar') +
         b('range:hit', 'Hit', ui.range === 'hit') +
         '</div>' +
         btn('trick:surprise', 'Swerve', 'Shuffle', '', 'Change the variation window'),
       'PanelTop',
     ) +
+      blockRail(s, ui) +
       '<div id="overview"><canvas id="overviewWave"></canvas><i id="playline"></i></div>' +
       '<div class="timeline" style="--bar-count:' +
       block.length / 4 +
@@ -822,7 +856,9 @@ export function sequencer(s: Score, ui: UI) {
       block.length +
       '">' +
       grid +
-      '</div></div>' +
+      '</div>' +
+      automationStrip(s, ui, block) +
+      '</div>' +
       '<div class="editstrip"><div class="hitbadge"><small>HIT</small><b>' +
       pad(ui.i + 1) +
       '</b></div>' +

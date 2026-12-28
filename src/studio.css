@@ -1,0 +1,653 @@
+main.composer #panel {
+  display: contents;
+}
+main.composer #panel > * {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+}
+main.composer #panel > .bindLane,
+main.composer #panel > .auxCard {
+  grid-row: 4;
+  margin-top: 0;
+}
+main.composer .seq {
+  grid-row: 3;
+  grid-column: 1;
+}
+main.composer .path {
+  gap: 4px;
+  margin-bottom: 10px;
+}
+main.composer .path div {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+main.composer .knobs.drive {
+  padding-block: 14px;
+  gap: 14px 10px;
+}
+.drive-draw {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+.drive-draw span {
+  font: 11px var(--mono);
+  color: var(--mint);
+  width: 100%;
+}
+.drive-draw button {
+  flex: 1;
+  min-height: 27px;
+  font-size: 11px;
+  padding: 4px 6px;
+}
+.drive-draw button.on {
+  background: #213f39;
+  border-color: #456e60;
+  color: var(--mint);
+}
+.drive-draw svg {
+  width: 13px;
+  height: 13px;
+}
+.param output,
+.knob output {
+  cursor: text;
+}
+.param output:hover,
+.knob output:hover {
+  color: var(--mint);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+output input.precise[type='number']:not([type='range']):not([type='checkbox']) {
+  padding: 0 4px;
+  height: 18px;
+  width: 58px;
+  font: 12px var(--mono);
+  color: var(--mint);
+  border-color: var(--mint);
+}
+input.precise::-webkit-inner-spin-button {
+  appearance: none;
+}
+.draw-across {
+  font-size: 11px;
+  color: var(--muted);
+}
+main.composer .motion-row {
+  touch-action: none;
+  user-select: none;
+}
+main.composer .mini-lane {
+  cursor: crosshair;
+}
+main.composer .mini-lane svg {
+  height: 40px;
+  pointer-events: none;
+}
+@media (max-width: 1230px) {
+  .draw-across {
+    display: none;
+  }
+}
+@media (max-width: 1390px) {
+  .draw-across {
+    max-width: 110px;
+    line-height: 1.2;
+  }
+}
+nav [data-do='focus'] {
+  height: 36px;
+  font-size: 11px;
+  gap: 3px;
+  flex-direction: row;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 4px;
+}
+nav [data-do='focus'] svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 990px) {
+  nav [data-do='focus'] {
+    order: 9;
+  }
+}
+@media (max-height: 850px) and (min-width: 1060px) {
+  main.composer .knobs .dial {
+    height: 45px;
+  }
+  main.composer .engine .knobs {
+    padding-block: 6px;
+  }
+  main.composer .scope {
+    min-height: 136px;
+  }
+  main.composer .card .heading {
+    margin-bottom: 6px;
+  }
+  main.composer .engine .color {
+    min-height: 34px;
+  }
+  main.composer .path div {
+    padding-block: 4px;
+  }
+  main.composer .seq #overview {
+    height: 19px;
+  }
+}
+@media (max-width: 780px) {
+  .drive-draw button {
+    padding-inline: 4px;
+  }
+}
+/* Voice and Drive share the same beat selection, palette and arrangement. */
+main.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto;
+  align-content: start;
+  gap: 12px;
+  padding: 14px 18px;
+}
+main.composer > * {
+  min-width: 0;
+}
+main.composer.expanded {
+  grid-template-columns: minmax(0, 1fr) 212px;
+}
+main.composer > .stamp-palette {
+  grid-row: 1/5;
+  grid-column: 2;
+  align-self: start;
+}
+.studio-bar,
+.beat-ledger,
+.lane-tags,
+.drag-modes,
+.arranger,
+.block-strip,
+.block-tools,
+.local-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.studio-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.studio-bar .beat-ledger {
+  flex: 1 1 160px;
+  padding-left: 8px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.beat-ledger b,
+.drag-modes > span {
+  font: 11px var(--mono);
+  color: var(--mint);
+  letter-spacing: 0.03em;
+}
+.beat-ledger > span {
+  font-size: 12px;
+  color: #bcc7c5;
+}
+.lane-tags {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.lane-tag {
+  border-color: #335a50;
+  color: var(--mint);
+  background: #203b34;
+  padding: 3px 6px;
+  min-height: 23px;
+  font-size: 11px;
+}
+.studio-bar .segments button {
+  padding-inline: 13px;
+  font-size: 13px;
+}
+.studio-bar .segments .on {
+  color: var(--ink);
+  background: #433026;
+  box-shadow: inset 0 0 0 1px #875336;
+}
+.studio-bar .segments .on svg {
+  color: var(--accent);
+}
+.studio-bar [data-do='palette'].on {
+  background: #20362f;
+  color: var(--mint);
+  border-color: #41695e;
+}
+.local-warning,
+.shape-link {
+  margin-top: 8px;
+  color: var(--mint);
+  font-size: 12px;
+}
+.local-warning button,
+.shape-link button {
+  min-height: 24px;
+  font-size: 11px;
+}
+.seq .heading {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.seq .heading > .inline {
+  flex: auto;
+  justify-content: flex-end;
+}
+.drag-modes {
+  margin-right: auto;
+  padding-left: 12px;
+}
+.drag-modes > span {
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.drag-modes > small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.arranger {
+  margin: 3px 0 9px;
+  gap: 10px;
+}
+.block-strip {
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 5px;
+  scrollbar-color: #485151 #1b1f1f;
+}
+.phrase-block {
+  display: flex;
+  gap: 7px;
+  padding: 6px 9px;
+  min-height: 34px;
+  flex: none;
+  cursor: grab;
+  background: #171a1a;
+}
+.phrase-block b {
+  font: 11px var(--mono);
+  color: #b7c0be;
+}
+.phrase-block > span {
+  display: flex;
+  gap: 1px;
+  align-items: end;
+  height: 14px;
+}
+.phrase-block i {
+  width: 3px;
+  height: 9px;
+  background: #818f8b;
+  border-radius: 1px;
+}
+.phrase-block i:nth-child(4n + 1) {
+  height: 13px;
+}
+.phrase-block i:nth-child(4n) {
+  margin-right: 2px;
+}
+.phrase-block i.silent {
+  height: 2px;
+  background: #565e5c;
+}
+.phrase-block i.custom {
+  height: 13px;
+  background: var(--mint);
+}
+.phrase-block i.tied {
+  height: 5px;
+}
+.phrase-block.chosen {
+  background: #32251f;
+  border-color: #ab5936;
+}
+.phrase-block.chosen b {
+  color: #ff9b6e;
+}
+.phrase-block.chosen i:not(.custom, .silent) {
+  background: #ef8557;
+}
+.phrase-block.is-playing {
+  box-shadow: inset 0 -2px 0 var(--mint);
+}
+.block-tools {
+  flex: none;
+  gap: 6px;
+}
+.block-tools button {
+  font-size: 12px;
+}
+.step {
+  cursor: grab;
+}
+.step:active,
+.phrase-block:active {
+  cursor: grabbing;
+}
+.step[data-palette-target],
+.step[data-drop],
+.phrase-block[data-drop] {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+  background: #24453e;
+  color: #fff;
+}
+.step[data-palette-target='locked'],
+.step[data-drop='locked'],
+.phrase-block[data-drop='locked'] {
+  outline-color: #ff7666;
+  background: #522a25;
+}
+.step[data-drop]::before,
+.phrase-block[data-drop]::before {
+  content: attr(data-drop);
+  position: absolute;
+  z-index: 3;
+  background: var(--mint);
+  color: #0d1a15;
+  border-radius: 3px;
+  padding: 3px;
+  align-self: center;
+  font-size: 10px;
+}
+.step [class='ink-count'] {
+  font: 10px var(--mono);
+  color: var(--mint);
+}
+.step.selected .ink-count {
+  color: #15251f;
+}
+.motion-row {
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+.mini-lane {
+  border-radius: 4px;
+  min-height: 24px;
+  padding: 1px;
+  min-width: 0;
+  background: #181c1c;
+  border: 1px solid #313939;
+}
+.mini-lane svg {
+  height: 24px;
+  width: 100%;
+  pointer-events: none;
+}
+.mini-lane path {
+  fill: none;
+  stroke: #74817f;
+  stroke-width: 1.4;
+  stroke-dasharray: 3 2;
+}
+.mini-lane rect {
+  fill: rgba(254, 137, 85, 0.25);
+}
+.mini-lane.drawn {
+  background: #19322d;
+  border-color: #2c5349;
+}
+.mini-lane.local path {
+  stroke: #ffc093;
+  stroke-dasharray: none;
+}
+.mini-lane.drawn path {
+  stroke: var(--mint);
+  stroke-width: 1.7;
+  stroke-dasharray: none;
+}
+.mini-lane.current {
+  border-color: var(--accent);
+}
+main.composer .card {
+  padding: 14px 16px;
+}
+main.composer .heading {
+  margin-bottom: 10px;
+}
+main.composer .scope {
+  min-height: 158px;
+}
+main.composer .two {
+  gap: 12px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(365px, 1fr);
+}
+main.composer .engine-bottom,
+.composer .presets {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+main.composer .engine-bottom button {
+  font-size: 11px;
+  padding: 5px 7px;
+}
+main.composer .presets {
+  padding-block: 10px;
+}
+main.composer .presets button,
+.composer .segments button {
+  padding-inline: 9px;
+  font-size: 12px;
+}
+main.composer .engine .knobs {
+  padding: 12px 0;
+}
+main.composer .step {
+  padding: 5px 6px;
+  gap: 4px;
+}
+main.composer .step canvas {
+  height: 24px;
+}
+main.composer .editstrip {
+  gap: 12px;
+}
+main.composer .seq {
+  padding-block: 12px;
+}
+main.composer .bindLane,
+main.composer .auxCard {
+  margin-top: 10px;
+}
+main.composer .bindLane {
+  padding-block: 10px;
+}
+main.composer .engines {
+  min-width: 0;
+}
+.composer .heading h2 {
+  font-size: 16px;
+}
+nav [data-do='tab:drive'] {
+  margin-bottom: 13px;
+}
+nav button:nth-child(n + 3):not(.active) {
+  color: #96a09e;
+}
+@media (max-width: 1460px) {
+  .drag-modes > small {
+    display: none;
+  }
+  main.composer.expanded .editstrip {
+    gap: 8px;
+    grid-template-columns: auto minmax(105px, 1fr) minmax(82px, 1fr) repeat(5, minmax(68px, 1fr)) auto;
+  }
+  main.composer .hitbadge {
+    padding-right: 10px;
+  }
+  main.composer.expanded .presets button {
+    font-size: 11px;
+    padding-inline: 7px;
+  }
+  main.composer.expanded .engine-bottom svg {
+    display: none;
+  }
+  main.composer.expanded .contour .heading {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+@media (max-width: 1280px) {
+  main.composer {
+    padding-inline: 12px;
+    gap: 10px;
+  }
+  main.composer.expanded {
+    grid-template-columns: minmax(0, 1fr) 193px;
+  }
+  main.composer.expanded .two {
+    grid-template-columns: minmax(0, 1.32fr) minmax(345px, 1fr);
+    gap: 10px;
+  }
+  main.composer.expanded .card {
+    padding: 12px;
+  }
+  .drag-modes {
+    padding-left: 0;
+    gap: 5px;
+  }
+  main.composer.expanded .under {
+    gap: 10px;
+  }
+  .composer .presets button,
+  .composer .segments button {
+    font-size: 11px;
+    padding-inline: 7px;
+  }
+  main.composer.expanded .editstrip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  main.composer .step {
+    padding-inline: 4px;
+  }
+  .motion-row,
+  .steps {
+    gap: 5px;
+  }
+  .composer .seq .heading > .inline {
+    gap: 6px;
+  }
+}
+@media (max-width: 1100px) {
+  main.composer.expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  main.composer > .stamp-palette {
+    grid-row: 5;
+    grid-column: 1;
+  }
+  main.composer.expanded .editstrip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .studio-bar .beat-ledger {
+    flex-wrap: wrap;
+  }
+  .studio-bar [data-do='palette'].on:after {
+    content: ' ↓';
+  }
+}
+@media (max-width: 990px) {
+  nav [data-do='tab:drive'] {
+    margin-bottom: 0;
+  }
+  .motion-row,
+  .steps {
+    gap: 3px;
+  }
+}
+@media (max-width: 780px) {
+  main.composer.expanded .two,
+  main.composer .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arranger,
+  .studio-bar {
+    flex-wrap: wrap;
+  }
+  .arranger {
+    gap: 6px;
+  }
+  .block-tools {
+    flex-wrap: wrap;
+  }
+  .block-strip {
+    flex-basis: 100%;
+    order: 3;
+  }
+  .studio-bar .beat-ledger {
+    order: 3;
+    flex-basis: 100%;
+    padding: 0;
+  }
+  .studio-bar .mode-switch button {
+    padding-inline: 8px;
+  }
+  main.composer.expanded .editstrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .motion-row,
+  .steps {
+    grid-template-columns: repeat(var(--count), minmax(44px, 1fr));
+    gap: 4px;
+  }
+  .drag-modes {
+    flex-wrap: wrap;
+  }
+  .seq .heading > .inline {
+    justify-content: start;
+  }
+  .composer .card {
+    max-width: 100%;
+  }
+  .composer .engine-bottom {
+    justify-content: start;
+  }
+  main.composer .seq .heading > .inline {
+    gap: 6px;
+  }
+}
+@media (max-width: 460px) {
+  .studio-bar [data-do='palette'] svg,
+  .mode-switch svg {
+    display: none;
+  }
+  main.composer .seq .heading > .inline {
+    justify-content: start;
+  }
+  main.composer .card {
+    padding: 10px;
+  }
+  .block-tools button {
+    padding-inline: 6px;
+  }
+  .block-tools button svg {
+    width: 13px;
+  }
+  .block-tools {
+    gap: 3px;
+  }
+  .arranger #bars {
+    min-width: 0;
+    width: 85px;
+  }
+  .composer .under {
+    gap: 8px;
+  }
+}

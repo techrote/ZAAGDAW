@@ -1,4 +1,5 @@
 import { driveDelta } from './grind.ts'
+import { driveInk, inkAt, type InkSpan } from './lanes.ts'
 import type { Voice, Strike, Hit } from './voice.ts'
 import { bind, bindPhases } from './bind.ts'
 import { neutralGesture, type Gesture } from './gesture.ts'
@@ -10,6 +11,7 @@ export type LeadStep = {
   accent?: number
   repeats: number
   gesture?: Gesture
+  ink?: InkSpan
   chord: number[]
 }
 const tau = 2 * Math.PI
@@ -78,8 +80,12 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
     const note = chord[1]
     return (note * 2 ** Math.round(Math.log2((hz * 3) / note))) / hz
   })
-  const first = notes[0].gesture
-  let pitch = notes[0].note + (first?.pitch?.[0] ?? 0)
+  const startPitch = (step: LeadStep) =>
+    step.note +
+    (step.ink?.lanes.pitch
+      ? 14 * (inkAt(step.ink, 'pitch', step.start) - 0.5)
+      : (step.gesture?.pitch?.[0] ?? 0))
+  let pitch = startPitch(notes[0])
   for (let i = 0; i < n; i++) {
     if (index + 1 < notes.length && i >= notes[index + 1].start) index++
     const step = notes[index],
@@ -88,14 +94,17 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
     const t = i / sr,
       beat = i / beatFrames
     const to = notes[index + 1]
-    const goal = step.note + (g.pitch ? trace(g.pitch, x) : 0)
-    const next = to ? to.note + (to.gesture?.pitch?.[0] ?? 0) : goal
+    const ink = step.ink
+    const goal =
+      step.note + (ink?.lanes.pitch ? 14 * (inkAt(ink, 'pitch', i) - 0.5) : g.pitch ? trace(g.pitch, x) : 0)
+    const next = to ? startPitch(to) : goal
     const glide = ramp((x - 0.88) / 0.12)
     pitch += steer * (goal + (next - goal) * glide - pitch)
     third += steer * 0.15 * (tuning[index] - third)
-    open += steer * (trace(g.resonance, x) - open)
-    grit += steer * (trace(g.grit, x) - grit)
-    chop += steer * (trace(g.articulation, x) - chop)
+    open += steer * ((ink?.lanes.resonance ? inkAt(ink, 'resonance', i) : trace(g.resonance, x)) - open)
+    grit += steer * ((ink?.lanes.grit ? inkAt(ink, 'grit', i) : trace(g.grit, x)) - grit)
+    chop +=
+      steer * ((ink?.lanes.articulation ? inkAt(ink, 'articulation', i) : trace(g.articulation, x)) - chop)
 
     // Rise through the end of the preceding beat. Keep the sub sounding
     // while the rotating upper stack broadens, catches and closes.
@@ -113,7 +122,9 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
           ? 0.84 * crest + 0.29 * swing - 0.57 * cutback + 0.14 * arc
           : 0.39 * crest + 0.67 * swing - 0.49 * cutback + 0.21 * arc) +
       weave * amount * (0.36 * crest - 0.37 * cutback)
-    const curve = trace(v.curve, 0.5 - 0.5 * Math.cos(tau * beat * 0.5))
+    const curve = ink?.lanes.contour
+      ? inkAt(ink, 'contour', i)
+      : trace(v.curve, 0.5 - 0.5 * Math.cos(tau * beat * 0.5))
     const shine = ramp(0.09 + 0.46 * open + 0.34 * lift + 0.51 * flit + 0.25 * v.motion * (curve - 0.5))
     const fade = ramp(i / (0.006 * sr)) * ramp((n - i - 1) / (0.006 * sr))
     const angle = tau * anchor
@@ -253,9 +264,10 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
     flutter = wrap(flutter + step.repeats / Math.max(1, step.end - step.start))
     if (phase) phase[i] = angle
   }
-  if (v.routing !== 'dry' && v.mix) {
+  const curves = driveInk(p.ink, n, v)
+  if (v.routing !== 'dry' && (v.mix || curves?.mix)) {
     if (v.routing === 'joint') for (let i = 0; i < n; i++) bus[i] = body[i] + upper[i]
-    const delta = driveDelta(v.routing === 'joint' ? bus : upper, v, sr)
+    const delta = driveDelta(v.routing === 'joint' ? bus : upper, v, sr, undefined, curves)
     for (let i = 0; i < n; i++) {
       const wet = delta[i] * ramp(i / (sr * 0.003)) * ramp((n - i - 1) / (sr * 0.003))
       if (v.routing === 'joint') bus[i] = wet

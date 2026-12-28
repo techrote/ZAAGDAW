@@ -52,6 +52,9 @@ const html =
   font +
   text('src/style.css') +
   text('src/chain.css') +
+  text('src/ink.css') +
+  text('src/palette.css') +
+  text('src/studio.css') +
   '</style><body><div id="studio"></div><script>' +
   main.replace(/<\/script/gi, '<\\/script') +
   '</script><pre hidden>' +
