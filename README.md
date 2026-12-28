@@ -8,7 +8,27 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 ![The Rubber Choir session, with a four-point opening contour and the final two beats marked Reply and Hollow](docs/studio.png)
 
+## Crosscurrent · 0.8
+
+Choose **Chain → Crosscurrent → Play chain** or open **Open Crosscurrent.html** in the checkout. This [editable 28-bar performance](examples/Crosscurrent.chain.json) puts a short pitch answer over four straight kicks at 192 BPM. A lower formant setting leaves more of the rough edge in the foreground.
+
+- **0:10** · The krach picks up the zaag's phrase. The bass keeps stepping while the pitch of the upper part changes.
+- **0:15** · One low note lasts twelve beats. Edit *Through the undertow* and draw across the green **Bind** lane in **Voice** while the scene plays. Bind moves the rasp in time with the low oscillator. The front and dry body keep their place.
+- **0:22.50** · A false entrance breaks off after three kicks. The low returns at 0:25 and the zaag answers at 0:30.
+
+**Formant depth** reduces the vowel sweep while keeping pitch, grit and articulation available. For a steady Bind value, clear the lane and use the shared slider. Draw a stroke for beat-aligned automation. Right-click a point to remove it, or select a beat and use the controls beside the graph. A held tail follows the scene clock. Explicit per-hit source overrides keep their own patch.
+
+**Drive → Upper FX** sends just the upper layer to two moving delays and a harmoniser. Choose an interval, solo the return and mix it on the **Upper FX** fader. The return respects cuts, pinned landings and carries. The offline mix and stems are mono. An [optional WebRACK adapter](docs/WEBRACK.md) prints a separate stereo TIDAL chorus return from a local stem export.
+
+### Compare a change in Chain
+
+Choose **Compare…** beside the name. Try **Formant depth only** on Undertongue, **Upper FX** on Crosscurrent, or **Tighter kick** to hear a revised patch with the same pattern. **My edit** copies your current chain into a second editable take. Edit either version, then choose **Update scene**. Wait for **Level matched** and switch between versions during playback. The menu offers the full song, whole scenes and loops across their joins.
+
+**Mark beat** saves the position under the playhead. Click the bar number to return. Choose a favourite and use **Notes** for the reason and what still bothers you. **Save A/B** writes both projects and notes into one portable `.takes.json` file. **Open** restores it. **Save chain**, **Export WAV** and **Stems ZIP** use only the selected full take at its written level. **Keep selected** exits comparison for tempo, length or repeat changes. Undo brings both takes back.
+
 ## Undertongue · 0.7
+
+[GitHub release and complete portable pack](https://github.com/techrote/ZAAGDAW/releases/tag/v0.7.0)
 
 Choose **Chain → Undertongue → Play chain** for an original two-minute performance at 168 BPM. The solo zaag hands its rising phrase to the krach, which stretches it across a slower pulse. Later the pluck picks up the phrase in the breakdown. Eleven editable scenes make up the [84-bar project](examples/Undertongue.chain.json).
 
@@ -68,6 +88,8 @@ npm run check
 npm test
 npm run build
 npm run ui:test
+npm run ui:compare
+npm run ui:performance
 npm run render
 npm run songs -- --stems
 npm run audition -- --verify

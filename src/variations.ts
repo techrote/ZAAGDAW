@@ -1,0 +1,62 @@
+import type { Chain } from './chain.ts'
+import type { Takebook } from './takebook.ts'
+
+export const choices = {
+  copy: 'My edit · Copy to B',
+  tight: 'Tighter kick · Less vowel + FX',
+  vowel: 'Formant depth only',
+  effects: 'Upper FX · Off vs on',
+}
+
+export function compare(chain: Chain, mode: string): Takebook {
+  const a = structuredClone(chain),
+    b = structuredClone(chain)
+  const named = (suffix: string) => chain.name.slice(0, 96 - suffix.length) + ' · ' + suffix
+  const fx = chain.scenes.some(({ score: s }) => s.aux.chorus || s.aux.harmony)
+  if (mode === 'effects') {
+    // Preserve the current mix on its original side so an active send
+    // can be compared without replacing its interval or modulation rate.
+    if (fx) a.name = named('FX off')
+    else b.name = named('FX on')
+    for (const { score: s } of (fx ? a : b).scenes) {
+      s.aux.chorus = fx ? 0 : 0.46
+      s.aux.harmony = fx ? 0 : 0.26
+    }
+  } else if (mode === 'vowel') {
+    const full = chain.scenes.every(({ score: s }) => s.voice.formant === 1)
+    if (full) b.name = named('Less vowel')
+    else a.name = named('Full vowel')
+    for (const { score: s } of (full ? b : a).scenes)
+      s.voice.formant = full ? (s.voice.color === 'zaag' ? 0.29 : 0.17) : 1
+  } else if (mode === 'tight') {
+    b.name = named('Tighter')
+    for (const { score: s } of b.scenes) {
+      if (
+        !s.hits.some(
+          (h) =>
+            h.source === 'patch' &&
+            h.velocity &&
+            h.action !== 'rest' &&
+            h.action !== 'hold' &&
+            h.body &&
+            h.action !== 'hollow' &&
+            h.action !== 'reply',
+        )
+      )
+        continue
+      const v = s.voice,
+        z = v.color === 'zaag'
+      v.formant = z ? 0.29 : 0.17
+      v.bind = z ? 0.54 : 0.66
+      v.pump = z ? 0.52 : 0.65
+      v.flutter = Math.min(v.flutter, 0.05)
+      v.fray = z ? 0.84 : 0.9
+      v.flow = z ? 0.37 : 0.38
+      s.aux = z
+        ? { chorus: 0.44, harmony: 0.25, interval: 7, rate: 2.25 }
+        : { chorus: 0.23, harmony: 0.12, interval: -5, rate: 1.35 }
+    }
+  } else if (mode === 'copy') b.name = named('Edit')
+  else throw Error('Choose a comparison')
+  return { version: 'zaagdaw/takes-1', a, b, selected: 1, beat: 0, favourite: null, reason: '', objection: '' }
+}

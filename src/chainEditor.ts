@@ -1,3 +1,5 @@
+import { beatAt, frameAtBeat, comparisonRanges, sameGrid, validateTakebook, type Takebook } from './takebook.ts'
+import { choices, compare } from './variations.ts'
 import { by, esc, icon, opts, pad, wave, type Icon } from './design.ts'
 import { demo, demoNames } from './catalog.ts'
 import { maxChainBars, validateChain, type Chain, type renderChain } from './chain.ts'
@@ -17,8 +19,8 @@ type Host = {
   volume: () => number
   worker: () => Worker
   download: (data: Uint8Array | string, name: string, type: string) => void
-  recover: () => Chain | null
-  save: (chain: Chain) => boolean
+  recover: () => Chain | Takebook | null
+  save: (chain: Chain | Takebook) => boolean
 }
 type Entry = Chain['scenes'][number]
 type Print = ReturnType<typeof renderChain>
@@ -65,6 +67,7 @@ export function mountChain(host: Host) {
   <div class="chainHead">
     <h2 id="chainHeading">${icon('Waypoints', 20)} Scene chain</h2>
     <input id="chainName" aria-label="Chain name" maxlength="99" spellcheck="false">
+    <select id="makePair" aria-label="Compare takes"><option value="">Compare…</option>${opts(choices, '')}</select>
     ${button('undo', 'Undo chain edit', 'Undo2')}
     ${button('close', 'Back to scene editor', 'X')}
   </div>
@@ -102,6 +105,20 @@ export function mountChain(host: Host) {
     </select>
     <span class="foot">Exports use the full selected take.</span>
   </div>
+  <div id="myPair" hidden>
+    <div class="pairActions">
+      ${button('mark', 'Mark the beat under the playhead', undefined, 'Mark beat')}
+      ${button('recall', 'Cue the marked beat', undefined, 'Bar 1.1')}
+      <select id="favouriteTake" aria-label="Favourite take"><option value="">No favourite</option><option value="0">Prefer A</option><option value="1">Prefer B</option></select>
+      ${button('notes', 'Show listening notes', undefined, 'Notes')}
+      ${button('savePair', 'Save both takes and listening notes', 'Save', 'Save A/B')}
+      ${button('finishPair', 'Leave A/B with this chain. Undo restores both takes.', undefined, 'Keep selected')}
+    </div>
+    <div id="pairNotes" hidden>
+      <input id="pairReason" maxlength="500" placeholder="What worked at this beat?" aria-label="Why this take">
+      <input id="pairObjection" maxlength="500" placeholder="What got in the way on repeat?" aria-label="Objection">
+    </div>
+  </div>
   <div class="chainAdd"></div>
   <p class="chainHelp">Click a name to cue a scene. Join plays from two beats before its end. Carry passes a final Drag tail to the next scene. Drag + carry rewrites the last hit. After editing, return here to update the row.</p>
   <small id="chainStatus" role="status"></small>`
@@ -117,7 +134,34 @@ export function mountChain(host: Host) {
     scenes: [make(host.current())],
   })
   let chain: Chain, editing: Entry | undefined
-  const history: { chain: Chain; editing?: Entry }[] = []
+  let book: Takebook | undefined
+  const history: { chain: Chain; editing?: Entry; book?: Takebook }[] = []
+  const persist = () => host.save(book ?? chain)
+  const menu = by<HTMLSelectElement>('makePair')
+  const favourite = by<HTMLSelectElement>('favouriteTake')
+  const reason = by<HTMLInputElement>('pairReason')
+  const objection = by<HTMLInputElement>('pairObjection')
+  function bookView() {
+    menu.hidden = !!book
+    menu.title = editing
+      ? 'Compare the saved chain. Update the scene first to include live edits.'
+      : 'Compare two versions of this chain'
+    by('myPair').hidden = !book
+    if (!book) return
+    const n = book.beat
+    control('recall').textContent = 'Bar ' + (1 + (n >> 2)) + '.' + ((n % 4) + 1)
+    control('recall').disabled = !print && !partial
+    favourite.value = book.favourite == null ? '' : String(book.favourite)
+    reason.value = book.reason
+    objection.value = book.objection
+    control('notes').classList.toggle('on', !!(book.reason || book.objection) || !by('pairNotes').hidden)
+  }
+  function updateBook(next: Chain): Takebook | undefined {
+    if (!book) return
+    if (!sameGrid(book.a, next))
+      throw Error('Keep selected before changing scene lengths, repeats, tempo or rate.')
+    return { ...book, [book.selected ? 'b' : 'a']: next }
+  }
   let job: Worker | undefined,
     zip: Worker | undefined,
     print: Print | undefined,
@@ -181,11 +225,13 @@ export function mountChain(host: Host) {
   function pair() {
     const box = by('chainPair')
     box.hidden = true
+    bookView()
     if (editing || !el.open) return
-    const group = groups.find((g) => g.some((c) => c.name === chain.name))
+    const group = book ? [book.a, book.b] : groups.find((g) => g.some((c) => c.name === chain.name))
     if (!group) return
     const duet = group === reprise
-    selected = takes.findIndex((t) => t.chain === chain)
+    const custom = book && comparisonRanges(book.a)
+    selected = book ? book.selected : takes.findIndex((t) => t.chain === chain)
     if (selected < 0) {
       selected = group.findIndex((c) => c.name === chain.name)
       if (JSON.stringify(group[selected]) !== JSON.stringify(chain)) {
@@ -197,21 +243,21 @@ export function mountChain(host: Host) {
         }
       }
     }
-    if (duet !== control('takeC').hidden) {
-      range.innerHTML = duet
-        ? opts(
-            Object.fromEntries(['Full song', ...passages.map(([title]) => title)].map((text, i) => [i, text])),
-            0,
-          )
+    if (!takes.length && !jobs.size) {
+      const labels =
+        custom?.map((p) => p.label) ?? (duet ? ['Full song', ...passages.map(([title]) => title)] : undefined)
+      range.innerHTML = labels
+        ? opts(Object.fromEntries(labels.map((label, i) => [i, label])), 0)
         : originalOptions
       for (const [i, id] of ['takeA', 'takeB'].entries()) {
         const b = control(id)
         const version = duet ? ['0.6', '0.7'][i] : ['0.4', '0.5'][i]
-        b.textContent = (i ? 'B · ' : 'A · ') + version
-        b.title = i ? version + ' performance' : 'Original ' + version + ' print'
+        const title = book ? group[i].name : version
+        b.textContent = (i ? 'B · ' : 'A · ') + title
+        b.title = book ? title : i ? version + ' performance' : 'Original ' + version + ' print'
         b.setAttribute('aria-label', b.title)
       }
-      control('takeC').hidden = duet
+      control('takeC').hidden = duet || !!book
     }
     box.hidden = false
     by('pairNote').textContent = takes.length ? 'LEVEL MATCHED' : 'MATCHING…'
@@ -228,14 +274,16 @@ export function mountChain(host: Host) {
     const half = Math.round((8 * 60 * sr) / chain.scenes.at(-1)!.score.bpm)
     const bar = (scene: number, offset: number) =>
       starts[scene] + Math.round((offset * 4 * 60 * sr) / chain.scenes[scene].score.bpm)
-    ranges = duet
-      ? [[0, out.length], ...passages.map(([_, a, b, c, d]): [number, number] => [bar(a, b), bar(c, d)])]
-      : [
-          [0, out.length],
-          [0, starts[1]],
-          [starts[2], starts[3]],
-          [home - half, home + half],
-        ]
+    ranges = custom
+      ? custom.map((r) => [r.start, r.end])
+      : duet
+        ? [[0, out.length], ...passages.map(([_, a, b, c, d]): [number, number] => [bar(a, b), bar(c, d)])]
+        : [
+            [0, out.length],
+            [0, starts[1]],
+            [starts[2], starts[3]],
+            [home - half, home + half],
+          ]
     const base = selected
     const results: Take[] = []
     results[base] = { chain, print, gains: ranges.map(() => 1) }
@@ -281,10 +329,11 @@ export function mountChain(host: Host) {
     const take = takes[i]
     if (!take || i === selected) return
     selected = i
+    if (book) book = { ...book, selected: i as 0 | 1 }
     chain = take.chain
     print = take.print
     player.change(view(print))
-    cached = host.save(chain)
+    cached = persist()
     paint()
   }
   const status = (msg: unknown) => (by('chainStatus').textContent = String(msg))
@@ -381,6 +430,7 @@ export function mountChain(host: Host) {
     transport()
   }
   function advance(p: Print) {
+    control('recall').disabled = false
     player.change(playable(p))
     if (pendingCue) cue(pendingCue.row, pendingCue.join)
     if (waitAt !== undefined && (!partial || waitAt < buffered)) seek(waitAt)
@@ -535,43 +585,51 @@ export function mountChain(host: Host) {
     info()
   }
   // Retain entry identity across moves, so an editor update follows the right row.
-  function commit(next: Chain, target?: Entry, undo = false) {
+  function commit(next: Chain, target?: Entry, undo = false, pair?: Takebook) {
     validateChain(next)
     if (chain && !undo) {
-      history.push({ chain, editing })
+      history.push({ chain, editing, book })
       if (history.length > 20) history.shift()
     }
     cancel()
     resetPair()
     print = undefined
     chain = next
+    book = pair
     editing = target
-    cached = host.save(chain)
+    cached = persist()
     paint()
     render()
   }
-  function open(next?: Chain) {
-    if (next) validateChain(next)
+  function load(next: Chain | Takebook) {
+    if (next?.version === 'zaagdaw/takes-1') {
+      const pair = validateTakebook(next)
+      return commit(pair.selected ? pair.b : pair.a, undefined, false, pair)
+    }
+    commit(next)
+  }
+  function open(next?: Chain | Takebook) {
     host.stop()
     if (!el.open) el.showModal()
     if (!chain) {
       const saved = host.recover()
       try {
-        chain = saved ? validateChain(saved) : initial()
+        if (saved?.version === 'zaagdaw/takes-1') {
+          book = validateTakebook(saved)
+          chain = book.selected ? book.b : book.a
+        } else chain = saved ? validateChain(saved) : initial()
       } catch {
         chain = initial()
       }
-      if (!next) cached = host.save(chain)
+      if (!next) cached = persist()
     }
-    if (next) return commit(next)
+    if (next) return load(next)
     paint()
     render()
   }
   function change(scenes: Entry[], target = editing) {
-    commit(
-      { ...chain, scenes },
-      scenes.find((e) => e === target),
-    )
+    const next = { ...chain, scenes }
+    commit(next, book ? undefined : scenes.find((e) => e === target), false, updateBook(next))
   }
   function add(score: Score) {
     change([...chain.scenes, make(score)])
@@ -584,6 +642,32 @@ export function mountChain(host: Host) {
     const scenes = chain.scenes.slice(),
       entry = scenes[i]
     switch (op) {
+      case 'mark':
+        if (book) {
+          book = { ...book, beat: beatAt(chain, waitAt ?? player.position) }
+          cached = persist()
+          bookView()
+          info()
+        }
+        break
+      case 'recall':
+        if (book) {
+          full()
+          seek(frameAtBeat(chain, book.beat))
+        }
+        break
+      case 'notes':
+        by('pairNotes').hidden = !by('pairNotes').hidden
+        bookView()
+        if (!by('pairNotes').hidden) reason.focus()
+        break
+      case 'savePair':
+        if (book)
+          host.download(JSON.stringify(book, null, 2) + '\n', chain.name + '.takes.json', 'application/json')
+        break
+      case 'finishPair':
+        if (book) commit(chain, editing)
+        break
       case 'takeA':
       case 'takeB':
       case 'takeC':
@@ -626,8 +710,13 @@ export function mountChain(host: Host) {
         commit(crosscurrent())
         break
       case 'undertongue':
-        if (takes.length && reprise.some((c) => c.name === chain.name)) swapTake(1)
-        else if (editing || !(timer || job || print) || JSON.stringify(chain) !== JSON.stringify(reprise[1]))
+        if (!book && takes.length && reprise.some((c) => c.name === chain.name)) swapTake(1)
+        else if (
+          book ||
+          editing ||
+          !(timer || job || print) ||
+          JSON.stringify(chain) !== JSON.stringify(reprise[1])
+        )
           commit(structuredClone(reprise[1]))
         break
       case 'stress':
@@ -638,7 +727,7 @@ export function mountChain(host: Host) {
         break
       case 'undo': {
         const prev = history.pop()
-        if (prev) commit(prev.chain, prev.editing, true)
+        if (prev) commit(prev.chain, prev.editing, true, prev.book)
         break
       }
       case 'add':
@@ -704,21 +793,41 @@ export function mountChain(host: Host) {
       status(err)
     }
   })
+  el.addEventListener('input', (e) => {
+    if (!book || (e.target !== reason && e.target !== objection)) return
+    book = { ...book, reason: reason.value, objection: objection.value }
+    cached = persist()
+    info()
+  })
   el.addEventListener('change', async (e) => {
     const t = e.target as HTMLInputElement
     try {
+      if (t.id === 'makePair' && menu.value) {
+        const mode = menu.value
+        menu.value = ''
+        const fork = compare(chain, mode)
+        return commit(fork.b, undefined, false, fork)
+      }
+      if (t.id === 'favouriteTake' && book) {
+        book = { ...book, favourite: t.value === '' ? null : t.value === '0' ? 0 : 1 }
+        cached = persist()
+        info()
+        return
+      }
       if (t.id === 'pairRange') return selectRange(Number(t.value))
       if (t === name) {
         const title = t.value.trim()
         name.value = title || chain.name
         if (title && title !== chain.name) {
-          history.push({ chain, editing })
+          history.push({ chain, editing, book })
           if (history.length > 20) history.shift()
           control('undo').disabled = false
           chain = { ...chain, name: title }
+          book = updateBook(chain)
           resetPair()
+          pair()
           if (print) player.change(view(print))
-          cached = host.save(chain)
+          cached = persist()
           info()
         }
       } else if (t.id === 'chainDemo' && t.value) add({ ...demo(t.value), sr: chain.scenes[0].score.sr })
@@ -726,8 +835,8 @@ export function mountChain(host: Host) {
         const file = t.files?.[0]
         if (!file) return
         t.value = ''
-        if (file.size > 32e6) throw Error('Choose a chain under 32 MB')
-        commit(JSON.parse(await file.text()))
+        if (file.size > 64e6) throw Error('Choose a project under 64 MB')
+        load(JSON.parse(await file.text()))
       } else if (t.matches('.repeat,.transition')) {
         const i = row(t)
         const scenes = chain.scenes.slice()

@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { createHash } from 'node:crypto'
+import { renderChain } from '../src/chain.ts'
 import assert from 'node:assert/strict'
 import { performanceSong } from '../src/performance.ts'
 import { undertongue, dress07 } from '../src/undertongue.ts'
@@ -66,4 +68,13 @@ test('Pressure adds only the clipped difference and leaves true gaps empty', () 
     assert.ok(y.some((z) => Math.abs(z) > 0.4))
     assert.ok(y.subarray(256).every((z) => z === 0))
   }
+})
+
+test('Node export preserves every frame of the released 0.7 Undertongue master', () => {
+  const { out } = renderChain(undertongue())
+  assert.equal(out.length, 5759996)
+  assert.equal(
+    createHash('sha256').update(out).digest('hex'),
+    '970a4832b61810fc0383dc91edf92e2ac1f71743d9182cf0d1b1db3bf62ed4f5',
+  )
 })

@@ -317,7 +317,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
           ) +
             grid(
               param('aux.chorus', 'Chorus', s.aux.chorus) +
-                param('aux.rate', 'Chorus rate', s.aux.rate, 0.1, 6, 0.1, ' Hz') +
+                param('aux.rate', 'Chorus rate', s.aux.rate, 0.1, 6, 0.01, ' Hz') +
                 param('aux.harmony', 'Harmoniser', s.aux.harmony) +
                 select(
                   'aux.interval',

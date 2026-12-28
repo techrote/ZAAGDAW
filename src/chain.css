@@ -298,3 +298,70 @@
     min-width: 30px;
   }
 }
+
+#arrange #makePair {
+  max-width: 36%;
+  font-size: 13px;
+}
+#arrange :is([data-arr='takeA'], [data-arr='takeB'], #pairRange) {
+  max-width: min(236px, 100%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+}
+#arrange .pairActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#arrange #myPair {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+#arrange #pairNotes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+#arrange #pairNotes input {
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+}
+#arrange [data-arr='recall'] {
+  font: 12px var(--mono);
+  color: var(--mint);
+}
+#arrange [data-arr='savePair'] {
+  margin-left: auto;
+}
+#arrange .chainTools {
+  gap: 6px;
+}
+#arrange .chainTools button {
+  padding-inline: 8px;
+}
+#arrange .chainTools .spacer {
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  #arrange #makePair {
+    order: 2;
+    max-width: 100%;
+  }
+  #arrange #pairNotes {
+    grid-template-columns: 1fr;
+  }
+  #arrange #chainName {
+    flex: 1 1 36%;
+  }
+  #arrange .chainHead {
+    flex-wrap: wrap;
+  }
+  #arrange [data-arr='savePair'] {
+    margin-left: 0;
+  }
+}

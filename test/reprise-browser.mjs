@@ -70,6 +70,12 @@ try {
     createHash('sha256').update(a).digest('hex'),
     '729907b68b94f054b5eceda134d9967a3bf349f718669feabe0c1c980ab50b18',
   )
+  // The released HTML in Chrome and Node CLI masters already differed
+  // on nine samples by at most 2^-24. Pin the original Chrome export here.
+  assert.equal(
+    createHash('sha256').update(b).digest('hex'),
+    'a3f018bb15c0903b0221a080c9a236523a90a87f47776c88c6489b5543d71cd7',
+  )
   assert.ok(a.some((x, i) => x !== b[i]))
   const passages = [
     [0, 84],

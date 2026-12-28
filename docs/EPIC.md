@@ -2,6 +2,8 @@
 
 **Stage** · Milestones 01–06 are playable in the [offline editor](../README.md). See the [decision record](RESULTS.md) for listening results, implementation changes and the scope decision for 07. The original plan follows.
 
+**07 in use** · Chain now supports editable performances, named variations, undo and stem export. [Crosscurrent](../README.md#crosscurrent--08) uses beat-aligned automation inside a sustained note. Compare two edits across a join, mark the beat that tipped the decision and save both versions with listening notes. The player's own judgement is still open. No preference is filled in automatically.
+
 ## The musical contract
 
 The player should be able to imitate the tail after two plays, find both a quick step and a slower sway, and feel the next arrival even when a hit goes missing. A plain kick can be the right answer. A narrow squeak can be funny for a moment. The default voice should keep its width, grain and low weight as it moves.

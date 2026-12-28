@@ -7,6 +7,7 @@ import { applyBacking } from './backing.ts'
 import { crosscurrent } from './crosscurrent.ts'
 import { undertongue } from './undertongue.ts'
 import { mountChain } from './chainEditor.ts'
+import type { Takebook } from './takebook.ts'
 import type { Chain } from './chain.ts'
 import { defaultVoice } from './voice.ts'
 import { propose, solve } from './harmony.ts'
@@ -452,9 +453,10 @@ const openFile = (sample = false) => {
     if (!f) return
     try {
       if (!sample) {
-        if (f.size > 32e6) throw Error('Expected a project under 32 MB')
+        if (f.size > 64e6) throw Error('Expected a project under 64 MB')
         const file = JSON.parse(await f.text())
-        if (file?.version === 'zaagdaw/chain-1') return arrange.open(file)
+        if (file?.version === 'zaagdaw/chain-1' || file?.version === 'zaagdaw/takes-1')
+          return arrange.open(file)
         const project = validate(file)
         ui.trial = ''
         ui.blind = false
@@ -1089,7 +1091,8 @@ const arrange = mountChain({
   volume: () => player.volume,
   worker: fresh,
   download,
-  recover: () => recover<Chain | null>('chain', freshSong ? crosscurrent() : spotlight ? undertongue() : null),
+  recover: () =>
+    recover<Chain | Takebook | null>('chain', freshSong ? crosscurrent() : spotlight ? undertongue() : null),
   save: (c) => cache('chain', c),
 })
 paint()
