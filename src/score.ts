@@ -615,7 +615,13 @@ export function validate(s: Score) {
     }
     shape(h, hit(i), 'event')
     if (h.gesture !== null) {
-      shape(h.gesture, { resonance: [], grit: [], articulation: [] }, 'gesture')
+      const pitch = h.gesture && Object.hasOwn(h.gesture, 'pitch')
+      shape(
+        h.gesture,
+        { resonance: [], grit: [], articulation: [], ...(pitch ? { pitch: [] } : {}) },
+        'gesture',
+      )
+      if (pitch) line(h.gesture.pitch!, 4, -7, 7)
       line(h.gesture.resonance, 4)
       line(h.gesture.grit, 4)
       line(h.gesture.articulation, 4)

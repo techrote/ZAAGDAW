@@ -281,9 +281,24 @@ function pointCurve() {
       ' ' +
       ym[i]
   line.setAttribute('d', d)
+  if (ui.scope === 'pitch') {
+    const readout = by('pitchReadout')
+    if (readout)
+      readout.textContent =
+        val
+          .map((y) => {
+            const st = Math.round(y * 14) - 7
+            return (st > 0 ? '+' : '') + st
+          })
+          .join('  /  ') + ' st'
+  }
   document.querySelectorAll<HTMLButtonElement>('[data-point]').forEach((p, i) => {
     p.style.top = 100 * (1 - val[i]) + '%'
-    p.setAttribute('aria-valuenow', String(Math.round(val[i] * 100)))
+    if (ui.scope === 'pitch') {
+      const st = Math.round(val[i] * 14) - 7
+      p.title = 'Point ' + (i + 1) + ' · ' + st + ' semitones · drag or use arrow keys'
+      p.setAttribute('aria-label', 'Pitch point ' + (i + 1) + ', ' + st + ' semitones')
+    } else p.setAttribute('aria-valuenow', String(Math.round(val[i] * 100)))
   })
 }
 function interval(i: number, score: Score) {
@@ -711,6 +726,12 @@ function command(cmd: string) {
     case 'addNode':
       edit((q) => putPoint(q, i, q.voice.bind))
       break
+    case 'flatPitch':
+      edit((q) => {
+        const g = q.hits[ui.i].gesture
+        if (g) delete g.pitch
+      })
+      break
     case 'clearGesture':
       edit((q) => (q.hits[ui.i].gesture = null))
       break
@@ -877,7 +898,7 @@ function assignCurve(q: Score, line: number[]) {
   } else if (ui.scope !== 'hit') {
     const h = q.hits[ui.i]
     h.gesture ??= neutralGesture()
-    h.gesture[ui.scope] = line
+    h.gesture[ui.scope] = ui.scope === 'pitch' ? line.map((y) => Math.round(y * 14) - 7) : line
   } else {
     const h = q.hits[ui.i]
     if (['rest', 'hold', 'plain', 'open', 'close'].includes(h.action)) h.action = 'turn'
@@ -1054,7 +1075,7 @@ document.addEventListener('keydown', (e) => {
     const idx = +el.dataset.point
     edit((q) => {
       const line = chartValues(s, ui).slice()
-      line[idx] = clamp(line[idx] + (key === 'arrowup' ? 0.04 : -0.04))
+      line[idx] = clamp(line[idx] + (key === 'arrowup' ? 1 : -1) * (ui.scope === 'pitch' ? 1 / 14 : 0.04))
       assignCurve(q, line)
     })
     document.querySelector<HTMLElement>('[data-point="' + idx + '"]')?.focus()

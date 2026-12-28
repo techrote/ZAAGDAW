@@ -82,6 +82,7 @@ export function nav(ui: UI) {
 }
 export function chartValues(s: Score, ui: UI) {
   const h = s.hits[ui.i]
+  if (ui.scope === 'pitch') return (h.gesture?.pitch ?? [0, 0, 0, 0]).map((n) => 0.5 + n / 14)
   if (ui.scope !== 'hit' && ui.scope !== 'patch') return (h.gesture ?? neutralGesture())[ui.scope]
   const voice = h.source === 'zaag' || h.source === 'krach' ? defaultVoice(h.source) : s.voice
   return ui.scope === 'patch' ? s.voice.curve : curveFor(voice, h)
@@ -140,7 +141,9 @@ export function panels(s: Score, ui: UI, r?: Render) {
               '</div>',
             'Activity',
           ) +
-            '<div id="scope" class="scope"><canvas id="wave"></canvas><div id="tracebox"><svg id="line" viewBox="0 0 600 150" preserveAspectRatio="none"><path id="trace"></path></svg>' +
+            '<div id="scope" class="scope' +
+            (ui.scope === 'pitch' ? ' pitchScope' : '') +
+            '"><canvas id="wave"></canvas><div id="tracebox"><svg id="line" viewBox="0 0 600 150" preserveAspectRatio="none"><path id="trace"></path></svg>' +
             paths +
             '</div><div id="needle"></div><div class="scope-info"><span class="legend">GRIND</span><span class="legend curve">' +
             (gesture ? ui.scope.toUpperCase() : 'OPENING') +
@@ -151,8 +154,11 @@ export function panels(s: Score, ui: UI, r?: Render) {
                 b('scope:resonance', 'Resonance', ui.scope === 'resonance') +
                 b('scope:grit', 'Grit', ui.scope === 'grit') +
                 b('scope:articulation', 'Articulation', ui.scope === 'articulation') +
+                b('scope:pitch', 'Pitch', ui.scope === 'pitch') +
                 '</div>' +
-                btn('clearGesture', 'Clear', undefined, 'quiet', 'Clear all three curves on this beat')
+                (ui.scope === 'pitch'
+                  ? btn('flatPitch', 'Flat', undefined, 'quiet', 'Clear the pitch gesture only')
+                  : btn('clearGesture', 'Clear', undefined, 'quiet', 'Clear the gestures on this beat'))
               : Object.entries({
                   plain: 'Flat',
                   open: 'Rise',
@@ -188,9 +194,11 @@ export function panels(s: Score, ui: UI, r?: Render) {
                 ? 'Sample audio stays intact. Choose a synth source to hear this gesture.'
                 : h.action === 'rest'
                   ? 'Select a sounding beat or a held tail to hear the gesture.'
-                  : (h.action === 'hold' ? 'Held tail · ' : 'This beat · ') +
-                    (h.gesture ? 'Three curves active. ' : 'Drag to add a curve. ') +
-                    'Subdivisions also set rolls and chops. Shove affects the shared voice.'
+                  : ui.scope === 'pitch'
+                    ? '<span id="pitchReadout"></span> · Bend the upper by up to 7 semitones. Strike protects the first 92 ms. Holds use the whole beat.'
+                    : (h.action === 'hold' ? 'Held tail · ' : 'This beat · ') +
+                      (h.gesture ? 'Gesture active. ' : 'Drag to add a curve. ') +
+                      'Subdivisions also set rolls and chops. Shove affects the shared voice.'
               : shared
                 ? h.source !== 'patch' ||
                   h.curve ||

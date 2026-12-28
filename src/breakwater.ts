@@ -275,6 +275,30 @@ export function breakwater(): Chain {
       [root, ghost(7, 12), off, rip(0, dark, { pinAttack: true, velocity: 1.09, tail: 0.65, body: 0.76 })],
     ],
   )
+  // Hold the opening statement straight. On the answer reach up from
+  // the second to the fifth, then let the next heel take back the weight.
+  const turn = (s: Score, i: number, pitch: number[]) => {
+    s.hits[i].gesture = { ...s.hits[i].gesture!, pitch }
+  }
+  turn(line, 7, [0, 0, 5, 1])
+  turn(line, 11, [0, 0, -1, -3])
+  turn(wake, 3, [0, 0, -1, -3])
+  turn(wake, 11, [0, 0, 3, 5])
+  turn(wake, 15, [0, 0, -5, -7])
+  turn(foam, 11, [0, 0, -1, -3])
+  turn(crest, 3, [0, 0, -2, -2])
+  turn(crest, 11, [0, 0, 2, 2])
+  turn(split, 7, [0, 0, 5, 1])
+  // Let the interruption make the widest bend in the most exposed spot.
+  turn(trick, 14, [0, 3, -2, -7])
+  turn(land, 15, [0, 0, -1, -3])
+  turn(chase, 7, [0, 0, 5, 1])
+  turn(chase, 15, [0, 0, 3, 5])
+  turn(crown, 11, [0, 0, 0, -2])
+  turn(crown, 14, [0, 1, -2, -2])
+  turn(last, 7, [0, 0, 5, 1])
+  turn(last, 13, [0, 0, -4, -7])
+
   // Spread only the return. Close the field before the exposed call,
   // open it on the krach downbeat and centre the last short answer.
   const rows: [Score, number, number][] = [

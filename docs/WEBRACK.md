@@ -2,6 +2,8 @@
 
 Use an Upper, Reply, Chord bed or Upper FX return stem as a send to WebRACK's TIDAL chorus. The result is one stereo, fully wet float WAV. Import it at frame zero beside the original mix and raise its fader to taste. Leave the dry kick and low end in the original mix.
 
+For an in-app stereo mix, use **Chain → FX width** on a scene with chorus or harmony. The adapter also accepts these stereo stem packs. With `--lane aux` it reads the centred Upper FX return. The separate width pair stays out of the send. Keep the additional TIDAL return muted when checking reconstruction against the original master.
+
 ## Local setup
 
 This optional tool uses Node.js 24 and the existing ZAAGDAW dependencies. The offline instrument runs independently. Supply a trusted local copy of [WebRACK at 932c783](https://github.com/techrote/WebRACK/tree/932c78379177dbd9e4ee7f0faa65aeb6986bf4b0). The required DSP is on [draft PR 5](https://github.com/techrote/WebRACK/pull/5). Its [README](https://github.com/techrote/WebRACK/blob/932c78379177dbd9e4ee7f0faa65aeb6986bf4b0/README.md) says the overall project licence is undecided. ZAAGDAW ships no WebRACK source.

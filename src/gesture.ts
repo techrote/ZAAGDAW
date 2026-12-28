@@ -2,6 +2,7 @@ export type Gesture = {
   resonance: number[]
   grit: number[]
   articulation: number[]
+  pitch?: number[] // upper oscillator offsets in semitones
 }
 
 export type GestureSpan = { start: number; end: number; gesture: Gesture; repeats: number }
@@ -17,6 +18,33 @@ function smooth(x: number) {
 function point(curve: number[], pos: number) {
   const k = Math.min(2, Math.floor(pos))
   return curve[k] + (curve[k + 1] - curve[k]) * smooth(pos - k)
+}
+
+/** Bend the upper oscillator in semitones on the existing gesture clock.
+ * Leave the attack exciter unchanged. On a Hold the entire beat belongs to
+ * the continuing oscillator. A small slew smooths joins between drawn lines. */
+export function upperBends(spans: GestureSpan[] | undefined, n: number, sr: number, protect: number) {
+  if (!spans?.some((s) => s.gesture.pitch?.some((x) => x !== 0))) return
+  const offsets = new Float32Array(n)
+  for (const {
+    start,
+    end,
+    gesture: { pitch },
+  } of spans) {
+    if (!pitch) continue
+    if (pitch.length !== 4 || !pitch.every((v) => Number.isFinite(v) && Math.abs(v) <= 7))
+      throw RangeError('Invalid upper pitch gesture')
+    const a = Math.max(protect, start),
+      b = Math.min(end, n)
+    for (let i = a; i < b; i++) offsets[i] = point(pitch, (3 * (i - a)) / Math.max(1, b - a - 1))
+  }
+  const smoothing = 1 - Math.exp(-1 / (sr * 0.0015))
+  let value = 0
+  for (let i = 0; i < n; i++) {
+    value += smoothing * (offsets[i] - value)
+    offsets[i] = Math.abs(value) < 1e-8 ? 1 : 2 ** (value / 12)
+  }
+  return offsets
 }
 
 // Add a rough, pitched reed behind the existing grind. The upper phase and

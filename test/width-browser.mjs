@@ -63,7 +63,7 @@ try {
   await p.locator('#width0:enabled').waitFor({ timeout: 4000 })
   await act('widthCue')
   assert.equal(await p.evaluate(() => window.sources.at(-1).offset), (frames * 8) / 12)
-  await p.screenshot({ path: 'renders/width09.png' })
+  if (process.env.SCREEN09) await p.screenshot({ path: 'renders/width09.png' })
   const before = await rowPower()
   await act('fold')
   assert.equal(await p.evaluate(() => window.latest.numberOfChannels), 1)

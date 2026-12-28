@@ -1765,3 +1765,16 @@ dialog textarea {
     grid-column: 1 / -1;
   }
 }
+
+.pitchScope #tracebox::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dashed #d7f6ed88;
+  pointer-events: none;
+}
+#pitchReadout {
+  font-family: var(--mono);
+  color: var(--mint);
+  white-space: nowrap;
+}

@@ -8,6 +8,18 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 ![The Rubber Choir session, with a four-point opening contour and the final two beats marked Reply and Hollow](docs/studio.png)
 
+## Breakwater · 0.9
+
+Open **Open Breakwater.html** in the checkout or choose **Chain → Breakwater → Play chain** in the standalone build. [Breakwater](examples/Breakwater.chain.json) runs for 48 bars at 200 BPM. The kick plays the opening answer. The rougher krach takes over underneath it.
+
+- **0:02.10** · Edit the first scene and select beat 8. Under **Voice → Gesture → Pitch**, the third point reaches up five semitones. Drag it or use the arrow keys. **Flat** removes just the bend. Use **Update scene** in Chain to keep the change.
+- **0:09.60** · The high layer slides down into the first krach passage. A pitch gesture moves the upper oscillator by up to seven semitones either way. When Strike is engaged its first 92 ms stay clear of the bend. A Hold gives the entire beat to the curve.
+- **0:38.40** · After the false restart, two hollow pickups bring back the full kick. Choose **FX width**, select row 9 and press **Cue**. Try **Mono check** while the tail spreads. The dry body stays in the centre.
+
+Once the song has rendered, set **Start** and **End** to move the stereo width across a row including its repeats. Width acts on the chorus and harmoniser return from **Drive → Upper FX**. Mono check affects monitoring only. For a level-matched comparison, try **Compare… → Width** on **Join 08 → 09** or **Pitch** on the opening scene.
+
+The stereo stem pack includes a separate **Upper FX width** pair. Line up all stems at frame zero. Send each mono stem to both channels at unity, with no pan-law attenuation. Add the width pair last. Mute it to recover the centred mix.
+
 ## Crosscurrent · 0.8
 
 Choose **Chain → Crosscurrent → Play chain** or open **Open Crosscurrent.html** in the checkout. This [editable 28-bar performance](examples/Crosscurrent.chain.json) puts a short pitch answer over four straight kicks at 192 BPM. A lower formant setting leaves more of the rough edge in the foreground.
@@ -18,7 +30,7 @@ Choose **Chain → Crosscurrent → Play chain** or open **Open Crosscurrent.htm
 
 **Formant depth** reduces the vowel sweep while keeping pitch, grit and articulation available. For a steady Bind value, clear the lane and use the shared slider. Draw a stroke for beat-aligned automation. Right-click a point to remove it, or select a beat and use the controls beside the graph. A held tail follows the scene clock. Explicit per-hit source overrides keep their own patch.
 
-**Drive → Upper FX** sends just the upper layer to two moving delays and a harmoniser. Choose an interval, solo the return and mix it on the **Upper FX** fader. The return respects cuts, pinned landings and carries. The offline mix and stems are mono. An [optional WebRACK adapter](docs/WEBRACK.md) prints a separate stereo TIDAL chorus return from a local stem export.
+**Drive → Upper FX** sends just the upper layer to two moving delays and a harmoniser. Choose an interval, solo the return and mix it on the **Upper FX** fader. The return respects cuts, pinned landings and carries. Crosscurrent starts in mono. Choose **FX width** in Chain to spread its return. An [optional WebRACK adapter](docs/WEBRACK.md) prints a separate stereo TIDAL chorus return from a local stem export.
 
 ### Compare a change in Chain
 
@@ -74,7 +86,7 @@ The **Patches** menu applies a shared synth and a gesture on the selected beat. 
 
 Use **Voice → Fine controls** to send the grind through three moving resonances with **Throat**. **Flow** lets more of the grind ring between pulses. Set **Upper pulses per beat** to 1½ for six accents over four beats of bass. The hit gear controls **Throat depth** on a strike. On a **Hold**, it sets **Grind chop** and the number of subdivisions without restarting the preceding oscillator. Try the last Hold of the third bar in **Short circuit**. **Support → Reed** gives the reply a bent, frayed edge.
 
-Two kick engines, a four-point contour with five mappings, per-hit cuts and rolls, an optional sample slot, four supporting voices, loop-aware triad voicing, selective or joint distortion, independent accent and flutter clocks, and up to eight sidechain routes. Save JSON and export 32-bit float mono WAV at 44.1 or 48 kHz. Scenes span 1, 2, 4, 8 or 16 bars in 4/4.
+Two kick engines, a four-point contour with five mappings, per-hit cuts and rolls, an optional sample slot, four supporting voices, loop-aware triad voicing, selective or joint distortion, independent accent and flutter clocks, and up to eight sidechain routes. Save JSON and export 32-bit float WAV at 44.1 or 48 kHz. Single scenes are mono. Chains with width export in stereo. Scenes span 1, 2, 4, 8 or 16 bars in 4/4.
 
 **Support → Load backing** replaces accompaniment levels and related sidechains. The pluck answers on offbeats, brass follows Reply hits when available and the wash ducks under the kick. Kick-only routes keep their slots.
 
@@ -90,6 +102,7 @@ npm run build
 npm run ui:test
 npm run ui:compare
 npm run ui:performance
+npm run ui:stereo
 npm run render
 npm run songs -- --stems
 npm run audition -- --verify

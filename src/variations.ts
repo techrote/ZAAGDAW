@@ -7,6 +7,7 @@ export const choices = {
   vowel: 'Formant depth only',
   effects: 'Upper FX · Off vs on',
   width: 'Width · Mono vs stereo',
+  bends: 'Pitch · Straight vs drawn',
 }
 
 export function compare(chain: Chain, mode: string): Takebook {
@@ -14,7 +15,17 @@ export function compare(chain: Chain, mode: string): Takebook {
     b = structuredClone(chain)
   const named = (suffix: string) => chain.name.slice(0, 96 - suffix.length) + ' · ' + suffix
   const fx = chain.scenes.some(({ score: s }) => s.aux.chorus || s.aux.harmony)
-  if (mode === 'width') {
+  if (mode === 'bends') {
+    let found = false
+    for (const { score } of a.scenes)
+      for (const hit of score.hits)
+        if (hit.gesture?.pitch) {
+          found ||= hit.gesture.pitch.some((n) => n !== 0)
+          delete hit.gesture.pitch
+        }
+    if (!found) throw Error('Draw a pitch turn first in Voice → Gesture → Pitch')
+    a.name = named('Straight')
+  } else if (mode === 'width') {
     if (!fx) throw Error('Add chorus or harmoniser in Drive → Upper FX to compare width')
     const wide = chain.scenes.some((row) => row.width?.some((x) => x > 0))
     a.name = named('Mono')

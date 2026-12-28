@@ -3,7 +3,7 @@ import { Resonance } from './resonance.ts'
 import { strike } from './strike.ts'
 import { impact } from './impact.ts'
 import { Throat } from './throat.ts'
-import { playGestures, raspCarrier, type GestureSpan } from './gesture.ts'
+import { upperBends, playGestures, raspCarrier, type GestureSpan } from './gesture.ts'
 import { Fray } from './fray.ts'
 import { bind, bindPhases } from './bind.ts'
 
@@ -204,6 +204,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
         }))
   const gestureSource = spans?.length ? new Float32Array(n) : null
   const contactSource = v.strike ? new Float32Array(Math.min(n, Math.round(0.092 * sr))) : null
+  const bends = upperBends(p.gestures, n, sr, contactSource?.length ?? 0)
   const shove = v.shove ? new Float32Array(Math.min(n, Math.round(0.1 * sr))) : null
   const thump = Math.max(1, Math.round(134 / hz))
   const bank = makeBank(seed)
@@ -287,7 +288,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const sweep = v.sweep * attack(t)
     const slide = v.mode === 'slide' ? Math.pow(2, shape * 1.35) : 1
     const freq = (hz + sweep) * slide
-    const topHz = (colorHz * ratio + sweep * v.follow) * slide
+    const topHz = (colorHz * ratio * (bends ? bends[i] : 1) + sweep * v.follow) * slide
     const revoice = retune ? Math.pow(2, shape * 0.62) : 1
     if (i % block === 0) {
       const limit = retune
