@@ -67,3 +67,52 @@ test('reject unequal timelines and corrupt meter input', () => {
   broken[1] = NaN
   assert.throws(() => songGains(tone, broken, sr), /Non-finite/)
 })
+
+test('the meter sums both speaker powers before applying the absolute gate', () => {
+  const empty = new Float32Array(sr)
+  const mono = measure(tone, sr)
+  const stereo = measure(tone, sr, empty)
+  assert.ok(Math.abs(stereo.lufs - mono.lufs - 10 * Math.log10(2)) < 1e-10)
+  assert.deepEqual(measure(empty, sr, tone), stereo)
+  // Both speakers separately miss the gate but together clear it.
+  const quiet = tone.map((x) => x * 0.002)
+  assert.equal(measure(quiet, sr).lufs, -120)
+  const level = measure(quiet, sr, empty).lufs
+  assert.ok(level > -70 && level < -67)
+  assert.deepEqual(songGains(quiet, quiet, sr, undefined, empty), [1, 1])
+})
+
+test('asymmetric stereo retains the higher speaker peak and protects intersample overs on either side', () => {
+  const over = new Float32Array(sr)
+  for (let i = 0; i < 64; i++) over[i] = i % 4 < 2 ? 0.85 : -0.85
+  const mid = over.map((x) => x / 2)
+  const ref = measure(over, sr)
+  for (const side of [mid, mid.map((x) => -x)]) {
+    assert.deepEqual(measure(mid, sr, side), ref)
+    const [a, b] = songGains(mid, tone, sr, side)
+    const left = measure(
+      mid.map((x) => x * a),
+      sr,
+      side.map((x) => x * a),
+    )
+    const right = measure(
+      tone.map((x) => x * b),
+      sr,
+      new Float32Array(sr),
+    )
+    assert.ok(Math.abs(left.truePeakDb + 1) < 1e-4)
+    assert.ok(Math.abs(left.lufs - right.lufs) < 1e-4)
+  }
+})
+
+test('mono and dual mono match at unity while real side energy changes the monitor gain', () => {
+  const zero = new Float32Array(sr)
+  assert.deepEqual(songGains(tone, tone, sr, zero), [1, 1])
+  const gains = songGains(tone, tone, sr, undefined, tone)
+  assert.equal(gains[0], 1)
+  assert.ok(Math.abs(gains[1] - Math.SQRT1_2) < 1e-10)
+  assert.deepEqual(songGains(tone, tone, sr, tone, zero), [gains[1], 1])
+  assert.throws(() => songGains(tone, tone, sr, tone.subarray(1)), /frame counts/)
+  zero[sr - 1] = Infinity
+  assert.throws(() => measure(tone, sr, zero), /Non-finite/)
+})

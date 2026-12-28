@@ -1,3 +1,5 @@
+import { spread } from './space.ts'
+import { mixWidth, stereoEnabled, type Width } from './width.ts'
 import { db, frame, master, pinReleaseSeconds, render, schedule, ticks } from './engine.ts'
 import { lanes, validate, type Score } from './score.ts'
 import type { Lanes } from './mixer.ts'
@@ -9,7 +11,7 @@ export const maxChainBars = 96
 export type Chain = {
   version: 'zaagdaw/chain-1'
   name: string
-  scenes: Array<{ score: Score; repeat: number; transition: 'cut' | 'carry' }>
+  scenes: Array<{ score: Score; repeat: number; transition: 'cut' | 'carry'; width?: Width }>
 }
 
 export function validateChain(c: Chain): Chain {
@@ -23,10 +25,17 @@ export function validateChain(c: Chain): Chain {
   for (const scene of c.scenes) {
     if (!scene?.score || !['cut', 'carry'].includes(scene.transition))
       throw Error('Invalid scene or transition')
-    if (Object.keys(scene).some((key) => !['score', 'repeat', 'transition'].includes(key)))
+    if (Object.keys(scene).some((key) => !['score', 'repeat', 'transition', 'width'].includes(key)))
       throw Error('Unsupported scene field')
     if (!Number.isInteger(scene.repeat) || scene.repeat < 1 || scene.repeat > 8)
       throw Error('Use 1–8 repeats per scene')
+    if (
+      'width' in scene &&
+      (!Array.isArray(scene.width) ||
+        scene.width.length !== 2 ||
+        ![scene.width[0], scene.width[1]].every((v) => Number.isFinite(v) && v >= 0 && v <= 1))
+    )
+      throw Error('FX width needs start and end values from 0 to 1')
     validate(scene.score)
     if (scene.score.sr !== c.scenes[0].score.sr) throw Error('All scenes must use the same sample rate')
     bars += (scene.score.hits.length / 4) * scene.repeat
@@ -66,14 +75,14 @@ function material(s: Score, overlap: number, print: boolean, canCarry: boolean) 
   return { loop, opening, clean, tail, parts, prefix, free }
 }
 
-type ChainPrint = { out: Float32Array; sr: number; starts: number[] }
+type ChainPrint = { out: Float32Array; sr: number; starts: number[]; side?: Float32Array; field?: Float32Array }
 
 // The completed prefix [0,end) is final. The callback borrows this buffer,
 // so consumers may read it but must not transfer or modify it.
 export type OnScene = (end: number, print: ChainPrint) => void
 
-export function renderChain(c: Chain, onScene?: OnScene): ChainPrint {
-  return assemble(c, onScene)
+export function renderChain(c: Chain, onScene?: OnScene, preview = false): ChainPrint {
+  return assemble(c, onScene, undefined, undefined, preview)
 }
 
 // Only the archive path allocates full-length lanes. Keep the master
@@ -84,7 +93,13 @@ export function renderChainStems(c: Chain, onScene?: OnScene, allocate?: Allocat
   return { ...assemble(c, onScene, stems, allocate), stems }
 }
 
-function assemble(c: Chain, onScene?: OnScene, stems?: Lanes, allocate: Allocate = (n) => new Float32Array(n)) {
+function assemble(
+  c: Chain,
+  onScene?: OnScene,
+  stems?: Lanes,
+  allocate: Allocate = (n) => new Float32Array(n),
+  preview = false,
+) {
   validateChain(c)
   const sr = c.scenes[0].score.sr
   let total = 0
@@ -94,8 +109,17 @@ function assemble(c: Chain, onScene?: OnScene, stems?: Lanes, allocate: Allocate
     return start
   })
   const out = allocate(total)
-  const print = { out, sr, starts }
+  const print: ChainPrint = { out, sr, starts }
   if (stems) for (const name of lanes) stems[name] = allocate(total)
+  const stereo = stereoEnabled(c)
+  const audition = preview && c.scenes.some(({ score: s }) => s.levels.aux && (s.aux.chorus || s.aux.harmony))
+  // During normal playback only the post-fader send has to survive the
+  // scene render. Recycle its frames for the width control after each join.
+  const send = stereo || audition ? (stems?.aux ?? new Float32Array(total)) : undefined
+  const taps: Partial<Lanes> = stems ?? (send ? { aux: send } : {})
+  const targets = stems ? lanes : send ? (['aux'] as const) : []
+  if (stereo) print.side = new Float32Array(total)
+  if (audition) print.field = send
   const exitFrames = Math.round(sr * pinReleaseSeconds)
   const attack = Math.round(sr * 0.00025),
     release = Math.round(sr * 0.002)
@@ -105,7 +129,7 @@ function assemble(c: Chain, onScene?: OnScene, stems?: Lanes, allocate: Allocate
       const index = at + i * step,
         gain = fade(i, n)
       out[index] *= gain
-      if (stems) for (const name of lanes) stems[name][index] *= gain
+      for (const name of targets) taps[name]![index] *= gain
     }
   }
   let carry: Float32Array | undefined
@@ -118,7 +142,7 @@ function assemble(c: Chain, onScene?: OnScene, stems?: Lanes, allocate: Allocate
     const { loop, opening, clean, tail, parts, prefix, free } = material(
       score,
       carry?.length ?? 0,
-      !!stems,
+      !!targets.length,
       barrier > 0,
     )
     const wraps = tail?.some((x) => x !== 0)
@@ -127,11 +151,11 @@ function assemble(c: Chain, onScene?: OnScene, stems?: Lanes, allocate: Allocate
       out.set(loop, pos)
       const exit = free && j === repeat - 1 ? free : undefined
       if (exit) out.set(exit.out.subarray(-exitFrames), pos + loop.length - exitFrames)
-      if (stems && parts) {
-        for (const name of lanes) {
+      if (parts) {
+        for (const name of targets) {
           const gain = score.levels[name] * db(score.master)
           if (!gain) continue
-          const dst = stems[name],
+          const dst = taps[name]!,
             src = parts[name]
           const first = j === 0 && prefix ? prefix[name] : undefined
           if (first) for (let k = 0; k < first.length; k++) dst[pos + k] = first[k] * gain
@@ -159,9 +183,9 @@ function assemble(c: Chain, onScene?: OnScene, stems?: Lanes, allocate: Allocate
           out.set(master(opening, 0, score.safety).out, pos)
           // The incoming ramp affects only the new scene. Tail levels have
           // already been set by their own scene, even if this fader is muted.
-          if (stems && tails)
-            for (const name of lanes) {
-              const dst = stems[name],
+          if (tails)
+            for (const name of targets) {
+              const dst = taps[name]!,
                 src = tails[name]
               for (let k = 0; k < src.length; k++) dst[pos + k] += src[k]
             }
@@ -181,7 +205,7 @@ function assemble(c: Chain, onScene?: OnScene, stems?: Lanes, allocate: Allocate
       // Subtract post-duck taps individually, including the joint bus and
       // any support lane whose detector responded to the original wrap.
       tails = {} as Lanes
-      for (const name of lanes) {
+      for (const name of targets) {
         const gain = score.levels[name] * db(score.master)
         const src = (free?.stems ?? parts)[name]
         tails[name] = prefix[name].map((x, k) => (src[k] - x) * gain)
@@ -194,9 +218,14 @@ function assemble(c: Chain, onScene?: OnScene, stems?: Lanes, allocate: Allocate
         return cut
       }
       carry = trim(carry)
-      if (tails) for (const name of lanes) tails[name] = trim(tails[name])
+      if (tails) for (const name of targets) tails[name] = trim(tails[name])
     }
     if (!carry) ramp(pos - 1, -1, release)
+    if (send) {
+      const field = spread(send.subarray(starts[i], pos), sr, 1, starts[i])
+      if (print.side) mixWidth(c, i, out.subarray(starts[i], pos), field, print.side.subarray(starts[i], pos))
+      if (print.field) print.field.set(field, starts[i])
+    }
     onScene?.(pos, print)
   }
   return print

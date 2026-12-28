@@ -13,6 +13,7 @@ type Job =
       zip?: boolean
       stream?: boolean
       matchWith?: Float32Array
+      matchSide?: Float32Array
       ranges?: [number, number][]
     }
 self.onmessage = (e: MessageEvent<Job>) => {
@@ -32,20 +33,42 @@ self.onmessage = (e: MessageEvent<Job>) => {
       const result = renderChain(
         e.data.chain,
         e.data.stream
-          ? (end, { out, sr, starts }) => {
+          ? (end, { out, sr, starts, side }) => {
               if (end === out.length) return
               const segment = out.slice(sent, end)
-              self.postMessage({ id, segment, sr, starts, total: out.length }, { transfer: [segment.buffer] })
+              const width = side?.slice(sent, end)
+              self.postMessage(
+                { id, segment, width, sr, starts, total: out.length },
+                { transfer: width ? [segment.buffer, width.buffer] : [segment.buffer] },
+              )
               sent = end
             }
           : undefined,
+        true,
       )
-      const { matchWith, ranges } = e.data
+      const { matchWith, ranges, matchSide } = e.data
       const gains =
         matchWith && ranges
-          ? ranges.map(([a, b]) => songGains(matchWith.subarray(a, b), result.out.subarray(a, b), result.sr))
+          ? ranges.map(([a, b]) =>
+              songGains(
+                matchWith.subarray(a, b),
+                result.out.subarray(a, b),
+                result.sr,
+                matchSide?.subarray(a, b),
+                result.side?.subarray(a, b),
+              ),
+            )
           : undefined
-      self.postMessage({ id, result, gains }, { transfer: [result.out.buffer] })
+      self.postMessage(
+        { id, result, gains },
+        {
+          transfer: [
+            result.out,
+            ...(result.side ? [result.side] : []),
+            ...(result.field ? [result.field] : []),
+          ].map((x) => x.buffer),
+        },
+      )
       return
     }
     const { score, zip, extra } = e.data

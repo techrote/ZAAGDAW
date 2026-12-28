@@ -1,5 +1,13 @@
 // Buffer views address half-open intervals in the score's frame clock.
-export type BufferView = { x: Float32Array; sr: number; bpm: number; gain: number; start: number; end: number }
+export type BufferView = {
+  x: Float32Array
+  side?: Float32Array
+  sr: number
+  bpm: number
+  gain: number
+  start: number
+  end: number
+}
 type Playing = {
   node: AudioBufferSourceNode
   level: GainNode
@@ -41,6 +49,7 @@ export class Player {
   private shot?: AudioBufferSourceNode
   private stopped?: number
   private buffers = new WeakMap<Float32Array, AudioBuffer>()
+  private stereo = new WeakMap<Float32Array, WeakMap<Float32Array, AudioBuffer>>()
   volume = 0.32
   loop = true
   onEnd = () => {}
@@ -62,12 +71,27 @@ export class Player {
     return this.ctx
   }
   // Renders are immutable. Reuse their buffers when seeking or switching A/B.
-  audio(src: Float32Array, sr: number) {
-    const cached = this.buffers.get(src)
+  audio(src: Float32Array, sr: number, side?: Float32Array) {
+    // A single immutable mid can have several alternate side returns. A
+    // weak cache per side lets unused variants and their buffers expire.
+    let bank = this.buffers
+    if (side) {
+      if (side.length !== src.length) throw new RangeError('Mid and side must have equal frame counts')
+      bank = this.stereo.get(side) ?? new WeakMap<Float32Array, AudioBuffer>()
+      this.stereo.set(side, bank)
+    }
+    const cached = bank.get(src)
     if (cached?.sampleRate === sr) return cached
-    const buf = this.ctx!.createBuffer(1, src.length, sr)
-    buf.getChannelData(0).set(src)
-    this.buffers.set(src, buf)
+    const buf = this.ctx!.createBuffer(side ? 2 : 1, src.length, sr)
+    const left = buf.getChannelData(0)
+    if (side) {
+      const right = buf.getChannelData(1)
+      for (let i = 0; i < src.length; i++) {
+        left[i] = src[i] + side[i]
+        right[i] = src[i] - side[i]
+      }
+    } else left.set(src)
+    bank.set(src, buf)
     return buf
   }
   level(gain: number) {
@@ -148,7 +172,7 @@ export class Player {
   }
   play(v: BufferView, frame?: number) {
     const c = this.unlock(),
-      buffer = this.audio(v.x, v.sr)
+      buffer = this.audio(v.x, v.sr, v.side)
     this.pause()
     const offset = frame ?? (this.requested ? transfer(this.position, this.requested, v) : this.position)
     this.requested = v
@@ -160,7 +184,7 @@ export class Player {
       this.requested = v
       return
     }
-    const buffer = this.audio(v.x, v.sr)
+    const buffer = this.audio(v.x, v.sr, v.side)
     const now = this.refresh(),
       live = this.live!
     this.requested = v
@@ -196,12 +220,12 @@ export class Player {
     this.silence(p, when)
     this.pending.push(next)
   }
-  one(x: Float32Array, sr: number, gain = 1) {
+  one(x: Float32Array, sr: number, gain = 1, side?: Float32Array) {
     const c = this.unlock()
     this.pause()
     const node = c.createBufferSource(),
       level = c.createGain()
-    node.buffer = this.audio(x, sr)
+    node.buffer = this.audio(x, sr, side)
     level.gain.value = gain
     node.connect(level).connect(this.master!)
     node.onended = () => {

@@ -1,4 +1,6 @@
 import { beatAt, frameAtBeat, comparisonRanges, sameGrid, validateTakebook, type Takebook } from './takebook.ts'
+import { stereoEnabled, widthPreview, type Width } from './width.ts'
+import { breakwater } from './breakwater.ts'
 import { choices, compare } from './variations.ts'
 import { by, esc, icon, opts, pad, wave, type Icon } from './design.ts'
 import { demo, demoNames } from './catalog.ts'
@@ -9,7 +11,7 @@ import { crosscurrent } from './crosscurrent.ts'
 import { undertongue } from './undertongue.ts'
 import { stressDemo } from './stress.ts'
 import { Player } from './player.ts'
-import { encodeWav } from './wav.ts'
+import { encodeStereo, encodeWav } from './wav.ts'
 import type { Score } from './score.ts'
 
 type Host = {
@@ -78,6 +80,7 @@ export function mountChain(host: Host) {
     ${button('save', 'Save chain JSON', 'Save', 'Save chain')}
     ${button('zip', 'Export aligned WAV stems, master and project up to ' + maxChainBars + ' bars', 'Download', 'Stems ZIP')}
     <div class="spacer"></div><small>SONGS</small>
+    ${button('breakwater', 'Load Breakwater · 48 bars at 200 BPM', undefined, 'Breakwater')}
     ${button('crosscurrent', 'Load Crosscurrent · 28 bars at 192 BPM', undefined, 'Crosscurrent')}
     ${button('undertongue', 'Load Undertongue · 84 bars at 168 BPM', undefined, 'Undertongue')}
     ${bank.map((c, i) => button('song' + i, 'Load ' + c.name, undefined, c.name)).join('')}
@@ -89,7 +92,18 @@ export function mountChain(host: Host) {
       <canvas id="chainPlot"></canvas><div class="chainMarks"></div><i id="chainNeedle"></i>
     </div>
     <small id="chainTime"></small>
+    ${button('width', 'Shape stereo width on the upper effects', undefined, 'FX width')}
     ${button('wav', 'Export whole chain as WAV', 'Download', 'Export WAV', 'white')}
+  </div>
+  <div id="widthPanel" hidden>
+    <div class="widthControls">
+      <select id="widthRow" aria-label="FX width scene"></select>
+      ${['Start', 'End'].map((label, i) => '<label class="param"><span>' + label + '</span><output></output><input aria-label="Width ' + label.toLowerCase() + '" type="range" id="width' + i + '" data-unit="%" min="0" max="1" step="0.01"></label>').join('')}
+      ${button('widthCue', 'Play from this scene', 'Play', 'Cue')}
+      ${button('widthReset', 'Set this scene to mono', undefined, 'Reset')}
+      ${button('fold', 'Check the mono sum during playback. Exports retain the written width.', undefined, 'Mono check')}
+    </div>
+    <p id="widthInfo" class="foot"></p>
   </div>
   <div id="chainRows"></div>
   <div id="chainPair" hidden>
@@ -126,6 +140,10 @@ export function mountChain(host: Host) {
   const rows = by('chainRows'),
     name = by<HTMLInputElement>('chainName')
   const control = (action: string) => el.querySelector<HTMLButtonElement>('[data-arr="' + action + '"]')!
+  const widthRow = by<HTMLSelectElement>('widthRow')
+  const widthPanel = by('widthPanel')
+  const widths = [0, 1].map((i) => by<HTMLInputElement>('width' + i))
+  let mono = false
   const player = new Player()
   player.loop = false
   const initial = (): Chain => ({
@@ -179,7 +197,7 @@ export function mountChain(host: Host) {
     waitAt: number | undefined
   function playable(p: Print) {
     if (p !== partial) return view(p)
-    return view({ ...p, out: p.out.subarray(0, buffered) })
+    return view({ ...p, out: p.out.subarray(0, buffered), side: p.side?.subarray(0, buffered) })
   }
   const jobs = new Set<Worker>()
   type Take = { chain: Chain; print: Print; gains: number[] }
@@ -192,7 +210,7 @@ export function mountChain(host: Host) {
     const excerpt = Number(range.value)
     const [start, end] = ranges[excerpt] ?? [0, p.out.length]
     const gain = takes[selected]?.gains[excerpt] ?? 1
-    return { x: p.out, sr: p.sr, bpm: 120, gain, start, end }
+    return { x: p.out, side: mono ? undefined : p.side, sr: p.sr, bpm: 120, gain, start, end }
   }
   // Within each comparison all takes share scene lengths, tempos and a beat grid.
   function selectRange(which: number) {
@@ -322,7 +340,7 @@ export function mountChain(host: Host) {
         player.change(view(print))
         pair()
       }
-      w.postMessage({ id: i, chain: other, matchWith: out, ranges })
+      w.postMessage({ id: i, chain: other, matchWith: out, matchSide: print.side, ranges })
     }
   }
   function swapTake(i: number) {
@@ -339,7 +357,12 @@ export function mountChain(host: Host) {
   const status = (msg: unknown) => (by('chainStatus').textContent = String(msg))
   function info() {
     const bars = chain.scenes.reduce((n, e) => n + (e.repeat * e.score.hits.length) / 4, 0)
-    const size = bars + ' bars · ' + chain.scenes[0].score.sr / 1000 + ' kHz'
+    const size =
+      bars +
+      ' bars · ' +
+      chain.scenes[0].score.sr / 1000 +
+      ' kHz' +
+      (stereoEnabled(chain) ? ' · Stereo' : ' · Mono')
     control('zip').disabled = !!zip
     if (zip) return status('Printing stems… · ' + size)
     const progress = partial
@@ -430,6 +453,7 @@ export function mountChain(host: Host) {
     transport()
   }
   function advance(p: Print) {
+    if (print) showWidth()
     control('recall').disabled = false
     player.change(playable(p))
     if (pendingCue) cue(pendingCue.row, pendingCue.join)
@@ -446,13 +470,16 @@ export function mountChain(host: Host) {
       return
     }
     pendingWav = false
-    const bytes = encodeWav(print.out, print.sr, {
+    const meta = {
       title: chain.name,
       artist: 'ZAAGDAW',
       album: 'ZAAGDAW · Songs',
       track: 1,
       preset: chain.version,
-    })
+    }
+    const bytes = print.side
+      ? encodeStereo(print.out, print.side, print.sr, meta)
+      : encodeWav(print.out, print.sr, meta)
     host.download(bytes, chain.name + '.wav', 'audio/wav')
     status('Exported ' + chain.name + ' · ' + print.out.length + ' frames')
   }
@@ -510,6 +537,10 @@ export function mountChain(host: Host) {
         if (data.error) return fail(data.error)
         if (data.segment) {
           partial ??= { out: new Float32Array(data.total), sr: data.sr, starts: data.starts }
+          if (data.width) {
+            partial.side ??= new Float32Array(data.total)
+            partial.side.set(data.width, buffered)
+          }
           partial.out.set(data.segment, buffered)
           buffered += data.segment.length
           advance(partial)
@@ -529,7 +560,70 @@ export function mountChain(host: Host) {
     }, 100)
     info()
   }
+  function showWidth(row = Number(widthRow.value)) {
+    row = Math.max(0, Math.min(row, chain.scenes.length - 1))
+    const entry = chain.scenes[row]
+    widthRow.innerHTML = opts(
+      Object.fromEntries(chain.scenes.map(({ score }, i) => [i, pad(i + 1) + ' · ' + score.name])),
+      row,
+    )
+    const { aux, levels } = entry.score
+    const send = (aux.chorus || aux.harmony) && levels.aux
+    const wide = stereoEnabled(chain)
+    if (!wide || widthPanel.hidden) mono = false
+    control('width').classList.toggle('on', !widthPanel.hidden)
+    control('width').setAttribute('aria-expanded', String(!widthPanel.hidden))
+    control('fold').disabled = !wide
+    control('fold').classList.toggle('on', mono)
+    control('fold').setAttribute('aria-pressed', String(mono))
+    control('widthReset').disabled = !entry.width || !print
+    widths.forEach((el, i) => {
+      const val = entry.width?.[i] ?? 0
+      el.value = String(val)
+      el.disabled = !send || !print
+      el.style.setProperty('--x', val * 100 + '%')
+      el.parentElement!.querySelector('output')!.textContent = Math.round(val * 100) + '%'
+    })
+    by('widthInfo').textContent = !send
+      ? 'No Upper FX send on this scene. Edit → Drive → Upper FX to add chorus or harmony.'
+      : !print
+        ? 'Width controls become available when the full chain has rendered.'
+        : mono
+          ? 'Monitoring the mono sum. The WAV and stems keep the written width.'
+          : 'Width moves across this row including repeats. Only the Upper FX return spreads. Cue plays from the row start.'
+  }
+  function setWidth(width: Width) {
+    if (!print) return
+    const row = Number(widthRow.value),
+      prev = chain.scenes[row]
+    const entry = { ...prev }
+    if (width[0] || width[1]) entry.width = width
+    else delete entry.width
+    const scenes = chain.scenes.slice()
+    scenes[row] = entry
+    const next = { ...chain, scenes },
+      nextBook = updateBook(next)
+    const target = editing === prev ? entry : editing
+    if (!print.field) return commit(next, target, false, nextBook)
+    // Reuse the final side signal. No synth job or transport restart for
+    // a width edit. Undo follows the same history as scene moves.
+    history.push({ chain, editing, book })
+    if (history.length > 20) history.shift()
+    chain = next
+    book = nextBook
+    editing = target
+    resetPair()
+    print = { ...print, side: widthPreview(next, print) }
+    mono = false
+    cached = persist()
+    player.change(view(print))
+    const scroll = rows.scrollTop
+    paint()
+    rows.scrollTop = scroll
+  }
   function paint() {
+    showWidth()
+    control('breakwater').classList.toggle('on', chain.name === 'Breakwater')
     pair()
     name.value = chain.name
     control('crosscurrent').classList.toggle('on', chain.name === 'Crosscurrent')
@@ -595,6 +689,7 @@ export function mountChain(host: Host) {
     resetPair()
     print = undefined
     chain = next
+    mono = false
     book = pair
     editing = target
     cached = persist()
@@ -706,6 +801,26 @@ export function mountChain(host: Host) {
       case 'save':
         host.download(JSON.stringify(chain, null, 2) + '\n', chain.name + '.chain.json', 'application/json')
         break
+      case 'width':
+        widthPanel.hidden = !widthPanel.hidden
+        showWidth(active >= 0 ? active : 0)
+        if (print || partial) player.change(playable((print ?? partial)!))
+        break
+      case 'widthReset':
+        setWidth([0, 0])
+        break
+      case 'widthCue':
+        cue(Number(widthRow.value), false)
+        if (!player.running) play()
+        break
+      case 'fold':
+        mono = !mono
+        showWidth()
+        if (print || partial) player.change(playable((print ?? partial)!))
+        break
+      case 'breakwater':
+        commit(breakwater())
+        break
       case 'crosscurrent':
         commit(crosscurrent())
         break
@@ -752,6 +867,7 @@ export function mountChain(host: Host) {
       }
       case 'cue':
       case 'join':
+        if (!widthPanel.hidden) showWidth(i)
         cue(i, op === 'join')
         if (op === 'join' && !player.running) play()
         break
@@ -802,6 +918,8 @@ export function mountChain(host: Host) {
   el.addEventListener('change', async (e) => {
     const t = e.target as HTMLInputElement
     try {
+      if (t.id === 'widthRow') return showWidth()
+      if (widths.includes(t)) return setWidth([+widths[0].value, +widths[1].value])
       if (t.id === 'makePair' && menu.value) {
         const mode = menu.value
         menu.value = ''

@@ -1,9 +1,15 @@
-/** Mono programme meter for render comparisons. ITU-R BS.1770-5 Annexes 1–2
+/** Programme meter for render comparisons. ITU-R BS.1770-5 Annexes 1–2
  * https://www.itu.int/rec/R-REC-BS.1770-5-202311-I/en
  * Shorter than a single 400 ms block: extend with silence as a convenience.
  * Use the repeated phrase, not this short-block extension, when matching.
  */
-function integrated(x: Float32Array, sr: number): number {
+function sample(mid: Float32Array, side: Float32Array | undefined, sign: number, i: number) {
+  if (i >= mid.length) return 0
+  // Match the actual float32 values written to the browser and WAV buffers.
+  return side ? Math.fround(mid[i] + sign * side[i]) : mid[i]
+}
+
+function integrated(x: Float32Array, sr: number, side: Float32Array | undefined, dualMono: boolean): number {
   // Bilinear form of the K-weighting shelf and RLB high-pass, following
   // De Man's parameterisation at rates other than 48 kHz.
   const g = Math.tan((Math.PI * 1681.974450955532) / sr)
@@ -24,24 +30,30 @@ function integrated(x: Float32Array, sr: number): number {
   // 75% overlap. Filter continuously and reuse the energy in each 100 ms hop.
   const hop = Math.round(sr / 10)
   const energy = new Float64Array(Math.max(4, Math.floor(x.length / hop)))
-  let z1 = 0,
-    z2 = 0,
-    z3 = 0,
-    z4 = 0
-  for (let j = 0; j < energy.length; j++) {
-    let sum = 0
-    for (let i = j * hop, end = i + hop; i < end; i++) {
-      const a = i < x.length ? x[i] : 0
-      const b = b0 * a + z1
-      z1 = b1 * a - a1 * b + z2
-      z2 = b2 * a - a2 * b
-      const y = b + z3
-      z3 = -2 * b - c1 * y + z4
-      z4 = b - c2 * y
-      sum += y * y
+  // Each channel has its own filter history. Add channel powers before
+  // either gate, retaining only one energy value per hop for both passes.
+  for (let channel = 0; channel < (side ? 2 : 1); channel++) {
+    const sign = channel === 0 ? 1 : -1
+    let z1 = 0,
+      z2 = 0,
+      z3 = 0,
+      z4 = 0
+    for (let j = 0; j < energy.length; j++) {
+      let sum = 0
+      for (let i = j * hop, end = i + hop; i < end; i++) {
+        const a = sample(x, side, sign, i)
+        const b = b0 * a + z1
+        z1 = b1 * a - a1 * b + z2
+        z2 = b2 * a - a2 * b
+        const y = b + z3
+        z3 = -2 * b - c1 * y + z4
+        z4 = b - c2 * y
+        sum += y * y
+      }
+      energy[j] += sum / hop
     }
-    energy[j] = sum / hop
   }
+  if (dualMono) for (let j = 0; j < energy.length; j++) energy[j] *= 2
 
   function gatedMean(threshold: number): number {
     let count = 0,
@@ -113,8 +125,7 @@ function twoPhases(
 
 const db = (v: number) => 20 * Math.log10(Math.max(1e-6, v))
 
-export function measure(x: Float32Array, sr: number): { lufs: number; truePeakDb: number; peakDb: number } {
-  if (!Number.isInteger(sr) || sr < 8000 || sr > 384000) throw new RangeError('Invalid sample rate')
+function peaks(x: Float32Array, side: Float32Array | undefined, sign: number) {
   let a = 0,
     b = 0,
     c = 0,
@@ -143,7 +154,7 @@ export function measure(x: Float32Array, sr: number): { lufs: number; truePeakDb
     d = c
     c = b
     b = a
-    a = frame < x.length ? x[frame] : 0
+    a = sample(x, side, sign, frame)
     peak = Math.max(peak, Math.abs(a))
     interpolated = Math.max(
       interpolated,
@@ -152,5 +163,27 @@ export function measure(x: Float32Array, sr: number): { lufs: number; truePeakDb
     )
   }
   if (!Number.isFinite(peak)) throw new RangeError('Non-finite meter input')
-  return { lufs: integrated(x, sr), truePeakDb: db(Math.max(peak, interpolated / 8192)), peakDb: db(peak) }
+  return { truePeak: Math.max(peak, interpolated / 8192), peak }
+}
+
+function programme(mid: Float32Array, sr: number, side: Float32Array | undefined, dualMono: boolean) {
+  if (!Number.isInteger(sr) || sr < 8000 || sr > 384000) throw new RangeError('Invalid sample rate')
+  if (side && side.length !== mid.length) throw new RangeError('Mid and side must have equal frame counts')
+  const left = peaks(mid, side, 1)
+  const right = side ? peaks(mid, side, -1) : left
+  return {
+    lufs: integrated(mid, sr, side, dualMono),
+    truePeakDb: db(Math.max(left.truePeak, right.truePeak)),
+    peakDb: db(Math.max(left.peak, right.peak)),
+  }
+}
+
+export function measure(mid: Float32Array, sr: number, side?: Float32Array) {
+  return programme(mid, sr, side, false)
+}
+
+// A mono source on a stereo monitor drives both speakers. Count that
+// power without allocating a programme-length silent side buffer.
+export function measureDualMono(mid: Float32Array, sr: number) {
+  return programme(mid, sr, undefined, true)
 }

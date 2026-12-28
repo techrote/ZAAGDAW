@@ -5,18 +5,19 @@ import { basename, join, resolve } from 'node:path'
 import { renderChain, validateChain } from '../src/chain.ts'
 import { chainArchive } from '../src/chainPrint.ts'
 import { measure } from '../src/meter.ts'
+import { breakwater } from '../src/breakwater.ts'
 import { crosscurrent } from '../src/crosscurrent.ts'
 import { undertongue } from '../src/undertongue.ts'
 import { stressDemo } from '../src/stress.ts'
 import { songs } from '../src/songs.ts'
-import { encodeWav } from '../src/wav.ts'
+import { encodeWav, encodeStereo } from '../src/wav.ts'
 
 const project = resolve(import.meta.dirname, '..')
 const examples = join(project, 'examples')
 
 function exampleFiles(refresh: boolean) {
   mkdirSync(examples, { recursive: true })
-  return [...songs(), stressDemo(), undertongue(), crosscurrent()].map((c) => {
+  return [...songs(), stressDemo(), undertongue(), crosscurrent(), breakwater()].map((c) => {
     const file = join(examples, c.name + '.chain.json')
     // Normal reruns should play hand edits to the examples.
     if (refresh || !existsSync(file)) writeFileSync(file, JSON.stringify(c, null, 2) + '\n')
@@ -26,8 +27,8 @@ function exampleFiles(refresh: boolean) {
 
 function print(file: string, dir: string, track: number, stems: boolean) {
   const c = validateChain(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')))
-  const { out, sr, starts } = renderChain(c)
-  const levels = measure(out, sr)
+  const { out, sr, starts, side } = renderChain(c)
+  const levels = measure(out, sr, side)
   const clean = c.name
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -35,13 +36,14 @@ function print(file: string, dir: string, track: number, stems: boolean) {
   const title = clean || 'Song'
   const safe = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(title) ? 'Song - ' + title : title
   const name = safe + '.wav'
-  const wav = encodeWav(out, sr, {
+  const meta = {
     title,
     artist: 'ZAAGDAW',
     album: 'ZAAGDAW · Songs',
     track,
     preset: c.version,
-  })
+  }
+  const wav = side ? encodeStereo(out, side, sr, meta) : encodeWav(out, sr, meta)
   const path = join(dir, name)
   writeFileSync(path, wav)
   assert.ok(readFileSync(path).equals(wav), 'Incomplete WAV print')
@@ -82,6 +84,7 @@ function print(file: string, dir: string, track: number, stems: boolean) {
     archive,
     source: basename(file),
     bars,
+    channels: side ? 2 : 1,
     sampleRate: sr,
     frames: out.length,
     levels,
@@ -106,7 +109,7 @@ function main(args: string[]) {
   const files = custom ? args : exampleFiles(refresh)
   const dir = join(project, 'renders', 'songs', custom ? 'custom' : '')
   mkdirSync(dir, { recursive: true })
-  console.log('Printing mono float WAVs in', dir)
+  console.log('Printing float WAVs in', dir)
   const tracks = files.map((f, i) => print(f, dir, i + 1, stems))
   writeFileSync(
     join(dir, 'manifest.json'),

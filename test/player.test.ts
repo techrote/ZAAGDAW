@@ -27,6 +27,9 @@ class Gain {
 }
 class Source {
   clock: Clock
+  buffer!: AudioBuffer
+  loopStart = 0
+  loopEnd = 0
   constructor(clock: Clock) {
     this.clock = clock
   }
@@ -58,9 +61,10 @@ class Clock {
   currentTime = 0
   sources: Source[] = []
   copies = 0
-  createBuffer(_channels: number, length: number, sampleRate: number) {
+  createBuffer(numberOfChannels: number, length: number, sampleRate: number) {
     this.copies++
-    return { sampleRate, getChannelData: () => new Float32Array(length) }
+    const data = Array.from({ length: numberOfChannels }, () => new Float32Array(length))
+    return { sampleRate, numberOfChannels, length, getChannelData: (i: number) => data[i] }
   }
   createGain() {
     return new Gain()
@@ -105,6 +109,48 @@ function setup(v: BufferView, loop = true) {
   return { p, clock, first: clock.latest }
 }
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, a + ' != ' + b)
+
+test('the same mid switches among mono and two stereo returns without losing the loop position', () => {
+  const v = view(44100, 173, 4, 8)
+  v.x[v.start] = 0.75
+  const a = new Float32Array(v.x.length),
+    b = new Float32Array(v.x.length)
+  a[v.start] = 0.5
+  b[v.start] = -0.25
+  const { p, clock, first } = setup(v)
+  assert.equal(first.buffer.numberOfChannels, 1)
+  assert.deepEqual(first.buffer.getChannelData(0), v.x)
+  clock.advance(first.when + 0.08)
+  p.change({ ...v, side: a })
+  const wide = clock.latest
+  near(wide.offset * v.sr, v.start + (wide.when - first.when) * v.sr)
+  near(wide.loopStart * v.sr, v.start)
+  near(wide.loopEnd * v.sr, v.end)
+  assert.equal(wide.buffer.numberOfChannels, 2)
+  assert.equal(wide.buffer.getChannelData(0)[v.start], 1.25)
+  assert.equal(wide.buffer.getChannelData(1)[v.start], 0.25)
+  clock.advance(wide.when + 0.03)
+  p.seek(v.end - 3)
+  assert.equal(clock.latest.buffer, wide.buffer)
+  near(clock.latest.offset * v.sr, v.end - 3)
+  clock.advance(clock.latest.when + 6 / v.sr)
+  near(p.position, v.start + 3)
+  p.change({ ...v, side: b })
+  const alternate = clock.latest.buffer
+  assert.notEqual(alternate, wide.buffer)
+  assert.equal(alternate.getChannelData(0)[v.start], 0.5)
+  assert.equal(alternate.getChannelData(1)[v.start], 1)
+  p.change(v)
+  assert.equal(clock.latest.buffer, first.buffer)
+  p.change({ ...v, side: a })
+  assert.equal(clock.latest.buffer, wide.buffer)
+  p.one(v.x, v.sr, 0.67, b)
+  assert.equal(clock.latest.buffer, alternate)
+  assert.equal(clock.copies, 3)
+  assert.notEqual(p.audio(v.x, 48000, a), wide.buffer)
+  assert.notEqual(p.audio(v.x.slice(), v.sr, b), alternate)
+  assert.throws(() => p.play({ ...v, side: b.subarray(1) }), /frame counts/)
+})
 
 test('bar replacement inside the scheduling lead inherits a rounded boundary and its fade', () => {
   const a = view(44100, 173),

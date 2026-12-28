@@ -6,6 +6,7 @@ export const choices = {
   tight: 'Tighter kick · Less vowel + FX',
   vowel: 'Formant depth only',
   effects: 'Upper FX · Off vs on',
+  width: 'Width · Mono vs stereo',
 }
 
 export function compare(chain: Chain, mode: string): Takebook {
@@ -13,7 +14,16 @@ export function compare(chain: Chain, mode: string): Takebook {
     b = structuredClone(chain)
   const named = (suffix: string) => chain.name.slice(0, 96 - suffix.length) + ' · ' + suffix
   const fx = chain.scenes.some(({ score: s }) => s.aux.chorus || s.aux.harmony)
-  if (mode === 'effects') {
+  if (mode === 'width') {
+    if (!fx) throw Error('Add chorus or harmoniser in Drive → Upper FX to compare width')
+    const wide = chain.scenes.some((row) => row.width?.some((x) => x > 0))
+    a.name = named('Mono')
+    for (const row of a.scenes) delete row.width
+    if (!wide) {
+      b.name = named('Wide')
+      for (const row of b.scenes) if (row.score.aux.chorus || row.score.aux.harmony) row.width = [0.9, 0.9]
+    }
+  } else if (mode === 'effects') {
     // Preserve the current mix on its original side so an active send
     // can be compared without replacing its interval or modulation rate.
     if (fx) a.name = named('FX off')

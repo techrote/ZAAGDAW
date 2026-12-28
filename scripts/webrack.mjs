@@ -25,7 +25,7 @@ function input(path, lane) {
   const { sampleRate: sr, frames } = m
   if (
     !['zaagdaw-chain-print/1', 'zaagdaw-print/1'].includes(m.format) ||
-    m.channels !== 1 ||
+    !(m.channels === 1 || (m.channels === 2 && m.stemChannels === 1)) ||
     m.encoding !== 'float32le' ||
     ![44100, 48000].includes(sr) ||
     !Number.isInteger(frames) ||

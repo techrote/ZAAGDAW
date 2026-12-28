@@ -365,3 +365,77 @@
     margin-left: 0;
   }
 }
+
+#arrange #widthPanel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+#arrange .widthControls {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.3fr) 1fr 1fr auto auto auto;
+  gap: 10px;
+  align-items: center;
+}
+#arrange #widthRow {
+  min-width: 0;
+  width: 100%;
+}
+#arrange .widthControls output {
+  color: var(--mint);
+}
+#arrange #widthInfo {
+  margin: 7px 0 0;
+  line-height: 1.35;
+}
+#arrange .chainTools {
+  column-gap: 4px;
+}
+#arrange .chainTools button {
+  padding-inline: 6px;
+  font-size: 12px;
+}
+#arrange .chainTools small {
+  display: none;
+}
+@media (max-width: 800px) {
+  #arrange .widthControls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #arrange .widthControls button {
+    padding: 3px;
+  }
+}
+@media (max-width: 620px) {
+  #arrange .chainDeck {
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  }
+  #arrange [data-arr='wav'] svg,
+  #arrange [data-arr='play'] svg {
+    display: none;
+  }
+}
+@media (max-width: 415px) {
+  #arrange .chainDeck {
+    grid-template-columns: 1fr auto auto 1fr;
+  }
+  #arrange #chainTime {
+    grid-column: 3/-1;
+    grid-row: 1;
+    justify-self: end;
+  }
+  #arrange .chainWave {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  #arrange [data-arr='width'] {
+    grid-column: 1/3;
+  }
+  #arrange [data-arr='wav'] {
+    grid-column: 3/-1;
+  }
+  #arrange .widthControls {
+    gap: 6px;
+  }
+}

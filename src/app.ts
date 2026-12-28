@@ -4,6 +4,7 @@ import { applyPatch } from './stress.ts'
 import { create, curves, nextAttack, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
 import { applyBacking } from './backing.ts'
+import { breakwater } from './breakwater.ts'
 import { crosscurrent } from './crosscurrent.ts'
 import { undertongue } from './undertongue.ts'
 import { mountChain } from './chainEditor.ts'
@@ -38,9 +39,16 @@ const ui: UI = {
   alt: false,
   character: false,
 }
+const wideSong = location.hash === '#breakwater'
 const freshSong = location.hash === '#crosscurrent'
-const spotlight = freshSong || location.hash === '#undertongue'
-const store = freshSong ? 'zaagdaw-crosscurrent-1:' : spotlight ? 'zaagdaw-undertongue-2:' : 'zaagdaw-1:'
+const spotlight = wideSong || freshSong || location.hash === '#undertongue'
+const store = wideSong
+  ? 'zaagdaw-breakwater-1:'
+  : freshSong
+    ? 'zaagdaw-crosscurrent-1:'
+    : spotlight
+      ? 'zaagdaw-undertongue-2:'
+      : 'zaagdaw-1:'
 let saveTimer = 0
 function recover<T>(k: string, def: T): T {
   try {
@@ -1092,7 +1100,10 @@ const arrange = mountChain({
   worker: fresh,
   download,
   recover: () =>
-    recover<Chain | Takebook | null>('chain', freshSong ? crosscurrent() : spotlight ? undertongue() : null),
+    recover<Chain | Takebook | null>(
+      'chain',
+      wideSong ? breakwater() : freshSong ? crosscurrent() : spotlight ? undertongue() : null,
+    ),
   save: (c) => cache('chain', c),
 })
 paint()
