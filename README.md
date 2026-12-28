@@ -8,6 +8,17 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 ![The Rubber Choir session, with a four-point opening contour and the final two beats marked Reply and Hollow](docs/studio.png)
 
+## Riptide and Backwash · 0.11
+
+In **Chain**, choose **Backwash** or **Riptide** and press **Play chain**. The checkout also includes **Open Backwash.html** and **Open Riptide.html**. These two studies make a beat out of changes in one sustained synth line. The Front channel stays silent.
+
+- [Backwash](examples/Backwash.chain.json) holds an F pedal at 164 BPM. The first four bars keep the pitch almost fixed. Listen at **0:02.56** for a short bright reply, then **0:05.85** for a wider, higher answer.
+- [Riptide](examples/Riptide.chain.json) runs 32 bars at 192 BPM. At **0:15** the flutter accelerates over a two-beat sway. At **0:25** the stereo field closes around the low note. The whole sound opens up again at **0:30** after one empty beat.
+
+Choose **Compare… → Piep · Off vs written**, then switch A and B in a loop. The Piep control brings out a narrow moving band of the existing lead for part of a beat. A bypasses it. B keeps the written accents. For an edit, try the first row of Backwash and select beat 8. Move **Piep send** for this one reply or **Piep** for the whole scene. Use **Update scene** in Chain to keep your edits.
+
+To write your own, choose **Voice → Continuous** for a shared patch. Start a note, then use **Hold** to continue it across beats. **Surge** sets the intensity of the rhythmic rise. **Lead pitch** on a Hold glides into the next note. The Pitch gesture draws a bend inside that beat. The low oscillator stays on the opening bass note until the next new note. Each scene starts a fresh phrase. [Read the listening notes and sources](docs/SURGE.md).
+
 ## Breakwater · 0.10
 
 Launch **Open Breakwater 0.10.html** or choose **Chain → Breakwater A/B → Play chain**. B is the [revised performance](examples/Breakwater%200.10.chain.json). A reproduces the 0.9 master. Once **Level matched** appears, loop **01 · Sea level** for the zaag, **03 · Stone steps** for the krach or **Join 08 → 09** to hear the restart.
@@ -117,6 +128,7 @@ npm run ui:compare
 npm run ui:performance
 npm run ui:stereo
 npm run ui:attack
+npm run ui:surge
 npm run render
 npm run songs -- --stems
 npm run audition -- --verify

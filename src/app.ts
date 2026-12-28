@@ -4,6 +4,7 @@ import { applyPatch } from './stress.ts'
 import { create, curves, nextAttack, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
 import { applyBacking } from './backing.ts'
+import { backwash } from './backwash.ts'
 import { riptide } from './riptide.ts'
 import { frontPair } from './landfall.ts'
 import { breakwater } from './breakwater.ts'
@@ -41,22 +42,17 @@ const ui: UI = {
   alt: false,
   character: false,
 }
-const flowing = location.hash === '#riptide'
-const revisedSong = location.hash === '#breakwater-10'
-const wideSong = location.hash === '#breakwater'
-const freshSong = location.hash === '#crosscurrent'
-const spotlight = flowing || revisedSong || wideSong || freshSong || location.hash === '#undertongue'
-const store = flowing
-  ? 'zaagdaw-riptide-1:'
-  : revisedSong
-    ? 'zaagdaw-breakwater-10:'
-    : wideSong
-      ? 'zaagdaw-breakwater-1:'
-      : freshSong
-        ? 'zaagdaw-crosscurrent-1:'
-        : spotlight
-          ? 'zaagdaw-undertongue-2:'
-          : 'zaagdaw-1:'
+// Separate caches keep experiments in one launcher out of other takes.
+const launchers = new Map<string, [string, () => Chain | Takebook]>([
+  ['#backwash', ['zaagdaw-backwash-1:', backwash]],
+  ['#riptide', ['zaagdaw-riptide-1:', riptide]],
+  ['#breakwater-10', ['zaagdaw-breakwater-10:', frontPair]],
+  ['#breakwater', ['zaagdaw-breakwater-1:', breakwater]],
+  ['#crosscurrent', ['zaagdaw-crosscurrent-1:', crosscurrent]],
+  ['#undertongue', ['zaagdaw-undertongue-2:', undertongue]],
+])
+const spotlight = launchers.get(location.hash)
+const store = spotlight?.[0] ?? 'zaagdaw-1:'
 let saveTimer = 0
 function recover<T>(k: string, def: T): T {
   try {
@@ -1144,21 +1140,7 @@ const arrange = mountChain({
   volume: () => player.volume,
   worker: fresh,
   download,
-  recover: () =>
-    recover<Chain | Takebook | null>(
-      'chain',
-      flowing
-        ? riptide()
-        : revisedSong
-          ? frontPair()
-          : wideSong
-            ? breakwater()
-            : freshSong
-              ? crosscurrent()
-              : spotlight
-                ? undertongue()
-                : null,
-    ),
+  recover: () => recover<Chain | Takebook | null>('chain', spotlight?.[1]() ?? null),
   save: (c) => cache('chain', c),
 })
 paint()
