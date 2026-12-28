@@ -123,7 +123,7 @@ export function automationStrip(s: Score, ui: UI, block: Hit[], row: number) {
           esc(title) +
           '" title="' +
           esc(title) +
-          ' · Drag across beats to draw, Shift for a straight line">' +
+          ' · Drag across beats to draw. Shift-drag between rows for a ramp.">' +
           (h.action === 'rest'
             ? ''
             : '<svg viewBox="0 0 100 24" preserveAspectRatio="none">' +

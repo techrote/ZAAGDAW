@@ -2,6 +2,7 @@ import { actions, create, curveFor, hit, validate, type Action, type Hit, type S
 import { esc, icon, pad, t } from './design.ts'
 import type { InkKey } from './lanes.ts'
 import { beatLabels } from './trackGrid.ts'
+import { editBlock } from './arrangement.ts'
 
 type Stamp = { name: string; beat: Hit }
 type Mode = 'beat' | 'motion'
@@ -256,7 +257,10 @@ export function installPalette(host: Host) {
   }
   const apply = ({ stamp: x, mode }: { stamp: Stamp; mode: Mode }, i: number) => {
     try {
-      host.edit((s) => placeStamp(s, i, x, mode))
+      host.edit((s) => {
+        if (mode === 'beat' && i >= s.hits.length) editBlock(s, host.index(), 'add')
+        placeStamp(s, i, x, mode)
+      })
       if (host.index() !== i) host.choose(i)
       if (mode === 'motion') {
         const key = (Object.keys(x.beat.lanes ?? {}) as InkKey[])[0]
@@ -348,6 +352,10 @@ export function installPalette(host: Host) {
     if (over) delete over.dataset.paletteTarget
     over = el
     if (!over) return
+    if (over.dataset.nextBeat != null) {
+      over.dataset.paletteTarget = 'beat'
+      return
+    }
     const dest = host.score().hits[Number(over.dataset.event)]
     const motion = dragged?.mode === 'motion'
     const invalid = motion && (dest.action === 'rest' || dest.source === 'sample')
@@ -439,7 +447,9 @@ export function installPalette(host: Host) {
     'dragover',
     (event) => {
       if (!dragged || !event.dataTransfer?.types.includes(mime)) return
-      const step = (event.target as Element).closest<HTMLElement>('[data-event]')
+      const step = (event.target as Element).closest<HTMLElement>(
+        dragged.mode === 'beat' ? '[data-event],[data-next-beat]' : '[data-event]',
+      )
       hover(step ?? undefined)
       if (!step) return
       event.preventDefault()
@@ -455,10 +465,12 @@ export function installPalette(host: Host) {
       if (!dragged || !event.dataTransfer?.types.includes(mime)) return
       event.preventDefault()
       event.stopPropagation()
-      const step = (event.target as Element).closest<HTMLElement>('[data-event]')
+      const step = (event.target as Element).closest<HTMLElement>(
+        dragged.mode === 'beat' ? '[data-event],[data-next-beat]' : '[data-event]',
+      )
       const x = dragged
       clear()
-      if (step) apply(x, Number(step.dataset.event))
+      if (step) apply(x, Number(step.dataset.event ?? step.dataset.nextBeat))
     },
     true,
   )

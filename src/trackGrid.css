@@ -14,14 +14,14 @@
   border-bottom: 1px solid #303a48;
   padding: 9px var(--row-pad) 8px;
 }
-@container sequence (min-width: 910px) {
+@container sequence (min-width: 866px) {
   .track-controls {
     position: sticky;
     top: var(--transport-offset, 0px);
     z-index: 4;
   }
   .track-row {
-    scroll-margin-top: calc(var(--transport-offset, 0px) + 136px);
+    scroll-margin-top: 136px;
   }
 }
 .track-tools,
@@ -359,7 +359,7 @@
     padding-inline: 4px;
   }
 }
-@container sequence (max-width: 910px) {
+@container sequence (max-width: 865px) {
   .track-grid .editstrip {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
@@ -416,6 +416,119 @@
   .track-tools .segments button,
   .track-tools [data-do='trick:surprise'] {
     padding-inline: 4px;
+    font-size: 11px;
+  }
+}
+
+.append-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  min-width: 800px;
+  align-items: center;
+  padding: 8px var(--row-pad) 10px 0;
+  color: #9badc5;
+  font-size: 11px;
+  background: #0e151f;
+  border-radius: 0 0 8px 8px;
+}
+.append-row span {
+  font: 11px var(--mono);
+  color: var(--mint);
+  margin-right: 10px;
+}
+.append-row button {
+  border: 1px dashed #364960;
+  font: 11px var(--mono);
+  color: #90a6c2;
+  padding: 4px;
+  background: #111a26;
+  min-height: 27px;
+  gap: 4px;
+}
+.append-row > button {
+  position: sticky;
+  left: 6px;
+  margin: 0 8px 0 6px;
+  color: var(--mint);
+  align-self: stretch;
+  z-index: 2;
+}
+.next-slots {
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  gap: var(--track-gap);
+  margin-top: 5px;
+}
+.next-slots button:nth-child(4n + 1) {
+  background: #172130;
+}
+.next-slots button:nth-child(4n):not(:last-child) {
+  margin-right: 4px;
+}
+.append-row button:hover,
+.append-row[data-drop] button,
+.append-row button:is([data-drop], [data-palette-target]) {
+  background: #183333;
+  color: var(--mint);
+  border: 1px solid var(--mint);
+}
+
+.track-lane {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mint);
+}
+.track-lane select {
+  font-size: 12px;
+  min-height: 29px;
+  padding: 4px;
+  color: var(--mint);
+  background: #10232b;
+  border-color: #2f5056;
+}
+.track-tools .drag-modes {
+  margin: 0;
+}
+@container sequence (max-width:1000px) and (min-width:800px) {
+  .track-tools {
+    gap: 4px;
+  }
+  .track-tools button,
+  .track-tools .segments button {
+    padding-inline: 5px;
+  }
+  .track-tools .track-lane svg,
+  .track-tools [data-do='trick:surprise'] svg,
+  .track-tools .drag-modes > span {
+    display: none;
+  }
+  .track-tools .track-lane select {
+    max-width: 95px;
+  }
+}
+@container sequence (max-width:560px) {
+  .track-lane select {
+    max-width: 85px;
+  }
+  .track-lane svg {
+    display: none;
+  }
+  .track-tools .drag-modes > span {
+    display: none;
+  }
+}
+
+@container sequence (min-width:866px) and (max-width:953px) {
+  .track-grid .editstrip {
+    grid-template-columns: auto minmax(100px, 1.15fr) minmax(80px, 1fr) repeat(5, minmax(65px, 1fr)) auto;
+    gap: 6px;
+  }
+  .track-grid .hitbadge {
+    padding-right: 6px;
+  }
+  .track-grid .editstrip .param span,
+  .track-grid .editstrip .param output {
     font-size: 11px;
   }
 }

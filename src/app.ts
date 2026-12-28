@@ -287,11 +287,14 @@ function choose(i: number) {
   if (ui.range !== 'scene') monitor()
 }
 // Selecting beats edits in place. Only explicit navigation and row operations move the viewport.
-function locateBeat(center = false) {
+function locateBeat(showSequence = false) {
   const el = document.querySelector<HTMLElement>('.step.selected')
   if (!el) return
   const row = el.closest('.track-row') || el
-  row.scrollIntoView({ block: center ? 'center' : 'nearest', inline: 'nearest' })
+  if (showSequence) el.closest('.track-grid')?.scrollIntoView({ block: 'start' })
+  if (!showSequence || row.getBoundingClientRect().bottom > innerHeight) {
+    row.scrollIntoView({ block: showSequence ? 'center' : 'nearest', inline: 'nearest' })
+  }
   const timeline = el.closest('.timeline')
   if (timeline) {
     const box = timeline.getBoundingClientRect(),
@@ -719,6 +722,14 @@ function command(cmd: string) {
       ui.dragMode = arg as DragMode
       paint()
       break
+    case 'extend':
+    case 'extendRow':
+      edit((q) => {
+        editBlock(q, ui.i, 'add')
+        ui.i = idx
+      })
+      locateBeat()
+      break
     case 'block':
       edit((q) => {
         ui.i = editBlock(q, b == null ? ui.i : Number(b) * 16, arg as 'add' | 'duplicate' | 'remove')
@@ -732,8 +743,8 @@ function command(cmd: string) {
       }
       ui.page = arg as Page
       paint()
-      if (window.innerWidth < 930 && arg === 'drive')
-        document.querySelector('.draw-desk')?.scrollIntoView({ block: 'start' })
+      if (window.innerWidth <= 740 && arg === 'drive')
+        document.querySelector('.rack-drive')?.scrollIntoView({ block: 'start' })
       else window.scrollTo(0, 0)
       break
     case 'motionBeat':
@@ -1111,6 +1122,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement
   run(() => {
+    if (el.id === 'trackLane') return command('showLane:' + el.value)
     if (el.id === 'bars') edit((q) => resize(q, +el.value))
     if (el.id === 'patch05' && el.value) {
       const name = el.value
@@ -1171,11 +1183,17 @@ function clearDrag() {
 }
 function dragTarget(e: DragEvent) {
   if (!drag) return
-  const el = (e.target as HTMLElement).closest<HTMLElement>(drag.block ? '[data-block]' : '[data-event]')
+  const el = (e.target as HTMLElement).closest<HTMLElement>(
+    drag.block ? '[data-block],[data-next-row]' : drag.key ? '[data-event]' : '[data-event],[data-next-beat]',
+  )
   if (over && over !== el) delete over.dataset.drop
   over = el
   if (!el) return
-  const to = drag.block ? Number(el.dataset.block) * 16 : Number(el.dataset.event)
+  const to = drag.block
+    ? el.dataset.block == null
+      ? Number(el.dataset.nextRow)
+      : Number(el.dataset.block) * 16
+    : Number(el.dataset.event ?? el.dataset.nextBeat)
   const mode =
     (drag.key && !s.hits[drag.from].lanes?.[drag.key]) || e.altKey || e.ctrlKey
       ? 'copy'
@@ -1208,6 +1226,7 @@ root.ondrop = (e) => {
   if (!dest || !src || dest.to === src.from) return
   run(() =>
     edit((q) => {
+      if (dest.to >= q.hits.length) editBlock(q, ui.i, 'add')
       if (src.key) {
         transferLane(q, src.from, dest.to, src.key, dest.mode)
         ui.page = inkPage(src.key)

@@ -1641,7 +1641,7 @@ dialog textarea {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
-  .bindLane > div:first-child {
+  .bindLane .bindFields {
     display: flex;
     gap: 12px;
     align-items: center;
@@ -1666,7 +1666,7 @@ dialog textarea {
   margin-left: auto;
 }
 @media (max-width: 660px) {
-  .bindLane > div:first-child {
+  .bindLane .bindFields {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 5px 12px;

@@ -1,5 +1,5 @@
 import { depthAt, setDepth, type BindPoint } from './automation.ts'
-import { btn, clamp, param } from './design.ts'
+import { btn, clamp, param, icon } from './design.ts'
 import type { Score } from './score.ts'
 
 function line(s: Score, points: BindPoint[]) {
@@ -24,7 +24,9 @@ function line(s: Score, points: BindPoint[]) {
 export function bindEditor(s: Score, i: number) {
   const depth = s.bind ? depthAt(s.bind, i) : s.voice.bind
   return (
-    '<div class="bindLane card"><div>' +
+    '<div class="bindLane card"><h2>' +
+    icon('Blend', 17) +
+    'Bind · Whole sequence</h2><div class="bindFields">' +
     param('voice.formant', 'Formant depth', s.voice.formant) +
     param(s.bind ? 'node' : 'voice.bind', s.bind ? 'Bind · Beat ' + (i + 1) : 'Bind · Shared', depth) +
     '<div class="bindButtons">' +

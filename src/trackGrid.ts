@@ -52,6 +52,7 @@ function row(s: Score, ui: UI, index: number) {
   const selected = index === Math.floor(ui.i / pageSize)
   const range = hits.length === 4 ? 'bar 1' : 'bars ' + (first + 1) + '–' + (first + hits.length / 4)
   const many = s.hits.length > pageSize
+  const draggable = hits.length === pageSize
   const bars = Array.from({ length: hits.length / 4 }, (_, j) => {
     const bar = first + j
     const symbol = esc(s.harmony.regions[bar].symbol)
@@ -65,7 +66,7 @@ function row(s: Score, ui: UI, index: number) {
   const lane = strip && (ui.page === 'voice' || ui.page === 'drive') ? names[activeInk(ui.page)] : ''
   return `<div class="track-row${selected ? ' chosen' : ''}" data-row="${index}" style="--count:${hits.length}">
     <div class="track-head">
-      <button class="row-grip" data-do="row:${index}" data-block="${index}" draggable="${many}" ${t('Select ' + range + (many ? ' or drag onto another row number with chords and beat envelopes' : ''))}>
+      <button class="row-grip" data-do="row:${index}" data-block="${index}" draggable="${draggable}" ${t('Select ' + range + (draggable ? ' or drag onto another row number with chords and beat envelopes' : ''))}>
         <span>ROW</span><b>${pad(index + 1)}</b>
       </button>
       <div class="row-actions">
@@ -79,6 +80,20 @@ function row(s: Score, ui: UI, index: number) {
       <div class="steps">${cells}</div>
       ${strip}
     </div>
+  </div>`
+}
+
+// This is a drop target only. A new row enters the score on a click or a successful drop.
+function extension(n: number) {
+  if (n < pageSize || n >= maxBars * 4) return ''
+  const slots = Array.from({ length: pageSize }, (_, j) => {
+    const i = n + j
+    return `<button data-next-beat="${i}" data-do="extend:${i}" ${t('Add four empty bars and select beat ' + (i + 1))}>${pad(i + 1)}</button>`
+  }).join('')
+  return `<div class="append-row" data-next-row="${n}" style="--count:${pageSize}">
+    <button data-do="extendRow:${n}" ${t('Add four empty bars or drag a row here')}> ${icon('Plus', 15)} Row</button>
+    <div><span>Bars ${pad(n / 4 + 1)}–${pad(n / 4 + 4)}</span> Drop a beat or row here, or click a slot to add four bars.
+    <div class="next-slots">${slots}</div></div>
   </div>`
 }
 
@@ -106,6 +121,14 @@ function inspector(s: Score, i: number) {
 }
 
 function toolbar(s: Score, ui: UI) {
+  const lane =
+    ui.page === 'voice' || ui.page === 'drive'
+      ? '<label class="track-lane">' +
+        icon('Activity', 14) +
+        '<select id="trackLane" aria-label="Envelope under the beats" title="Choose the envelope to draw across rows">' +
+        opts(names, activeInk(ui.page)) +
+        '</select></label>'
+      : ''
   const controls = Object.entries(ranges)
     .map(([key, label]) => btn('range:' + key, label, undefined, ui.range === key ? 'on' : ''))
     .join('')
@@ -115,6 +138,7 @@ function toolbar(s: Score, ui: UI) {
       <select id="bars" aria-label="Scene length" title="Repeat or trim to fit">${opts(sizes, s.hits.length / 4)}</select>
       ${s.hits.length < maxBars * 4 ? btn('block:add', '4 bars', 'Plus', '', 'Add an empty row of four bars') : ''}
     </div>
+    ${lane}
     ${dragTools(ui)}
     <div class="row-range"><span>Play</span><div class="segments">${controls}</div></div>
     ${btn('trick:surprise', 'Swerve', 'Shuffle', '', 'Change the variation window')}
@@ -132,6 +156,6 @@ export function sequencer(s: Score, ui: UI) {
       <div id="overview" style="--divisions:${divisions}" title="Seek in the sequence"><canvas id="overviewWave"></canvas><i id="playline"></i></div>
       ${inspector(s, ui.i)}
     </div>
-    <div class="timeline" style="--bar-count:${Math.min(4, s.hits.length / 4)}">${rows.join('')}</div>
+    <div class="timeline" style="--bar-count:${Math.min(4, s.hits.length / 4)}">${rows.join('')}${extension(s.hits.length)}</div>
   </section>`
 }

@@ -27,7 +27,7 @@ try {
   await arr('edit')
   await ready()
   await action('event:7')
-  await action('scope:resonance')
+  await action('scope:gesture')
   await action('scope:pitch')
   const readout = async () => (await p.innerText('#pitchReadout')).replace(/\s+/g, ' ')
   assert.equal(await readout(), '0 / 0 / +5 / +1 st')
