@@ -1,5 +1,5 @@
 import { clamp } from './design.ts'
-import { inkBase, inkValue, inkDuration, inkPrevious, type InkKey } from './lanes.ts'
+import { inkPoints, inkBase, inkValue, inkDuration, inkPrevious, type InkKey } from './lanes.ts'
 import { lanePath } from './studio.ts'
 import type { Score } from './score.ts'
 
@@ -15,15 +15,7 @@ export function paintSpan(q: Score, key: InkKey, a: Stroke, b: Stroke) {
     if (!h || h.locked || h.action === 'rest' || h.source === 'sample') continue
     const lane = h.lanes?.[key]
     const source = lane?.points ?? inkBase(q, i, key)
-    const points =
-      source.length >= 64
-        ? source.slice()
-        : Array.from({ length: 64 }, (_, j) => {
-            const x = (j * (source.length - 1)) / 63,
-              k = Math.min(source.length - 2, Math.floor(x)),
-              p = x - k
-            return source[k] + (source[k + 1] - source[k]) * (lane ? p : p * p * (3 - 2 * p))
-          })
+    const points = inkPoints(source, !!lane)
     const n = points.length - 1
     for (let j = Math.round(clamp(left.x - i) * n); j <= Math.round(clamp(right.x - i) * n); j++) {
       const ratio = right.x === left.x ? 1 : clamp((i + j / n - left.x) / (right.x - left.x))

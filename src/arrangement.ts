@@ -1,3 +1,4 @@
+import { inkPoints, inkBase, type InkKey, type InkLane } from './lanes.ts'
 import { depthAt } from './automation.ts'
 import { hit, maxBars, resize, type Hit, type Score } from './score.ts'
 
@@ -14,6 +15,35 @@ export function pasteHit(s: Score, to: number, source: Hit) {
   writable(s, to, 1)
   if (source.source === 'sample' && !s.clip) throw Error('Load a sample before pasting this beat')
   s.hits[to] = { ...structuredClone(source), id: 'h' + to, locked: false }
+}
+
+// Moving a lane leaves each note and its other controls in place.
+// A copy of an inherited value becomes an independent envelope.
+export function transferLane(s: Score, from: number, to: number, key: InkKey, mode: DragMode) {
+  if (from === to) return
+  writable(s, to, 1)
+  const src = s.hits[from],
+    dest = s.hits[to]
+  if (dest.action === 'rest' || dest.source === 'sample')
+    throw Error('Drop an envelope on a synth beat or a held tail')
+  const assign = (h: Hit, lane?: InkLane) => {
+    if (lane) (h.lanes ??= {})[key] = structuredClone(lane)
+    else if (h.lanes) {
+      delete h.lanes[key]
+      if (!Object.keys(h.lanes).length) delete h.lanes
+    }
+  }
+  let drawn = src.lanes?.[key]
+  if (!drawn) {
+    const points = inkPoints(inkBase(s, from, key), false)
+    drawn = { points, fade: 0 }
+    mode = 'copy'
+  }
+  if (mode !== 'copy') {
+    writable(s, from, 1)
+    assign(src, mode === 'swap' ? dest.lanes?.[key] : undefined)
+  }
+  assign(dest, drawn)
 }
 
 // A block always carries its four chords and the complete local hit data.

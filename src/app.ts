@@ -1,5 +1,5 @@
 import { drawSpan } from './sweep.ts'
-import { editBlock, transfer, pasteHit, type DragMode } from './arrangement.ts'
+import { editBlock, transfer, transferLane, pasteHit, type DragMode } from './arrangement.ts'
 import { inkPage } from './studio.ts'
 import { installInk, selectInk, inkPlayhead } from './inkEditor.ts'
 import { installPalette } from './palette.ts'
@@ -1151,7 +1151,7 @@ document.addEventListener('input', (e) => {
   if (el.type === 'range') liveInput(el)
 })
 let clipboard: { hit: Score['hits'][number]; clip: Score['clip'] } | undefined
-let drag: { from: number; block: boolean } | undefined
+let drag: { from: number; block: boolean; key?: InkKey } | undefined
 let over: HTMLElement | null = null
 function clearDrag() {
   if (over) delete over.dataset.drop
@@ -1165,7 +1165,12 @@ function dragTarget(e: DragEvent) {
   over = el
   if (!el) return
   const to = drag.block ? Number(el.dataset.block) * 16 : Number(el.dataset.event)
-  const mode = e.altKey || e.ctrlKey ? 'copy' : e.shiftKey ? 'overwrite' : ui.dragMode
+  const mode =
+    (drag.key && !s.hits[drag.from].lanes?.[drag.key]) || e.altKey || e.ctrlKey
+      ? 'copy'
+      : e.shiftKey
+        ? 'overwrite'
+        : ui.dragMode
   el.dataset.drop = s.hits.slice(to, to + (drag.block ? 16 : 1)).some((h) => h.locked) ? 'locked' : mode
   e.preventDefault()
   if (e.dataTransfer) e.dataTransfer.dropEffect = mode === 'copy' ? 'copy' : 'move'
@@ -1173,10 +1178,11 @@ function dragTarget(e: DragEvent) {
 }
 root.ondragstart = (e) => {
   clearDrag()
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-event],[data-block]')
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-event],[data-block],[data-ink-lane]')
   if (!b || !e.dataTransfer) return
   const block = b.dataset.block !== undefined
-  drag = { from: block ? 16 * Number(b.dataset.block) : Number(b.dataset.event), block }
+  const key = b.dataset.inkLane as InkKey | undefined
+  drag = { from: key ? ui.i : block ? 16 * Number(b.dataset.block) : Number(b.dataset.event), block, key }
   e.dataTransfer.effectAllowed = 'copyMove'
   e.dataTransfer.setData('application/x-zaag-step', String(drag.from))
 }
@@ -1191,7 +1197,11 @@ root.ondrop = (e) => {
   if (!dest || !src || dest.to === src.from) return
   run(() =>
     edit((q) => {
-      transfer(q, src.from, dest.to, dest.mode, src.block)
+      if (src.key) {
+        transferLane(q, src.from, dest.to, src.key, dest.mode)
+        ui.page = inkPage(src.key)
+        selectInk(src.key)
+      } else transfer(q, src.from, dest.to, dest.mode, src.block)
       ui.i = dest.to
     }),
   )

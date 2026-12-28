@@ -139,6 +139,24 @@ export function inkBase(s: Score, index: number, key: InkKey): number[] {
   return [b, b]
 }
 
+// One representation for partial redraws, drag copies and the preview.
+// Preserve long imports. Only legacy four-point gestures use eased segments.
+export function inkPoints(source: number[], drawn: boolean) {
+  if (source.length >= 64) return source.slice()
+  return Array.from({ length: 64 }, (_, j) => {
+    const x = (j * (source.length - 1)) / 63,
+      k = Math.min(source.length - 2, Math.floor(x)),
+      f = x - k
+    return Math.max(
+      0,
+      Math.min(
+        1,
+        source[k] + (source[k + 1] - source[k]) * (!drawn && source.length === 4 ? f * f * (3 - 2 * f) : f),
+      ),
+    )
+  })
+}
+
 export function inkPrevious(s: Score, index: number, key: InkKey): number {
   const prior = index > 0 ? head(s, index - 1) : undefined
   const active =

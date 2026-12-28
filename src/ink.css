@@ -34,6 +34,24 @@
 .ink-list + .ink-list {
   margin-top: 6px;
 }
+.ink-list button[draggable] {
+  cursor: grab;
+}
+.ink-list button[draggable]:active {
+  cursor: grabbing;
+}
+.ink-list button svg {
+  pointer-events: none;
+}
+.drag-lane-hint {
+  float: right;
+  font:
+    10px Space,
+    sans-serif;
+  letter-spacing: 0;
+  color: var(--mint);
+  text-transform: none;
+}
 .ink-list button {
   min-height: 25px;
   width: 100%;
@@ -419,6 +437,9 @@
   }
 }
 @container envelope (max-width: 648px) {
+  .drag-lane-hint {
+    display: none;
+  }
   .ink-layout {
     grid-template-columns: minmax(0, 1fr);
   }

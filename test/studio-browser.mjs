@@ -83,6 +83,10 @@ try {
   assert.ok(drawn.hits[0].lanes.drive.points.length >= 64)
   assert.deepEqual(drawn.voice, baseline.voice)
   await click('moveMode:copy')
+  await p.locator('[data-ink-lane="drive"]').dragTo(step(3))
+  const copiedLane = (await save()).hits[3]
+  assert.deepEqual(copiedLane.lanes.drive, drawn.hits[0].lanes.drive)
+  assert.equal(copiedLane.action, baseline.hits[3].action)
   await step(0).dragTo(step(2))
   assert.deepEqual((await save()).hits[2].lanes, drawn.hits[0].lanes)
   await p.locator('[data-ink-fade]').fill('39')

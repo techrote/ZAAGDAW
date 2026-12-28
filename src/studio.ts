@@ -1,7 +1,7 @@
 import { btn, esc, opts, pad } from './design.ts'
 import { maxBars, type Score, type Hit } from './score.ts'
 import { activeInk } from './inkEditor.ts'
-import { inkBase, inkPrevious, inkValue, inkDuration, type InkKey } from './lanes.ts'
+import { inkPoints, inkBase, inkPrevious, inkValue, inkDuration, type InkKey } from './lanes.ts'
 import type { UI } from './panels.ts'
 
 const names: Record<InkKey, string> = {
@@ -98,7 +98,7 @@ export function automationStrip(s: Score, ui: UI, block: Hit[]) {
         const duration = inkDuration(s, at)
         const pts = lane
           ? Array.from({ length: 48 }, (_, i) => inkValue(lane, i / 47, duration, fadeFrom))
-          : inkBase(s, at, key)
+          : inkPoints(inkBase(s, at, key), false)
         const mode = lane ? 'Drawn' : base ? 'Gesture' : 'Inherited'
         const title =
           names[key] + ' · Beat ' + (at + 1) + ' · ' + mode + (lane?.fade ? ' · ' + lane.fade + ' ms in' : '')

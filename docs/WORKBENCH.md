@@ -2,9 +2,33 @@
 
 Save [ZAAGDAW.html](https://github.com/techrote/ZAAGDAW/raw/refs/heads/main/ZAAGDAW.html) and open the local file. Start at low monitor volume. The first click or keypress unlocks browser audio. Editing works without an audio device. A small status line shows rendering time and when an edit is waiting for the next bar.
 
+## Draw and reuse envelopes
+
+Choose **Focus** to keep Voice and Drive visible. **More** restores the supporting panels. Click a numeric readout under a knob or beside a slider to type a value. Press Enter to apply or Esc to cancel.
+
+1. Select a beat and choose **Voice → Draw envelopes → Opening**. The source label tells you whether you hear the shared contour, an action shape, or a local edit. A Plain hit starts with a flat 48% opening even if the shared patch has a pronounced turn.
+2. Drag through the graph. **Draw** samples a stroke at 64 positions per beat. **Line** and Shift-drag replace just the stretch between two points. In **Points**, click to add, drag to move and right-click to remove. Type exact start and end values, or choose a shape and smooth it.
+3. Click **Hear beat** to listen. Drag the lane name to another step. Raise **Handover** on the destination to blend from the preceding end value for up to 100 ms. Mint shows the resulting curve. The dashed orange target shows where it is heading. The first beat and a return from silence start from the underlying setting. A fade blends a parameter. **Hold** continues the oscillator across the beat.
+4. Drag across the small curves under the waveform tiles to draw over multiple beats. Hold Shift to connect the endpoints with a single ramp. This skips rests, samples and locked steps. One Undo reverses the whole stroke. Use **4 bars** to loop the current block or **All** to play the full arrangement.
+5. In **Drive**, try the Drive, Fold, Bias and Wet mix lanes. The large knobs remain shared. A lane overrides one value locally, and **Clear lane** restores the inherited value. Dry routing bypasses distortion. In Voice, Opening follows the movement mode and depth, Pitch bends the upper up to seven semitones each way, and the Upper and Body lanes trim the sounding layers.
+
+### What travels with an edit
+
+| Drag source | What changes |
+|---|---|
+| Lane name | One local envelope and its incoming fade. An inherited value always becomes a copy. |
+| Beat waveform | Action, source choice, local timing, shape, gesture and drawn lanes. Synth settings on Shared remain live. |
+| Four-bar block | Sixteen steps and their four chords. Bind remains on the arrangement clock. Duplicate inserts a section and repeats its Bind nodes. |
+| Palette in Beat mode | A copy of the saved beat replaces the destination. |
+| Palette in Motion mode | The included curves overlay the destination. The action, timing and unrelated lanes stay in place. |
+
+**Copy** keeps the source. **Overwrite** moves the source onto the target and leaves a rest behind, or restores the underlying value for a single lane. **Swap** exchanges two positions. For a beat in another block, copy it with Ctrl or Cmd + C, go to the destination and paste with Ctrl or Cmd + V.
+
+**Save** includes the arrangement and the applied envelopes in the score. Use the download icon in **Palette** for a portable library of unused and saved custom beats. A custom beat keeps referencing the destination synth patch. Samples stay in the project. **Export** prints the full sequence regardless of the playback range.
+
 ## Hear a change in context
 
-1. In **Rubber Choir**, press Space and capture A with the copy icon beside the A/B buttons. Leave the range on Scene.
+1. In **Rubber Choir**, press Space and capture A with the copy icon beside the A/B buttons. Leave the range on All.
 2. On beat 11 choose **This hit** and **Late**. Drag the third cream point down, listen through the return, then put it back up. H previews the selected beat when stopped and jumps there during playback. The orange scope shows the grind lane over the selected beat. The cream curve describes the control over its own duration.
 3. Press A and B during playback. A holds an immutable render. B is the editable project. Editing returns to B. The switch preserves the fractional beat and uses a short fade. The copy button replaces A.
 4. Open **Compare** to choose matched loudness or common gain. Matching applies to playback of the complete mix only. Hover the comparison status for the trim. Common gain keeps the surrounding attacks comparable when one version has a hole.
@@ -20,7 +44,7 @@ Save [ZAAGDAW.html](https://github.com/techrote/ZAAGDAW/raw/refs/heads/main/ZAAG
 | Ctrl or Cmd + S | Save an editable score |
 | Drag a dial up / down | Adjust its value. Hold Shift for fine motion |
 | Drag a point, or focus it and press up / down | Change one point of the active contour |
-| Drag a step, Alt + drag | Exchange two unlocked beats, or copy onto the destination |
+| Drag a step, block or lane | Follow the selected drag mode. Alt copies and Shift moves |
 | Click the overview or a bar number | Seek inside the active playback range |
 
 The scene selector opens the built-in sessions. To reset an edited session, choose another and come back. Changing length repeats or truncates the score and places the new variation window on the last bar. Use Undo to restore removed sections. The page buttons above longer sequences expose four bars at a time. On a phone, swipe the strip of panels and the beat grid horizontally.

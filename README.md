@@ -6,7 +6,16 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 [Playing guide](docs/WORKBENCH.md) · [Listening decisions](docs/RESULTS.md) · [Voice and distortion measurements](docs/VOICE.md)
 
-![The Rubber Choir session, with a four-point opening contour and the final two beats marked Reply and Hollow](docs/studio.png)
+## Voice and Drive studio · 0.13
+
+Open **Rubber Choir**, choose **Draw envelopes** and select a beat. The lane list shows which values belong to that beat. **Focus** keeps Voice and Drive on the rail. **More** brings the other panels back.
+
+![The envelope editor showing a 55 ms handover into a two-peak Opening curve, four-bar sections and a custom beat in the palette](docs/authoring.png)
+
+- **Draw** freehand, use **Line** for a ramp or drag **Points**. Draw under several step waveforms to span beats. Hold Shift for a straight ramp. The mint line shows the result after the incoming handover.
+- **Drag a lane name** to move just that parameter. Drag the waveform tile to transfer the whole beat. **Copy**, **Overwrite** and **Swap** also work on four-bar blocks.
+- **Palette** saves named beats. **Motion** applies their curves while keeping the destination pattern. Export the palette separately to take it to another browser.
+- **Duplicate** a section to vary its answer, or **+ 4 bars** to start with rests. A single editable sequence holds 64 bars. [See the editing guide](docs/WORKBENCH.md#draw-and-reuse-envelopes) for scope, fades and shortcuts.
 
 ## Riptide and Backwash · 0.12.1
 

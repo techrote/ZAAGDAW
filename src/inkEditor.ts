@@ -1,7 +1,7 @@
 import { clamp, icon, pad, t } from './design.ts'
 import { actions, type Score } from './score.ts'
 import { defaultVoice } from './voice.ts'
-import { inkBase, inkDuration, inkPrevious, inkValue, type InkKey, type InkLane } from './lanes.ts'
+import { inkPoints, inkBase, inkDuration, inkPrevious, inkValue, type InkKey, type InkLane } from './lanes.ts'
 
 type Page = 'voice' | 'drive'
 type Host = {
@@ -147,13 +147,7 @@ type View = ReturnType<typeof state>
 // editing just part of a beat. Longer imported envelopes retain all samples.
 function editable(v: View) {
   const { points: p, fade } = v.lane
-  if (p.length >= 64) return { points: p.slice(), fade }
-  const points = Array.from({ length: 64 }, (_, j) => {
-    const u = ((p.length - 1) * j) / 63,
-      k = Math.min(p.length - 2, Math.floor(u)),
-      f = u - k
-    return clamp(p[k] + (p[k + 1] - p[k]) * (!v.drawn && p.length === 4 ? f * f * (3 - 2 * f) : f))
-  })
+  const points = inkPoints(p, v.drawn)
   return { points, fade }
 }
 
@@ -183,14 +177,14 @@ function laneButtons(s: Score, i: number, selected: InkKey) {
   return (['voice', 'drive'] as const)
     .map(
       (page) => `<div class="ink-list">
-    <small>${page.toUpperCase()}</small>
+    <small>${page.toUpperCase()}${page === 'voice' ? '<span class="drag-lane-hint">Drag to beat</span>' : ''}</small>
     ${keys[page]
       .map((key) => {
         const v = state(s, i, key),
           lane = editable(v)
         const plot = Array.from({ length: 30 }, (_, j) => inkValue(lane, j / 29, v.duration, v.previous))
-        return `<button data-ink-lane="${key}" aria-pressed="${key === selected}" class="${v.drawn ? 'ink-local' : ''}"
-        ${t(labels[key] + ' · ' + (v.drawn ? 'Drawn on this beat' : v.tag))}>
+        return `<button draggable="true" data-ink-lane="${key}" aria-pressed="${key === selected}" class="${v.drawn ? 'ink-local' : ''}"
+        ${t(labels[key] + ' · ' + (v.drawn ? 'Drag this lane onto a step' : v.tag + ' · Drag to copy as an envelope'))}>
         <i></i>${labels[key]}
         <svg width="37" height="14" viewBox="0 -8 100 116" preserveAspectRatio="none" aria-hidden="true">${line(plot, 'ink-spark')}</svg>
       </button>`
