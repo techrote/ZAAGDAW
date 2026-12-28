@@ -76,11 +76,26 @@ export function rework(song: Song): Chain {
   return c
 }
 
-export function reworkPair(song: Song): Takebook {
+// Keep the released synth, faders and routing. The only added signal
+// is the hats lane, so pulling its fader to zero restores the 0.11 print.
+export function onBeat(song: Song): Chain {
+  const c = original(song)
+  c.name += ' 0.12.1'
+  for (const [i, { score: s }] of c.scenes.entries()) {
+    s.revision = 13
+    s.support.air = true
+    s.support.onBeat = true
+    s.support.tick = song === 'Riptide' ? [0.71, 0.87, 0.74, 0.8, 0.78, 0.35, 0.94, 0.85][i] : [0.56, 0.72][i]
+    s.levels.tick = 1.62
+  }
+  return c
+}
+
+export function reworkPair(song: Song, beat = false): Takebook {
   return {
     version: 'zaagdaw/takes-1',
     a: original(song),
-    b: rework(song),
+    b: beat ? onBeat(song) : rework(song),
     selected: 1,
     beat: 0,
     favourite: null,

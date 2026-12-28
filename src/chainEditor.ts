@@ -84,8 +84,8 @@ export function mountChain(host: Host) {
     ${button('save', 'Save chain JSON', 'Save', 'Save chain')}
     ${button('zip', 'Export aligned WAV stems, master and project up to ' + maxChainBars + ' bars', 'Download', 'Stems ZIP')}
     <div class="spacer"></div><small>SONGS</small>
-    ${button('riptide12', 'Compare 0.11 and 0.12 · 32 bars at 192 BPM', undefined, 'Riptide A/B')}
-    ${button('backwash12', 'Compare 0.11 and 0.12 · 8 bars at 164 BPM', undefined, 'Backwash A/B')}
+    ${button('riptide12', 'Compare 0.11 and 0.12.1 on-beat hats · 32 bars at 192 BPM', undefined, 'Riptide A/B')}
+    ${button('backwash12', 'Compare 0.11 and 0.12.1 on-beat hats · 8 bars at 164 BPM', undefined, 'Backwash A/B')}
     ${button('riptide', 'Load Riptide 0.11', undefined, 'Riptide 0.11')}
     ${button('backwash', 'Load Backwash 0.11', undefined, 'Backwash 0.11')}
     ${button('frontPair', 'Breakwater · compare 0.9 and 0.10', undefined, 'Breakwater A/B')}
@@ -632,8 +632,8 @@ export function mountChain(host: Host) {
   }
   function paint() {
     showWidth()
-    control('riptide12').classList.toggle('on', chain.name === 'Riptide 0.12')
-    control('backwash12').classList.toggle('on', chain.name === 'Backwash 0.12')
+    control('riptide12').classList.toggle('on', chain.name === 'Riptide 0.12.1')
+    control('backwash12').classList.toggle('on', chain.name === 'Backwash 0.12.1')
     control('backwash').classList.toggle('on', chain.name === 'Backwash')
     control('riptide').classList.toggle('on', chain.name === 'Riptide')
     control('frontPair').classList.toggle('on', chain.name === 'Breakwater 0.10')
@@ -833,9 +833,9 @@ export function mountChain(host: Host) {
         if (print || partial) player.change(playable((print ?? partial)!))
         break
       case 'riptide12':
-        return load(reworkPair('Riptide'))
+        return load(reworkPair('Riptide', true))
       case 'backwash12':
-        return load(reworkPair('Backwash'))
+        return load(reworkPair('Backwash', true))
       case 'backwash':
         commit(backwash())
         break

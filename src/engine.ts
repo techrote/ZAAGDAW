@@ -1,4 +1,4 @@
-import { airTrack } from './air.ts'
+import { airTrack, beatHat } from './air.ts'
 import { tailSpace } from './punch.ts'
 import { auxReturn } from './upperFx.ts'
 import { bindSamples, type BindPoint } from './automation.ts'
@@ -186,7 +186,8 @@ export function render(s: Score) {
   const pins = events.flatMap((e, i) => (s.hits[i].pinAttack && e.velocity > 0 ? [e.start] : []))
   const newLane = () => new Float32Array(total)
   const support = renderSupport(s.support, chords, events, sr, total, s.seed)
-  if (s.support.air) support.tick = airTrack(sr, total, s.bpm, s.seed, s.support.tick, s.voice.color)
+  if (s.support.air && !s.support.onBeat)
+    support.tick = airTrack(sr, total, s.bpm, s.seed, s.support.tick, s.voice.color)
   const dry: Lanes = {
     ...support,
     front: newLane(),
@@ -216,6 +217,13 @@ export function render(s: Score) {
     let held = 0
     // Hold extends the preceding strike. Initial holds have no prior source.
     while (s.hits[i + held + 1]?.action === 'hold') held++
+    if (s.support.air && s.support.onBeat) {
+      // Match the initial event and each held gesture on its own score beat.
+      for (let j = i; j <= i + held; j++) {
+        const start = j === i ? e.start : at(j * ticks)
+        beatHat(support.tick, sr, start, at((j + 1) * ticks), j, s.seed, s.support.tick * e.velocity)
+      }
+    }
     const units = Math.max(held + 1, a === 'drag' ? 1.48 : h.length)
     const span = a === 'drag' || held || h.length > 1 ? units * ticks - h.offset : h.length * (ticks - h.offset)
     const pos = (j: number) => at(t + (j * span) / repeats)

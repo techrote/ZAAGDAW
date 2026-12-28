@@ -151,6 +151,24 @@ function brush(
   for (let j = 0; j < size; j++) y[start + j] *= scale
 }
 
+// A single short stroke on the lead clock. The caller owns the onset,
+// including any offset and whether this beat of a held note sounds.
+export function beatHat(
+  y: Float32Array,
+  sr: number,
+  start: number,
+  end: number,
+  beat: number,
+  seed: number,
+  amount: number,
+) {
+  if (!amount || end <= start) return
+  const weight = [1, 0.71, 0.89, 0.72][beat % 4]
+  const open = [2.55, 1.65, 2.1, 1.65][beat % 4]
+  const size = Math.min(end - start, Math.round(sr * 0.036 * open))
+  brush(y, start, size, open, amount * weight, sr, seed ^ Math.imul(beat + 1, 0x9e3779b9))
+}
+
 /** A reproducible offbeat layer independent of kick attacks and Holds. */
 export function airTrack(
   sr: number,

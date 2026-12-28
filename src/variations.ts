@@ -44,7 +44,7 @@ export function compare(chain: Chain, mode: string): Takebook {
       found = true
       score.support.tick = 0
     }
-    if (!found) throw Error('Choose Hats + microperc in Support and raise Hats first')
+    if (!found) throw Error('Choose a hats pattern in Support and raise Hats first')
     a.name = named('Hats off')
   } else if (mode === 'piep') {
     let found = false

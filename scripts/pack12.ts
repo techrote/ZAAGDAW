@@ -8,7 +8,9 @@ import { validateTakebook } from '../src/takebook.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const renders = join(root, 'renders')
-const title = 'ZAAGDAW 0.12'
+const onBeat = process.argv.includes('--on-beat')
+const version = onBeat ? '0.12.1' : '0.12'
+const title = 'ZAAGDAW ' + version
 type Files = Record<string, Uint8Array>
 type Print = {
   name: string
@@ -78,7 +80,7 @@ function verify(files: Files, name: string) {
 const pack: Files = {}
 for (const file of ['ZAAGDAW.html', 'THIRD_PARTY.txt']) pack[file] = readFileSync(join(root, file))
 for (const song of ['Riptide', 'Backwash'] as const) {
-  const pair = validateTakebook(reworkPair(song))
+  const pair = validateTakebook(reworkPair(song, onBeat))
   const name = pair.b.name
   const launcher = 'Open ' + name + '.html'
   pack[launcher] = readFileSync(join(root, launcher))
@@ -103,10 +105,18 @@ pack['Read me.txt'] = strToU8(
     title,
     '',
     'Extract the whole folder. Keep both launchers beside ZAAGDAW.html.',
-    'Open Riptide 0.12.html or Open Backwash 0.12.html in a browser and press Play chain.',
+    `Open Riptide ${version}.html or Open Backwash ${version}.html in a browser and press Play chain.`,
+    ...(onBeat
+      ? [
+          'A plays 0.11. B adds short hats on the lead beats, with no ducking.',
+          'The released Body, Upper, joint drive and FX return stems are unchanged.',
+          'Stereo peak protection adjusts 36 frames of Riptide’s width stem with the hats present.',
+          'Use A for the exact 0.11 stereo mix.',
+        ]
+      : []),
     '',
     'Each song folder contains its stereo master in mix and editable project in chain.json.',
-    'In Chain, choose Open and load the .takes.json file to switch between A (0.11) and B (0.12).',
+    'In Chain, choose Open and load the .takes.json file to restore a comparison.',
     'For a remix, import only the stems folder at frame zero with unity gain. Send mono equally to L and R.',
     'Use reconstruction only for a master null test. The song’s Read me.txt gives the exact order.',
     '',

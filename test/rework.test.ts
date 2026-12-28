@@ -2,11 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { renderChain } from '../src/chain.ts'
+import { renderChain, renderChainStems } from '../src/chain.ts'
 import { rework, reworkPair } from '../src/rework.ts'
 import { validateTakebook, sameGrid } from '../src/takebook.ts'
 import { compare } from '../src/variations.ts'
-import { render } from '../src/engine.ts'
+import { render, frame, ticks } from '../src/engine.ts'
 import { validate } from '../src/score.ts'
 
 const shipped = {
@@ -14,6 +14,36 @@ const shipped = {
   Backwash: 'd282a99a2ca7ae7d3ce02c8498f9b2cbecddc70f5617bed6f6e2f3061d62c6c7',
 }
 for (const name of ['Riptide', 'Backwash'] as const) {
+  test(name + ' adds one short hat per sounding beat and leaves the rest of 0.11 intact', () => {
+    const { a, b } = validateTakebook(reworkPair(name, true))
+    const file = JSON.parse(readFileSync('examples/' + b.name + '.chain.json', 'utf8'))
+    assert.deepEqual(file, JSON.parse(JSON.stringify(b)))
+    const { stems, starts, sr } = renderChainStems(b)
+    let strokes = 0
+    for (const [j, row] of b.scenes.entries()) {
+      const s = row.score,
+        old = a.scenes[j].score
+      const clean = structuredClone(row)
+      clean.score.support = old.support
+      clean.score.revision = old.revision
+      clean.score.levels.tick = old.levels.tick
+      assert.deepEqual(clean, a.scenes[j])
+      const at = (i: number) => starts[j] + frame(i * ticks, sr, s.bpm)
+      for (const [i, h] of s.hits.entries()) {
+        const x = stems.tick.subarray(at(i), at(i + 1))
+        if (h.action === 'rest') assert.ok(x.every((v) => v === 0))
+        else {
+          assert.equal(
+            x.findIndex((v) => v !== 0),
+            1,
+          )
+          assert.ok(x.subarray(Math.ceil(sr * 0.1)).every((v) => v === 0))
+          strokes++
+        }
+      }
+    }
+    assert.equal(strokes, name === 'Riptide' ? 127 : 32)
+  })
   test(name + ' loads B on the same grid with sample-identical 0.11 stereo on A', () => {
     const pair = validateTakebook(reworkPair(name))
     assert.equal(pair.selected, 1)

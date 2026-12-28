@@ -8,24 +8,33 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 ![The Rubber Choir session, with a four-point opening contour and the final two beats marked Reply and Hollow](docs/studio.png)
 
+## Riptide and Backwash · 0.12.1
+
+Choose **Chain → Riptide A/B** or **Backwash A/B**, then press **Play chain**. **A** plays the released 0.11 stereo mix. **B** uses the same synth and mix settings with a single short hat on each sounding beat. The lead handles all subdivisions. The empty beat before Riptide’s return at **0:30** stays empty.
+
+- [Open Riptide 0.12.1](Open%20Riptide%200.12.1.html) · [Editable chain](examples/Riptide%200.12.1.chain.json)
+- [Open Backwash 0.12.1](Open%20Backwash%200.12.1.html) · [Editable chain](examples/Backwash%200.12.1.chain.json)
+
+Keep the shortcuts beside ZAAGDAW.html. In **Support → Percussion**, **Hats · On beat** follows the start of each note and each held beat. Adjust or solo **Hats** there. No sidechain is applied to the lead in these takes. The printed Body, Upper, joint drive and FX return are identical to 0.11. Peak protection adjusts 36 frames of the Riptide width stem.
+
 ## Riptide and Backwash · 0.12
 
-Choose **Chain → Riptide A/B** or **Backwash A/B**, then press **Play chain**. The offline shortcuts are [Open Riptide 0.12.html](Open%20Riptide%200.12.html) and [Open Backwash 0.12.html](Open%20Backwash%200.12.html). Keep them beside ZAAGDAW.html. **B** opens first. Switch to **A** to hear the [released 0.11 performance](https://github.com/techrote/ZAAGDAW/releases/tag/v0.11.0) at matched loudness.
+For the earlier experiments with syncopated percussion, the offline shortcuts are [Open Riptide 0.12.html](Open%20Riptide%200.12.html) and [Open Backwash 0.12.html](Open%20Backwash%200.12.html). Keep them beside ZAAGDAW.html. **B** opens first. Switch to **A** to hear the [released 0.11 performance](https://github.com/techrote/ZAAGDAW/releases/tag/v0.11.0) at matched loudness.
 
 - [Riptide](examples/Riptide%200.12.chain.json) keeps the original line and timing. At **0:05** the offbeats open into a longer wash. At **0:15** listen for the low pedal under the flutter. **Voice → Bass source → Follow lead** lets the upper signal move the gain of a sustained sub. **Open low cut** keeps the lows in Upper and silences the separate Body. **Pulse** restores the original bass envelope.
 - [Backwash](examples/Backwash%200.12.chain.json) trades the slow opening sway for a wider answer at **0:05.85**. Turn **Voice → Weave** down to hear more of the original resonant sweep. Turn it up to hear a pulse and saw stack whose shape follows the gesture and the energy of the running lead.
 
-Choose **Keep selected** on B to try **Compare… → Bass**, **Weave** or **Hats** separately. In **Support**, choose **Hats + microperc** and solo **Hats**. A short high-band sidechain makes space in the lead for the strokes in both projects.
+Choose **Keep selected** on B to try **Compare… → Bass**, **Weave** or **Hats** separately. In **Support**, choose **Hats · 0.12 syncopation** and solo **Hats**. A short high-band sidechain makes space in the lead for the strokes in both projects.
 
 For a remix, extract **Chain → Stems ZIP** and import just `stems/` at frame zero. Send mono stems equally to both channels at unity and include the stereo width track once. The `reconstruction/` folder holds only the difference needed to restore master safety and floating-point rounding. Leave it out of edits and keep normalisation off. The same applies to the 0.11 file called **Safety and rounding**.
 
-To rebuild the portable folder and ZIP under `renders/` after installing dependencies, run
+To rebuild the 0.12.1 portable folder and ZIP under `renders/` after installing dependencies, run
 
 ```sh
 npm run build
-npm run songs -- --stems "examples/Backwash 0.12.chain.json"
-npm run songs -- --stems "examples/Riptide 0.12.chain.json"
-node scripts/pack12.ts
+npm run songs -- --stems "examples/Backwash 0.12.1.chain.json"
+npm run songs -- --stems "examples/Riptide 0.12.1.chain.json"
+node scripts/pack12.ts --on-beat
 ```
 
 ## Riptide and Backwash · 0.11

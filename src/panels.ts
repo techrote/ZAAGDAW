@@ -487,8 +487,8 @@ export function panels(s: Score, ui: UI, r?: Render) {
             select(
               'support.air',
               'Percussion',
-              { tick: 'Tick', air: 'Hats + microperc' },
-              p.air ? 'air' : 'tick',
+              { tick: 'Tick', beat: 'Hats · On beat', air: 'Hats · 0.12 syncopation' },
+              p.air ? (p.onBeat ? 'beat' : 'air') : 'tick',
             ) +
             ['pluck', 'pad', 'sub', 'tick']
               .map((x) => b('solo:' + x, lanesList[x], ui.monitor === x))

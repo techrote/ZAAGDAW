@@ -5,6 +5,8 @@ import { chromium } from 'playwright-core'
 import { strFromU8, unzipSync } from 'fflate'
 import { reworkPair } from '../src/rework.ts'
 
+const beat = process.argv.includes('--on-beat')
+const version = beat ? '0.12.1' : '0.12'
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome', args: ['--mute-audio'] })
 try {
   const p = await browser.newPage({
@@ -24,11 +26,11 @@ try {
   const ready = () => p.waitForFunction(() => document.querySelector('#status').textContent.includes('Ready'))
   const match = () => p.waitForSelector('#chainPair:not([hidden]) [data-arr="takeA"]:enabled')
   for (const song of ['Riptide', 'Backwash']) {
-    await p.goto(pathToFileURL('Open ' + song + ' 0.12.html').href)
+    await p.goto(pathToFileURL('Open ' + song + ' ' + version + '.html').href)
     await match()
-    assert.equal(await p.inputValue('#chainName'), song + ' 0.12')
+    assert.equal(await p.inputValue('#chainName'), song + ' ' + version)
     const book = JSON.parse(await download('savePair'))
-    assert.deepEqual(book.b, JSON.parse(JSON.stringify(reworkPair(song).b)))
+    assert.deepEqual(book.b, JSON.parse(JSON.stringify(reworkPair(song, beat).b)))
     await p.selectOption('#pairRange', '1')
     await click('play')
     await p.waitForFunction(() => document.getElementById('chainTime').textContent.startsWith('0:01 '))
@@ -39,17 +41,17 @@ try {
   }
   await p.click('[data-slot="0"] [data-arr="edit"]')
   const low = p.locator('[data-key="voice.low"]')
-  assert.equal(await low.inputValue(), 'follow')
+  assert.equal(await low.inputValue(), beat ? 'classic' : 'follow')
   await low.selectOption('open')
   await ready()
   await p.locator('[data-key="voice.weave"]').fill('0.57')
   await ready()
   await p.click('[data-do="tab:support"]')
   const hats = p.locator('[data-key="support.air"]')
-  assert.equal(await hats.inputValue(), 'air')
+  assert.equal(await hats.inputValue(), beat ? 'beat' : 'air')
   await hats.selectOption('tick')
   await ready()
-  await hats.selectOption('air')
+  await hats.selectOption(beat ? 'beat' : 'air')
   await p.locator('[data-key="support.tick"]').fill('0.64')
   await ready()
   await p.click('[data-do="chain"]')
@@ -62,6 +64,7 @@ try {
   assert.equal(score.voice.weave, 0.57)
   assert.equal(score.support.air, true)
   assert.equal(score.support.tick, 0.64)
+  assert.equal(!!score.support.onBeat, beat)
   await click('finishPair')
   await p.setInputFiles('#chainFile', { name: 'Saved.takes.json', mimeType: 'application/json', buffer })
   await match()
@@ -79,7 +82,7 @@ try {
   assert.ok(m.maxFloat32NullError <= 2e-7)
   assert.deepEqual(errors, [])
   console.log(
-    '0.12 · Played both offline A/B pairs, edited low, Weave and hats, reopened and printed a stem ZIP',
+    version + ' · Played both offline A/B pairs, edited low, Weave and hats, reopened and printed a stem ZIP',
   )
 } finally {
   await browser.close()

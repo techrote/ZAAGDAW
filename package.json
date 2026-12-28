@@ -1,6 +1,6 @@
 {
   "name": "zaagdaw",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,6 +15,7 @@
     "audition": "node scripts/audition.ts",
     "ui:test": "node test/browser.mjs && node test/chain-browser.mjs && node test/songs-browser.mjs && node test/gesture-browser.mjs && node test/performance-browser.mjs",
     "ui:compare": "node test/reprise-browser.mjs",
+    "ui:beat": "node test/rework-browser.mjs --on-beat",
     "ui:rework": "node test/rework-browser.mjs",
     "ui:surge": "node test/surge-browser.mjs",
     "ui:attack": "node test/attack-browser.mjs",

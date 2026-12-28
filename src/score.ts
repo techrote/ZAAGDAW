@@ -571,6 +571,7 @@ export function validate(s: Score) {
       )
   line(v.curve, 4)
   if (s.support && Object.hasOwn(s.support, 'air')) d.support.air = false
+  if (s.support && Object.hasOwn(s.support, 'onBeat')) d.support.onBeat = false
   shape(s.support, d.support, 'support')
   for (const k of ['pluck', 'pad', 'tick', 'sub', 'decay', 'spread'] as const) num(s.support[k], 0, 1, k)
   line(s.support.motif, 4, 0, 7)

@@ -5,7 +5,7 @@ import { basename, join, resolve } from 'node:path'
 import { renderChain, validateChain } from '../src/chain.ts'
 import { chainArchive } from '../src/chainPrint.ts'
 import { measure } from '../src/meter.ts'
-import { rework } from '../src/rework.ts'
+import { rework, onBeat } from '../src/rework.ts'
 import { backwash } from '../src/backwash.ts'
 import { riptide } from '../src/riptide.ts'
 import { landfall } from '../src/landfall.ts'
@@ -32,6 +32,8 @@ function exampleFiles(refresh: boolean) {
     backwash(),
     rework('Riptide'),
     rework('Backwash'),
+    onBeat('Riptide'),
+    onBeat('Backwash'),
   ].map((c) => {
     const file = join(examples, c.name + '.chain.json')
     // Normal reruns should play hand edits to the examples.

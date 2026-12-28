@@ -70,7 +70,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     s.sr / 1000 +
     ' KHZ</span><span>R' +
     pad(s.revision) +
-    '</span><span>ZAAGDAW 0.12</span></footer>'
+    '</span><span>ZAAGDAW 0.12.1</span></footer>'
   )
 }
 export interface Favorite {

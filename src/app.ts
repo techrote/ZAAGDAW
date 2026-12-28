@@ -45,6 +45,8 @@ const ui: UI = {
 }
 // Separate caches keep experiments in one launcher out of other takes.
 const launchers = new Map<string, [string, () => Chain | Takebook]>([
+  ['#riptide-121', ['zaagdaw-riptide-121:', () => reworkPair('Riptide', true)]],
+  ['#backwash-121', ['zaagdaw-backwash-121:', () => reworkPair('Backwash', true)]],
   ['#riptide-12', ['zaagdaw-riptide-12:', () => reworkPair('Riptide')]],
   ['#backwash-12', ['zaagdaw-backwash-12:', () => reworkPair('Backwash')]],
   ['#backwash', ['zaagdaw-backwash-1:', backwash]],
@@ -580,7 +582,9 @@ function setPath(q: Score, path: string, val: string | number) {
     return
   }
   if (path === 'support.air') {
-    record[key] = val === 'air'
+    record[key] = val === 'air' || val === 'beat'
+    if (val === 'beat') q.support.onBeat = true
+    else delete q.support.onBeat
     return
   }
   if (path === 'voice.punch' || path === 'voice.space' || path === 'voice.weave') {

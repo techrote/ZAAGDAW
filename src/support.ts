@@ -6,6 +6,7 @@ export type Support = {
   sub: number
   tick: number
   air?: boolean
+  onBeat?: boolean
   timbre: 'pluck' | 'brass' | 'whistle' | 'reed'
   phrase: 'echo' | 'lead' | 'offbeat' | 'answer'
   motif: number[] // 0..7, with 7 the next octave
