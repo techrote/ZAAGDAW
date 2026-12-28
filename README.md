@@ -8,9 +8,22 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 ![The Rubber Choir session, with a four-point opening contour and the final two beats marked Reply and Hollow](docs/studio.png)
 
+## Breakwater · 0.10
+
+Launch **Open Breakwater 0.10.html** or choose **Chain → Breakwater A/B → Play chain**. B is the [revised performance](examples/Breakwater%200.10.chain.json). A reproduces the 0.9 master. Once **Level matched** appears, loop **01 · Sea level** for the zaag, **03 · Stone steps** for the krach or **Join 08 → 09** to hear the restart.
+
+The bright tail in 0.9 often masked the next hit. Twenty-one accents were also written nine ticks late, just over 28 ms at 200 BPM. In B the low kicks land on the beat, while the hollow pickups still hang back. The earlier krach section moves the upper over two beats. At 0:38.40 the upper doubles its pace over the same steady kick.
+
+Two sliders in **Voice** work on the shared synth patch.
+
+- **Punch** blends a short pitched drum strike into Front and dips the upper behind it. The zaag has a higher knock than the krach. Holds keep ringing without another strike. The original pitch sweep dial is now labelled **Sweep**.
+- **Tail space** fades the grind and Upper FX at the end of each note or cut, up to 48 ms. The low oscillator and samples keep their original envelopes.
+
+For a controlled test on a different song, load **Undertongue**, then choose **Compare… → Punch + tail space**. This changes only those two controls. On a song already using them, A bypasses them and B keeps the written sound. **Save A/B** keeps both editable.
+
 ## Breakwater · 0.9
 
-Open **Open Breakwater.html** in the checkout or choose **Chain → Breakwater → Play chain** in the standalone build. [Breakwater](examples/Breakwater.chain.json) runs for 48 bars at 200 BPM. The kick plays the opening answer. The rougher krach takes over underneath it.
+Open **Open Breakwater.html** in the checkout or choose **Chain → 0.9 → Play chain** in the standalone build. [Breakwater](examples/Breakwater.chain.json) runs for 48 bars at 200 BPM. The kick plays the opening answer. The rougher krach takes over underneath it.
 
 - **0:02.10** · Edit the first scene and select beat 8. Under **Voice → Gesture → Pitch**, the third point reaches up five semitones. Drag it or use the arrow keys. **Flat** removes just the bend. Use **Update scene** in Chain to keep the change.
 - **0:09.60** · The high layer slides down into the first krach passage. A pitch gesture moves the upper oscillator by up to seven semitones either way. When Strike is engaged its first 92 ms stay clear of the bend. A Hold gives the entire beat to the curve.
@@ -103,6 +116,7 @@ npm run ui:test
 npm run ui:compare
 npm run ui:performance
 npm run ui:stereo
+npm run ui:attack
 npm run render
 npm run songs -- --stems
 npm run audition -- --verify

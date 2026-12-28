@@ -3,6 +3,7 @@ import type { Takebook } from './takebook.ts'
 
 export const choices = {
   copy: 'My edit · Copy to B',
+  attack: 'Punch + tail space · Same timing',
   tight: 'Tighter kick · Less vowel + FX',
   vowel: 'Formant depth only',
   effects: 'Upper FX · Off vs on',
@@ -15,7 +16,29 @@ export function compare(chain: Chain, mode: string): Takebook {
     b = structuredClone(chain)
   const named = (suffix: string) => chain.name.slice(0, 96 - suffix.length) + ' · ' + suffix
   const fx = chain.scenes.some(({ score: s }) => s.aux.chorus || s.aux.harmony)
-  if (mode === 'bends') {
+  if (mode === 'attack') {
+    const rows = chain.scenes.flatMap(({ score }, i) =>
+      score.hits.some(
+        (h) => h.source === 'patch' && h.velocity && h.attack && !['rest', 'hold', 'reply'].includes(h.action),
+      )
+        ? [i]
+        : [],
+    )
+    if (!rows.length) throw Error('Enable the attack on a shared synth hit first')
+    const enabled = rows.some((i) => chain.scenes[i].score.voice.punch || chain.scenes[i].score.voice.space)
+    if (enabled) a.name = named('Without punch')
+    else b.name = named('Punch')
+    for (const i of rows) {
+      if (enabled) {
+        delete a.scenes[i].score.voice.punch
+        delete a.scenes[i].score.voice.space
+      } else {
+        const v = b.scenes[i].score.voice
+        v.punch = v.color === 'zaag' ? 0.74 : 0.85
+        v.space = v.color === 'zaag' ? 0.73 : 0.62
+      }
+    }
+  } else if (mode === 'bends') {
     let found = false
     for (const { score } of a.scenes)
       for (const hit of score.hits)

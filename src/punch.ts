@@ -43,7 +43,9 @@ export function tailSpace(x: Float32Array, length: number, sr: number, amount: n
   const n = Math.min(length, x.length)
   const span = Math.min(Math.round(0.048 * sr * amount), Math.floor(0.42 * n))
   if (span < 2) return x
-  const out = x.slice(0, n)
+  // Keep a lookahead sample on a shortened hit so the sequencer still
+  // recognises a cut and applies its minimum declick fade.
+  const out = x.slice(0, n + 1)
   for (let i = 0; i < span; i++) out[n - i - 1] *= smooth((i / span - 0.19) / 0.81)
   return out
 }
