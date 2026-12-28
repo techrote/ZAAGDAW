@@ -56,6 +56,24 @@ function changeRate(x: Float32Array, up: boolean, h: Float64Array) {
   return y
 }
 
+// A second, optional knee after the three gated kick layers meet. Only
+// return the difference: this lets the mixer keep the front, low and
+// upper on their original stems. A zero sample never wakes up a cut tail.
+export function pressureDelta(x: Float32Array, amount: number, limit: number, factor: number) {
+  const taps = kernel(16)
+  let hi = factor === 1 ? x.slice() : x
+  for (let r = 1; r < factor; r *= 2) hi = changeRate(hi, true, taps)
+  const knee = limit * 0.76,
+    room = limit - knee
+  for (let i = 0; i < hi.length; i++) {
+    const a = Math.abs(hi[i]) - knee
+    hi[i] = a > 0 ? Math.sign(hi[i]) * amount * (room * Math.tanh(a / room) - a) : 0
+  }
+  for (let r = factor; r > 1; r /= 2) hi = changeRate(hi, false, taps)
+  for (let k = 0; k < x.length; k++) if (x[k] === 0) hi[k] = 0
+  return hi
+}
+
 // Smooth asymmetric bend around the input bias, followed by a controllable parallel fold.
 function knee(x: number) {
   return (x * (27 + x * x)) / (27 + 9 * x * x)

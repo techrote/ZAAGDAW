@@ -20,6 +20,7 @@ export const extension = {
   shove: 0,
   fray: 0,
   strike: 0,
+  pressure: 0,
 }
 
 export type Voice = Drive &

@@ -1,5 +1,5 @@
 import { defaultVoice, synthesize, type Voice } from './voice.ts'
-import { driveDelta } from './grind.ts'
+import { driveDelta, pressureDelta } from './grind.ts'
 import { solve } from './harmony.ts'
 import { renderSupport } from './support.ts'
 import { duck, type Lane, type Lanes } from './mixer.ts'
@@ -232,7 +232,9 @@ export function render(s: Score) {
       continue
     }
     const beatFrames = at(ticks)
-    const joint = v.routing === 'joint' ? new Float32Array(count) : null
+    const joint = v.routing === 'joint'
+    const pressure = v.routing === 'dry' || !v.mix ? 0 : v.pressure * Math.min(1, v.mix * 2)
+    const kickBus = joint || pressure ? new Float32Array(count) : null
     const gestures: NonNullable<Parameters<typeof synthesize>[1]['gestures']> = []
     for (let j = i; j <= i + held; j++) {
       const { gesture, repeats: rate } = s.hits[j]
@@ -263,7 +265,7 @@ export function render(s: Score) {
         fade = Math.round((name === 'body' ? pinReleaseSeconds : 0.0025) * sr)
       if (name === 'upper' && held) from = chopHolds(from, start, len, s, i + 1, held)
       copyInto(dry[name], from, start, len, e.velocity * scale, fade, wrap)
-      if (joint) copyInto(joint, from, start - e.start, len, e.velocity * scale, fade)
+      if (kickBus) copyInto(kickBus, from, start - e.start, len, e.velocity * scale, fade)
     }
     const bottom = a === 'hollow' || a === 'reply' ? 0 : h.body
     const top = h.tail * (a === 'reply' ? 0.46 : 1)
@@ -290,8 +292,13 @@ export function render(s: Score) {
         write('upper', roll ?? z.upper, start, dur, gain, a === 'drag')
       }
     }
-    if (joint) {
-      const delta = driveDelta(joint, v, sr)
+    if (kickBus) {
+      const delta = joint ? driveDelta(kickBus, v, sr) : new Float32Array(count)
+      if (pressure) {
+        if (joint) for (let j = 0; j < count; j++) kickBus[j] += delta[j]
+        const packed = pressureDelta(kickBus, pressure, v.color === 'zaag' ? 1.19 : 0.98, v.oversample)
+        for (let j = 0; j < count; j++) delta[j] += packed[j]
+      }
       for (let j = 0; j < count; j++) delta[j] *= Math.min(1, j / (sr * 0.001), (count - 1 - j) / (sr * 0.004))
       copyInto(
         dry.bus,

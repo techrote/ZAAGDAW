@@ -8,13 +8,17 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 ![The Rubber Choir session, with a four-point opening contour and the final two beats marked Reply and Hollow](docs/studio.png)
 
-## Undertongue · 0.6
+## Undertongue · 0.7
 
 Choose **Chain → Undertongue → Play chain** for an original two-minute performance at 168 BPM. The solo zaag hands its rising phrase to the krach, which stretches it across a slower pulse. Later the pluck picks up the phrase in the breakdown. Eleven editable scenes make up the [84-bar project](examples/Undertongue.chain.json).
 
-- **0:45.71** · One breath holds a single low across three bars. Select the successive Holds in **Voice → Gesture** to see how the top changes.
-- **1:08.93** · The first hook restarts one beat late. The krach takes the downbeat back at 1:14.29.
-- **1:48.57** · Two mouths brings the opening rhythm back with a faster upper pulse.
+Switch between **A · 0.6** and **B · 0.7** in Chain once **Level matched** appears. A renders the original take exactly. Compare the full song or choose one of five beat-aligned loops. Each loop has its own loudness match. Saving or exporting keeps the selected take at its written level.
+
+- **0:45.71** · In *One breath*, one bass note lasts three bars. The top sweeps open, then splits into two, four and six bites. Select successive Holds in **Voice → Gesture** to edit the sweep.
+- **1:08.93** · The hook restarts one beat late. A reed steals the expected low answer, then the krach lands at 1:14.29.
+- **1:48.57** · In *Two mouths*, the opening rhythm returns. Listen for the long high answer across a gap in the bass on the second pass.
+
+Edit a scene and open **Voice → Fine controls**. **Strike** brings the vowel into the first 90 ms of the attack. **Fray** keeps a pitched, ragged edge audible between accents. **Drive → Kick pressure** softens peaks where the kick layers meet, leaving the backing alone. The Joint FX stem includes the difference. Dry routing or zero Wet bypasses pressure.
 
 In the checkout, open **Open Undertongue.html** beside **ZAAGDAW.html** to go straight to Chain. This launcher keeps its own local session. Click **Undertongue** to restore the built-in arrangement. Long songs can start playing while later scenes render. A queued WAV always prints the complete song.
 

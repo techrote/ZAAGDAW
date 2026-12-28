@@ -5,18 +5,25 @@ import type { Chain } from './chain.ts'
 import { hit, type Hit } from './score.ts'
 
 // Change the instrument on an otherwise identical chart for the control
-// audition. All old voices have both new controls at zero.
+// audition. Older scores have these extra controls at zero.
 export function dress07(c: Chain) {
   for (const [i, { score: s }] of c.scenes.entries()) {
     const v = s.voice,
       zaag = v.color === 'zaag'
     s.revision = 7
     v.strike = zaag ? 0.81 : 0.68
-    v.fray = [0.62, 0.68, 0.75, 0.83, 0.81, 0.19, 0.56, 0.94, 0.74, 0.87, 0.81][i]
+    v.fray = [0.72, 0.74, 0.75, 0.83, 0.86, 0.19, 0.56, 0.91, 0.74, 0.87, 0.81][i]
+    if (i !== 5) {
+      v.pressure = zaag ? 0.88 : 0.77
+      v.pump = zaag ? 0.76 : 0.91
+      v.flow = i === 10 ? 0.58 : zaag ? 0.29 : 0.26
+      s.levels.body *= zaag ? 1.2 : 1.18
+      s.levels.front *= 1.09
+    }
     v.shove *= zaag ? 0.78 : 0.87
     v.impact *= zaag ? 0.87 : 0.82
     s.levels.front *= zaag ? 0.95 : 0.98
-    s.master -= zaag ? 0.45 : 0.55
+    s.master -= i === 5 ? 0.45 : zaag ? 1.02 : 1.1
   }
 }
 

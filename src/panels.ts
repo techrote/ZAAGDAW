@@ -300,6 +300,8 @@ export function panels(s: Score, ui: UI, r?: Render) {
               )
               .join('') +
             '</div>' +
+            vk('pressure', 'Kick pressure') +
+            '<p class="foot">Pressure eases peaks where the kick layers meet. Its difference is on Joint FX. Dry or zero Wet bypasses it.</p>' +
             '<p class="foot">Body coupling biases the shaper with the low oscillator, then subtracts the shaped low. The body stays clean. Joint prints its own difference lane. Explicit per-hit sources keep their settings.</p>',
         ) +
         '</div>'
