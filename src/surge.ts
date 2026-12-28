@@ -48,7 +48,12 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
   const offset = unison.map((d, i) => wrap(i * 0.387 + 0.1 + d * (p.seed % 47) * 0.031))
   const depth = zaag ? 0.48 : 0.165
   const steer = 1 - Math.exp(-1 / (sr * 0.0025))
-  const cut = 1 - Math.exp((-tau * 140) / sr)
+  // Open sends the full rip to Upper with just a DC blocker, no second bass.
+  const cut = 1 - Math.exp((-tau * (v.low === 'open' ? 9 : 140)) / sr)
+  const weave = v.weave ?? 0
+  const attack = 1 - Math.exp(-1 / (sr * 0.006))
+  const release = 1 - Math.exp(-1 / (sr * 0.053))
+  let power = 0
   let index = 0,
     anchor = 0,
     core = 0,
@@ -104,9 +109,10 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
     const flit = chop * (flicker - 0.5) + v.flutter * (fast - 0.5)
     const lift =
       amount *
-      (zaag
-        ? 0.84 * crest + 0.29 * swing - 0.57 * cutback + 0.14 * arc
-        : 0.39 * crest + 0.67 * swing - 0.49 * cutback + 0.21 * arc)
+        (zaag
+          ? 0.84 * crest + 0.29 * swing - 0.57 * cutback + 0.14 * arc
+          : 0.39 * crest + 0.67 * swing - 0.49 * cutback + 0.21 * arc) +
+      weave * amount * (0.36 * crest - 0.37 * cutback)
     const curve = trace(v.curve, 0.5 - 0.5 * Math.cos(tau * beat * 0.5))
     const shine = ramp(0.09 + 0.46 * open + 0.34 * lift + 0.51 * flit + 0.25 * v.motion * (curve - 0.5))
     const fade = ramp(i / (0.006 * sr)) * ramp((n - i - 1) / (0.006 * sr))
@@ -169,7 +175,27 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
       1.57 * crush +
       1.0 * jaw +
       0.36 * Math.sin(17 * angle + 1.13 * sub)
-    const raw = zaag ? wide : deep
+    let raw = zaag ? wide : deep
+    // Offset the two edges of a synced pulse. One rides the gesture, the
+    // other recedes under the actual energy of the last few cycles.
+    // Leave the carrier running through a change of repeat count.
+    if (weave) {
+      const tick = wrap(flutter + 0.08)
+      const rake = ramp(tick / 0.08) * (1 - ramp((tick - 0.09) / 0.62))
+      const pressure = ramp(Math.sqrt(power))
+      const width = 0.09 + 0.24 * open + 0.14 * (1 - pressure) + 0.17 * rake * chop + 0.11 * crest
+      const phase = core * 3 + 0.035 * crush + 0.06 * (grit - pressure)
+      const inc = Math.min(0.35, 3 * d)
+      const pulse = saw(wrap(phase), inc) - saw(wrap(phase + width), inc)
+      const serration = saw(wrap(phase * 3 + 0.16 * pulse + 0.16 * rake), Math.min(0.38, 9 * d))
+      const reed =
+        0.45 * stack +
+        1.18 * pulse +
+        0.88 * rasp +
+        (0.3 + 0.52 * grit + 0.96 * chop * rake + 0.85 * crest) * ring * serration +
+        (zaag ? 0.32 : 1.12) * crush
+      raw += weave * (reed - raw)
+    }
     const knee = 0.65 + v.focus * 1.66
     const q = 0.22 + 0.37 * (1 - shine)
     const g1 = Math.tan((Math.PI * (zaag ? 540 : 197) * 2 ** (1.27 * shine + 0.42 * flit)) / sr)
@@ -178,7 +204,9 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
     lower = lp * 2 - lower
     mid = bp * 2 - mid
     const loaded =
-      raw + (0.44 + 0.54 * shine) * knee * bp + ((zaag ? 0.35 : 1.36) + 1.1 * v.coupling) * sub * (1.3 - lift)
+      raw +
+      (0.44 + 0.54 * shine) * knee * bp * (1 - 0.92 * weave) +
+      ((zaag ? 0.35 : 1.36) + 1.1 * v.coupling) * sub * (1.3 - lift + weave * (lift - 0.91))
     const rip = Math.tanh(loaded * (2.55 + grit * 2.86 + lift * 1.3))
     lo += cut * (rip - lo)
     const high = rip - lo
@@ -207,6 +235,16 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
     const fused = Math.tanh((1.22 + grit * 1.06) * (bright + flash * 3.9 * bell))
     topLow += topRate * (fused - topLow)
     upper[i] = fade * env * grain * (0.79 * topLow + 0.3 * bright + 0.086 * raw)
+    if (weave || v.low === 'follow') {
+      const diff = upper[i] * upper[i] - power
+      power += diff * (diff > 0 ? attack : release)
+    }
+    if (v.low === 'follow') {
+      // No beat trigger. Even a very thin lead retains a floor under it.
+      const gate = ramp((Math.sqrt(power) - 0.28) / 0.96)
+      body[i] =
+        fade * (0.9 + 0.32 * v.mass) * (0.77 + 0.27 * gate) * (sub + 0.083 * Math.sin(2 * angle + 0.34 * sub))
+    } else if (v.low === 'open') body[i] = 0
     anchor = wrap(anchor + hz / sr)
     core = wrap(core + d)
     poly = wrap(poly + (hz * third) / sr)

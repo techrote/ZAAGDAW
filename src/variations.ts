@@ -3,6 +3,9 @@ import type { Takebook } from './takebook.ts'
 
 export const choices = {
   copy: 'My edit · Copy to B',
+  bass: 'Bass · Open low cut vs follow lead',
+  weave: 'Weave · Off vs on',
+  hats: 'Hats · Off vs on',
   piep: 'Piep · Off vs written',
   attack: 'Punch + tail space · Same timing',
   tight: 'Tighter kick · Less vowel + FX',
@@ -17,7 +20,33 @@ export function compare(chain: Chain, mode: string): Takebook {
     b = structuredClone(chain)
   const named = (suffix: string) => chain.name.slice(0, 96 - suffix.length) + ' · ' + suffix
   const fx = chain.scenes.some(({ score: s }) => s.aux.chorus || s.aux.harmony)
-  if (mode === 'piep') {
+  if (mode === 'bass' || mode === 'weave') {
+    const rows = chain.scenes.flatMap(({ score }, i) => (score.voice.surge === undefined ? [] : [i]))
+    if (!rows.length) throw Error('Enable Continuous in Voice first')
+    const woven = rows.some((i) => chain.scenes[i].score.voice.weave)
+    for (const i of rows) {
+      const va = a.scenes[i].score.voice,
+        vb = b.scenes[i].score.voice
+      if (mode === 'bass') {
+        va.low = 'open'
+        vb.low = 'follow'
+      } else {
+        va.weave = 0
+        if (!woven) vb.weave = 0.9
+      }
+    }
+    a.name = named(mode === 'bass' ? 'Open low cut' : 'Weave off')
+    b.name = named(mode === 'bass' ? 'Follow lead' : 'Weave on')
+  } else if (mode === 'hats') {
+    let found = false
+    for (const { score } of a.scenes) {
+      if (!score.support.air || !score.support.tick) continue
+      found = true
+      score.support.tick = 0
+    }
+    if (!found) throw Error('Choose Hats + microperc in Support and raise Hats first')
+    a.name = named('Hats off')
+  } else if (mode === 'piep') {
     let found = false
     for (const { score: s } of a.scenes) {
       if (s.voice.surge === undefined || !s.voice.whistle) continue

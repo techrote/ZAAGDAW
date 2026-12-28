@@ -5,6 +5,7 @@ export type Support = {
   pad: number
   sub: number
   tick: number
+  air?: boolean
   timbre: 'pluck' | 'brass' | 'whistle' | 'reed'
   phrase: 'echo' | 'lead' | 'offbeat' | 'answer'
   motif: number[] // 0..7, with 7 the next octave
@@ -314,7 +315,7 @@ export function renderSupport(
       }
       phase = (phase + span * step) % 1
     }
-    if (s.tick > 0) {
+    if (!s.air && s.tick > 0) {
       tickAt(tick, start + Math.round(span * 0.5), s.tick, sampleRate, tag, s.decay)
       if (e.beat === 3 && e.bar % 2 === 0)
         tickAt(tick, start + Math.round(span * 0.75), 0.57 * s.tick, sampleRate, tag + 11, s.decay)

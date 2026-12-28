@@ -32,6 +32,8 @@ export type Voice = Drive &
   typeof extension & {
     color: 'zaag' | 'krach'
     surge?: number
+    low?: 'classic' | 'follow' | 'open'
+    weave?: number
     punch?: number
     space?: number
     sweep: number

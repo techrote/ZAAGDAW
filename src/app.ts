@@ -4,6 +4,7 @@ import { applyPatch } from './stress.ts'
 import { create, curves, nextAttack, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
 import { applyBacking } from './backing.ts'
+import { reworkPair } from './rework.ts'
 import { backwash } from './backwash.ts'
 import { riptide } from './riptide.ts'
 import { frontPair } from './landfall.ts'
@@ -44,6 +45,8 @@ const ui: UI = {
 }
 // Separate caches keep experiments in one launcher out of other takes.
 const launchers = new Map<string, [string, () => Chain | Takebook]>([
+  ['#riptide-12', ['zaagdaw-riptide-12:', () => reworkPair('Riptide')]],
+  ['#backwash-12', ['zaagdaw-backwash-12:', () => reworkPair('Backwash')]],
   ['#backwash', ['zaagdaw-backwash-1:', backwash]],
   ['#riptide', ['zaagdaw-riptide-1:', riptide]],
   ['#breakwater-10', ['zaagdaw-breakwater-10:', frontPair]],
@@ -572,7 +575,15 @@ function setPath(q: Score, path: string, val: string | number) {
     if (!Object.hasOwn(record, part)) throw Error('Unsupported control')
     record = record[part] as Record<string, unknown>
   }
-  if (path === 'voice.punch' || path === 'voice.space') {
+  if (path === 'voice.low') {
+    record[key] = String(val)
+    return
+  }
+  if (path === 'support.air') {
+    record[key] = val === 'air'
+    return
+  }
+  if (path === 'voice.punch' || path === 'voice.space' || path === 'voice.weave') {
     record[key] = Number(val)
     return
   }

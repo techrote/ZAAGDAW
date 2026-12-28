@@ -44,9 +44,13 @@ function filesFor(c: Chain, onScene?: OnScene) {
   const sumOrder: string[] = []
   const tracks = {} as Record<Lane, { stem: string | null; gain: number }>
   const sum = wavBuffer(out.length)
+  const hatsOnly =
+    c.scenes.some(({ score }) => score.support.air) &&
+    !c.scenes.some(({ score }) => !score.support.air && score.support.tick > 0 && score.levels.tick > 0)
   for (const lane of lanes) {
     const x = stems[lane]
-    const stem = x.some((v) => v !== 0) ? write('stems', titles[lane], x) : null
+    const title = lane === 'tick' && hatsOnly ? 'Hats and microperc' : titles[lane]
+    const stem = x.some((v) => v !== 0) ? write('stems', title, x) : null
     tracks[lane] = { stem, gain: 1 }
     if (stem) {
       sumOrder.push(stem)
@@ -56,19 +60,30 @@ function filesFor(c: Chain, onScene?: OnScene) {
   // Compare to the actual master in the identical float32 accumulation
   // order documented for a DAW. This includes safety and arithmetic residue.
   let error = 0
+  let maxRemixError = 0
   for (let i = 0; i < sum.length; i++) {
     const linear = sum[i]
     sum[i] = out[i] - linear
     const restored = Math.fround(linear + sum[i])
     if (side) {
+      const left = Math.fround(out[i] + side[i])
+      const right = Math.fround(out[i] - side[i])
+      maxRemixError = Math.max(
+        maxRemixError,
+        Math.abs(Math.fround(linear + side[i]) - left),
+        Math.abs(Math.fround(linear - side[i]) - right),
+      )
       error = Math.max(
         error,
-        Math.abs(Math.fround(restored + side[i]) - Math.fround(out[i] + side[i])),
-        Math.abs(Math.fround(restored - side[i]) - Math.fround(out[i] - side[i])),
+        Math.abs(Math.fround(restored + side[i]) - left),
+        Math.abs(Math.fround(restored - side[i]) - right),
       )
-    } else error = Math.max(error, Math.abs(restored - out[i]))
+    } else {
+      maxRemixError = Math.max(maxRemixError, Math.abs(linear - out[i]))
+      error = Math.max(error, Math.abs(restored - out[i]))
+    }
   }
-  const residual = { file: write('stems', 'Safety and rounding', sum), gain: 1 }
+  const residual = { file: write('reconstruction', 'Master correction', sum), gain: 1 }
   sumOrder.push(residual.file)
   // A single stereo difference stem keeps all the mono processing lanes
   // reusable. Duplicate the centred stems at unity, then add this pair last.
@@ -76,6 +91,7 @@ function filesFor(c: Chain, onScene?: OnScene) {
     ? { file: write('stems', 'Upper FX width', new Float32Array(out.length), side), gain: 1, channels: 2 }
     : undefined
   if (width) sumOrder.push(width.file)
+  const remixOrder = sumOrder.filter((file) => file !== residual.file)
   const scenes = c.scenes.map(({ score, repeat, transition }, i) => ({
     name: score.name,
     start: starts[i],
@@ -105,6 +121,8 @@ function filesFor(c: Chain, onScene?: OnScene) {
     encoding: 'float32le',
     master,
     stems: tracks,
+    remixOrder,
+    maxRemixError,
     residual,
     sumOrder,
     maxFloat32NullError: error,
@@ -121,18 +139,24 @@ function filesFor(c: Chain, onScene?: OnScene) {
       ' frames',
     master.lufs.toFixed(2) + ' LUFS · ' + master.truePeakDb.toFixed(2) + ' dBTP estimated',
     '',
-    'Rebuilding the master',
+    'Editing the mix',
     'Import only the stems folder. Align all files at frame zero, with unity gain and no normalisation.',
-    'The stem faders, scene master gains, ducking and boundary fades are already printed.',
+    'Stem faders, scene master gains, ducking and boundary fades are printed. Silent lanes are omitted.',
     'Joint drive is an additive difference. A carried Drag stays in the lanes that produced it.',
-    'The safety and rounding stem restores the master knee and float rounding. Remove it before changing the mix.',
     ...(side
       ? [
           'Send each mono stem equally to L and R at unity. Disable pan-law attenuation.',
           'Add the stereo Upper FX width stem last. Muting that one stereo stem restores the centred mix.',
         ]
       : []),
-    'Silent lanes are omitted. Compare the sum against the file in mix.',
+    'Allow headroom. The stems sum before master safety. Maximum difference from the master is ' +
+      maxRemixError.toExponential(3) +
+      '.',
+    '',
+    'Rebuilding the master',
+    'For this check only, include Master correction from reconstruction at unity in the order below.',
+    'It restores master safety and float rounding. Keep it out of edits and never normalise it.',
+    'Compare the sum against the file in mix.',
     'Maximum sample error in the listed float32 sum order is ' + error.toExponential(3) + '.',
     ...sumOrder,
     '',

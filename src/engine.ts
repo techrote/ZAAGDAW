@@ -1,3 +1,4 @@
+import { airTrack } from './air.ts'
 import { tailSpace } from './punch.ts'
 import { auxReturn } from './upperFx.ts'
 import { bindSamples, type BindPoint } from './automation.ts'
@@ -185,6 +186,7 @@ export function render(s: Score) {
   const pins = events.flatMap((e, i) => (s.hits[i].pinAttack && e.velocity > 0 ? [e.start] : []))
   const newLane = () => new Float32Array(total)
   const support = renderSupport(s.support, chords, events, sr, total, s.seed)
+  if (s.support.air) support.tick = airTrack(sr, total, s.bpm, s.seed, s.support.tick, s.voice.color)
   const dry: Lanes = {
     ...support,
     front: newLane(),

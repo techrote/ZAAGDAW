@@ -539,6 +539,8 @@ export function validate(s: Score) {
   if (s.voice && typeof s.voice === 'object' && !Object.hasOwn(s.voice, 'impact')) s.voice.impact = 0
   if (s.voice && typeof s.voice === 'object') {
     if (Object.hasOwn(s.voice, 'surge')) d.voice.surge = 0
+    if (Object.hasOwn(s.voice, 'low')) d.voice.low = 'classic'
+    if (Object.hasOwn(s.voice, 'weave')) d.voice.weave = 0
     if (!Object.hasOwn(s.voice, 'throat')) s.voice.throat = 0
     if (!Object.hasOwn(s.voice, 'flow')) s.voice.flow = 0
     if (!Object.hasOwn(s.voice, 'formant')) s.voice.formant = 1
@@ -553,6 +555,7 @@ export function validate(s: Score) {
   if (s.voice && Object.hasOwn(s.voice, 'space')) d.voice.space = 0
   shape(s.voice, d.voice, 'voice')
   const v = s.voice
+  if (v.low !== undefined) one(v.low, ['classic', 'follow', 'open'], 'bass source')
   one(v.color, ['zaag', 'krach'], 'color')
   one(v.routing, ['dry', 'upper', 'band', 'joint'], 'route')
   one(v.mode, ['weights', 'eq', 'retune', 'slide', 'level'], 'motion type')
@@ -567,6 +570,7 @@ export function validate(s: Score) {
         k,
       )
   line(v.curve, 4)
+  if (s.support && Object.hasOwn(s.support, 'air')) d.support.air = false
   shape(s.support, d.support, 'support')
   for (const k of ['pluck', 'pad', 'tick', 'sub', 'decay', 'spread'] as const) num(s.support[k], 0, 1, k)
   line(s.support.motif, 4, 0, 7)

@@ -1,5 +1,6 @@
 import { beatAt, frameAtBeat, comparisonRanges, sameGrid, validateTakebook, type Takebook } from './takebook.ts'
 import { stereoEnabled, widthPreview, type Width } from './width.ts'
+import { reworkPair } from './rework.ts'
 import { backwash } from './backwash.ts'
 import { riptide } from './riptide.ts'
 import { frontPair } from './landfall.ts'
@@ -83,8 +84,10 @@ export function mountChain(host: Host) {
     ${button('save', 'Save chain JSON', 'Save', 'Save chain')}
     ${button('zip', 'Export aligned WAV stems, master and project up to ' + maxChainBars + ' bars', 'Download', 'Stems ZIP')}
     <div class="spacer"></div><small>SONGS</small>
-    ${button('riptide', 'Load Riptide · 32 bars at 192 BPM', undefined, 'Riptide')}
-    ${button('backwash', 'Load Backwash · 8 bars at 164 BPM', undefined, 'Backwash')}
+    ${button('riptide12', 'Compare 0.11 and 0.12 · 32 bars at 192 BPM', undefined, 'Riptide A/B')}
+    ${button('backwash12', 'Compare 0.11 and 0.12 · 8 bars at 164 BPM', undefined, 'Backwash A/B')}
+    ${button('riptide', 'Load Riptide 0.11', undefined, 'Riptide 0.11')}
+    ${button('backwash', 'Load Backwash 0.11', undefined, 'Backwash 0.11')}
     ${button('frontPair', 'Breakwater · compare 0.9 and 0.10', undefined, 'Breakwater A/B')}
     ${button('breakwater', 'Load Breakwater 0.9 · 48 bars at 200 BPM', undefined, '0.9')}
     ${button('crosscurrent', 'Load Crosscurrent · 28 bars at 192 BPM', undefined, 'Crosscurrent')}
@@ -629,6 +632,8 @@ export function mountChain(host: Host) {
   }
   function paint() {
     showWidth()
+    control('riptide12').classList.toggle('on', chain.name === 'Riptide 0.12')
+    control('backwash12').classList.toggle('on', chain.name === 'Backwash 0.12')
     control('backwash').classList.toggle('on', chain.name === 'Backwash')
     control('riptide').classList.toggle('on', chain.name === 'Riptide')
     control('frontPair').classList.toggle('on', chain.name === 'Breakwater 0.10')
@@ -827,6 +832,10 @@ export function mountChain(host: Host) {
         showWidth()
         if (print || partial) player.change(playable((print ?? partial)!))
         break
+      case 'riptide12':
+        return load(reworkPair('Riptide'))
+      case 'backwash12':
+        return load(reworkPair('Backwash'))
       case 'backwash':
         commit(backwash())
         break

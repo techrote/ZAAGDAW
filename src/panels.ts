@@ -32,7 +32,6 @@ export const titles: Record<string, string> = {
   tick: 'Tick',
   sub: 'Sub',
 }
-const lanesList = Object.fromEntries(lanes.map((k) => [k, titles[k]]))
 export const modes = {
   weights: 'Harmonic weights',
   eq: 'Moving EQ',
@@ -100,6 +99,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
   const grid = (x: string, cols = 2) => '<div class="grid" style="--cols:' + cols + '">' + x + '</div>'
   const shape = chartValues(s, ui)
   const continuous = v.surge !== undefined
+  const lanesList = Object.fromEntries(lanes.map((k) => [k, k === 'tick' && p.air ? 'Hats' : titles[k]]))
   const shared = ui.scope === 'patch'
   const gesture = !shared && ui.scope !== 'hit'
   const target = nextAttack(s, ui.i)
@@ -267,6 +267,16 @@ export function panels(s: Score, ui: UI, r?: Render) {
                 : param('voice.punch', 'Punch', v.punch ?? 0) +
                     param('voice.space', 'Tail space', v.space ?? 0),
             ) +
+            (continuous
+              ? grid(
+                  select(
+                    'voice.low',
+                    'Bass source',
+                    { classic: 'Pulse · 0.11', follow: 'Follow lead', open: 'Open low cut' },
+                    v.low ?? 'classic',
+                  ) + param('voice.weave', 'Weave', v.weave ?? 0),
+                )
+              : '') +
             '<div class="engine-bottom">' +
             btn(
               'continuous',
@@ -469,12 +479,20 @@ export function panels(s: Score, ui: UI, r?: Render) {
             pk('pluck', 'Reply') +
             pk('pad', 'Chord bed') +
             pk('sub', 'Sub') +
-            pk('tick', 'Tick') +
+            pk('tick', lanesList.tick) +
             pk('decay', 'Decay') +
             pk('spread', 'Detune') +
             '</div>' +
             '<div class="row wrap">' +
-            ['pluck', 'pad', 'sub', 'tick'].map((x) => b('solo:' + x, titles[x], ui.monitor === x)).join('') +
+            select(
+              'support.air',
+              'Percussion',
+              { tick: 'Tick', air: 'Hats + microperc' },
+              p.air ? 'air' : 'tick',
+            ) +
+            ['pluck', 'pad', 'sub', 'tick']
+              .map((x) => b('solo:' + x, lanesList[x], ui.monitor === x))
+              .join('') +
             b('solo:mix', 'Mix', ui.monitor === 'mix') +
             '</div>',
         ) +
@@ -567,7 +585,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
             .map(
               (k) =>
                 '<div class="channel"><label>' +
-                titles[k] +
+                lanesList[k] +
                 '</label><canvas id="stem-' +
                 k +
                 '"></canvas>' +

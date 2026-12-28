@@ -47,10 +47,21 @@ function unpack(c: Chain) {
     throw Error('Missing WAV data')
   }
   assert.deepEqual(read(m.master.file), reference.out)
+  assert.match(m.residual.file, /^reconstruction\/\d+ Switch voices - Master correction\.wav$/)
+  assert.deepEqual(
+    m.remixOrder,
+    Object.keys(files).filter((path) => path.startsWith('stems/')),
+  )
   assert.deepEqual(m.sumOrder, [...lanes.map((k) => m.stems[k].stem).filter(Boolean), m.residual.file])
   const sum = new Float32Array(m.frames)
   for (const path of m.sumOrder) {
     const x = read(path)
+    if (path === m.residual.file) {
+      let difference = 0
+      for (let i = 0; i < sum.length; i++)
+        difference = Math.max(difference, Math.abs(sum[i] - reference.out[i]))
+      assert.equal(difference, m.maxRemixError)
+    }
     for (let i = 0; i < x.length; i++) sum[i] += x[i]
   }
   let delta = 0
@@ -110,10 +121,50 @@ test('overlapping sample carries print before safety, with the knee separate and
   assert.ok(Math.abs(x[start] - 0.7) < 1e-6)
   assert.ok(Math.abs(x[start + 100] - 1.4) < 1e-6)
   assert.ok(delta[start + 100] < -0.48)
+  assert.ok(m.maxRemixError > 0.48)
   assert.equal(x[again], 0)
   assert.ok(Math.abs(x[again + 100] - 0.7) < 1e-6)
   assert.equal(delta[again + 100], 0)
   assert.equal(m.stems.upper.stem, null)
+})
+
+test('stereo remix includes width and measures both channels without the master correction', () => {
+  const c = pair()
+  c.scenes[0].score.aux.chorus = 0.7
+  c.scenes[0].width = [0.5, 0.9]
+  const files = unzipSync(chainArchive(c))
+  const m = JSON.parse(strFromU8(files['manifest.json']))
+  assert.deepEqual(
+    m.remixOrder,
+    Object.keys(files).filter((path) => path.startsWith('stems/')),
+  )
+  assert.deepEqual(m.sumOrder.slice(-2), [m.residual.file, m.width.file])
+  assert.equal(m.remixOrder.at(-1), m.width.file)
+  const read = (path: string, channels: number) =>
+    new Float32Array(files[path].slice(-4 * m.frames * channels).buffer)
+  const master = read(m.master.file, 2)
+  const sum = new Float32Array(master.length)
+  for (const path of m.remixOrder) {
+    const stereo = path === m.width.file
+    const x = read(path, stereo ? 2 : 1)
+    for (let i = 0; i < sum.length; i++) sum[i] += x[stereo ? i : i >> 1]
+  }
+  let difference = 0
+  for (let i = 0; i < sum.length; i++) difference = Math.max(difference, Math.abs(sum[i] - master[i]))
+  assert.equal(difference, m.maxRemixError)
+  assert.ok(difference <= 2e-7)
+})
+
+test('the tick stem takes the hats label only when no vintage tick is audible', () => {
+  const c = pair()
+  const [a, b] = c.scenes
+  a.score.support.air = true
+  a.score.support.tick = b.score.support.tick = 0.7
+  a.score.levels.tick = 1
+  b.score.levels.tick = 0
+  assert.match(unpack(c).m.stems.tick.stem, / - Hats and microperc\.wav$/)
+  b.score.levels.tick = 1
+  assert.match(unpack(c).m.stems.tick.stem, / - Tick\.wav$/)
 })
 
 test('cut releases are printed per lane and the arrangement JSON is preserved', () => {
