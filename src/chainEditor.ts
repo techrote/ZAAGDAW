@@ -1,5 +1,6 @@
 import { beatAt, frameAtBeat, comparisonRanges, sameGrid, validateTakebook, type Takebook } from './takebook.ts'
 import { stereoEnabled, widthPreview, type Width } from './width.ts'
+import { riptide } from './riptide.ts'
 import { frontPair } from './landfall.ts'
 import { breakwater } from './breakwater.ts'
 import { choices, compare } from './variations.ts'
@@ -81,6 +82,7 @@ export function mountChain(host: Host) {
     ${button('save', 'Save chain JSON', 'Save', 'Save chain')}
     ${button('zip', 'Export aligned WAV stems, master and project up to ' + maxChainBars + ' bars', 'Download', 'Stems ZIP')}
     <div class="spacer"></div><small>SONGS</small>
+    ${button('riptide', 'Load Riptide · 32 bars at 192 BPM', undefined, 'Riptide')}
     ${button('frontPair', 'Breakwater · compare 0.9 and 0.10', undefined, 'Breakwater A/B')}
     ${button('breakwater', 'Load Breakwater 0.9 · 48 bars at 200 BPM', undefined, '0.9')}
     ${button('crosscurrent', 'Load Crosscurrent · 28 bars at 192 BPM', undefined, 'Crosscurrent')}
@@ -625,6 +627,7 @@ export function mountChain(host: Host) {
   }
   function paint() {
     showWidth()
+    control('riptide').classList.toggle('on', chain.name === 'Riptide')
     control('frontPair').classList.toggle('on', chain.name === 'Breakwater 0.10')
     control('breakwater').classList.toggle('on', chain.name === 'Breakwater')
     pair()
@@ -820,6 +823,9 @@ export function mountChain(host: Host) {
         mono = !mono
         showWidth()
         if (print || partial) player.change(playable((print ?? partial)!))
+        break
+      case 'riptide':
+        commit(riptide())
         break
       case 'frontPair':
         load(frontPair())

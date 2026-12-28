@@ -538,6 +538,7 @@ export function validate(s: Score) {
   // The first 0.2 projects predate the optional second striker.
   if (s.voice && typeof s.voice === 'object' && !Object.hasOwn(s.voice, 'impact')) s.voice.impact = 0
   if (s.voice && typeof s.voice === 'object') {
+    if (Object.hasOwn(s.voice, 'surge')) d.voice.surge = 0
     if (!Object.hasOwn(s.voice, 'throat')) s.voice.throat = 0
     if (!Object.hasOwn(s.voice, 'flow')) s.voice.flow = 0
     if (!Object.hasOwn(s.voice, 'formant')) s.voice.formant = 1

@@ -16,7 +16,9 @@ export function mixWidth(c: Chain, row: number, mid: Float32Array, field: Float3
     const depth = width[0] + delta * i
     const dry = i < fade ? prev + (depth - prev) * (i / fade) : depth
     let wet = field[i] * dry
-    const room = 0.96 - Math.abs(mid[i])
+    // A sustained lead can keep the side signal near its ceiling for
+    // many cycles. Reserve more intersample room on the side only.
+    const room = (score.voice.surge === undefined ? 0.96 : 0.81) - Math.abs(mid[i])
     if (score.safety && Math.abs(wet) > 0.8 * room) {
       wet = room <= 0 ? 0 : Math.sign(wet) * room * (0.8 + 0.2 * Math.tanh((Math.abs(wet) / room - 0.8) * 5))
     }

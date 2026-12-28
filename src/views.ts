@@ -70,7 +70,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     s.sr / 1000 +
     ' KHZ</span><span>R' +
     pad(s.revision) +
-    '</span><span>ZAAGDAW 0.10</span></footer>'
+    '</span><span>ZAAGDAW 0.11</span></footer>'
   )
 }
 export interface Favorite {
@@ -87,6 +87,29 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
   const group = (x: string) => '<div class="grid dialogGrid">' + x + '</div>'
   switch (id) {
     case 'details':
+      if (v.surge !== undefined) {
+        heading = 'Continuous lead'
+        body =
+          '<p>Surge brings out the beat with a rise in the same sustained sound. Choose Hold on the following beats to move the lead without restarting the low oscillator.</p>' +
+          group(
+            param('voice.tear', 'Detune', v.tear) +
+              param('voice.fray', 'Fray', v.fray) +
+              param('voice.flow', 'Flow', v.flow) +
+              param('voice.focus', 'Mid focus', v.focus) +
+              param('voice.phase', 'Flutter phase', v.phase) +
+              param('voice.split', 'Split', v.split) +
+              param('voice.follow', 'Root follow', v.follow) +
+              param('harmony.root', 'Pedal', s.harmony.root, 24, 38, 1, 'note') +
+              select(
+                'voice.pulseRatio',
+                'Upper pulses per beat',
+                { '0.5': '½', '1': '1', '1.5': '1½', '2': '2', '3': '3' },
+                v.pulseRatio,
+              ),
+          ) +
+          '<p>Raise Piep send on individual beats, then use Piep to set the overall amount. Zero removes the resonance. Compare both versions in Chain.</p>'
+        break
+      }
       heading = 'Voice details'
       body =
         group(
@@ -124,19 +147,29 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
             param(key + 'bend', 'Kick pitch', h.bend, -12, 12, 0.1, ' st'),
         ) +
         (h.action === 'hold'
-          ? param(key + 'chop', 'Grind chop', h.chop)
+          ? param(key + 'chop', 'Grind chop', h.chop) +
+            (v.surge === undefined
+              ? ''
+              : group(
+                  param(key + 'upperPitch', 'Lead pitch', h.upperPitch, -12, 12, 0.1, ' st') +
+                    param(key + 'diction', 'Piep send', h.diction),
+                ))
           : h.source === 'sample'
             ? ''
             : group(
                 param(key + 'upperPitch', 'Grind pitch only', h.upperPitch, -12, 12, 0.1, ' st') +
-                  param(key + 'diction', 'Throat depth', h.diction),
+                  param(key + 'diction', v.surge !== undefined ? 'Piep send' : 'Throat depth', h.diction),
               )) +
         '<div class="row wrap">' +
-        btn('attack', h.attack ? 'Attack on' : 'Attack off', 'Zap', h.attack ? 'on' : '') +
+        (v.surge !== undefined
+          ? ''
+          : btn('attack', h.attack ? 'Attack on' : 'Attack off', 'Zap', h.attack ? 'on' : '')) +
         btn('unlink', 'Clear local curve', 'Undo2') +
         btn('duplicate', 'Copy to next', 'Copy') +
         '</div>' +
-        '<p>There are 96 ticks in a beat. Throat depth scales the patch’s Throat setting. On a Hold, Grind chop pulses the continuing upper at the roll count while the bass rings. A drag carries the top over the next attack.</p>' +
+        (v.surge !== undefined
+          ? '<p>Use Lead pitch and Piep send on each Hold. The first note sets the bass pitch and texture seed for the whole phrase.</p>'
+          : '<p>There are 96 ticks in a beat. Throat depth scales the patch’s Throat setting. On a Hold, Grind chop pulses the continuing upper at the roll count while the bass rings. A drag carries the top over the next attack.</p>') +
         '<div class="row wrap">' +
         btn('sample', s.clip ? 'Replace sample' : 'Load sample', 'Upload') +
         (s.clip ? btn('removeSample', 'Remove sample', 'Trash2') : '') +

@@ -1,4 +1,5 @@
 import { beater, recess } from './punch.ts'
+import { surgeVoice, type LeadStep } from './surge.ts'
 import { driveDelta, type Drive } from './grind.ts'
 import { Resonance } from './resonance.ts'
 import { strike } from './strike.ts'
@@ -30,6 +31,7 @@ export const extension = {
 export type Voice = Drive &
   typeof extension & {
     color: 'zaag' | 'krach'
+    surge?: number
     punch?: number
     space?: number
     sweep: number
@@ -60,6 +62,7 @@ export type Strike = {
   hz: number
   chordHz: number[]
   upperPitch?: number
+  lead?: LeadStep[]
   gestures?: GestureSpan[]
   bindCurve?: Float32Array
   seed: number
@@ -185,6 +188,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
   ) {
     throw new RangeError('Invalid kick contour, pitch, sample rate or duration')
   }
+  if (v.surge !== undefined) return surgeVoice(v, p)
   const binding = bindPhases(n, v.bind, p.bindCurve)
   const front = new Float32Array(n),
     body = new Float32Array(n),

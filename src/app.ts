@@ -4,6 +4,7 @@ import { applyPatch } from './stress.ts'
 import { create, curves, nextAttack, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
 import { applyBacking } from './backing.ts'
+import { riptide } from './riptide.ts'
 import { frontPair } from './landfall.ts'
 import { breakwater } from './breakwater.ts'
 import { crosscurrent } from './crosscurrent.ts'
@@ -40,19 +41,22 @@ const ui: UI = {
   alt: false,
   character: false,
 }
+const flowing = location.hash === '#riptide'
 const revisedSong = location.hash === '#breakwater-10'
 const wideSong = location.hash === '#breakwater'
 const freshSong = location.hash === '#crosscurrent'
-const spotlight = revisedSong || wideSong || freshSong || location.hash === '#undertongue'
-const store = revisedSong
-  ? 'zaagdaw-breakwater-10:'
-  : wideSong
-    ? 'zaagdaw-breakwater-1:'
-    : freshSong
-      ? 'zaagdaw-crosscurrent-1:'
-      : spotlight
-        ? 'zaagdaw-undertongue-2:'
-        : 'zaagdaw-1:'
+const spotlight = flowing || revisedSong || wideSong || freshSong || location.hash === '#undertongue'
+const store = flowing
+  ? 'zaagdaw-riptide-1:'
+  : revisedSong
+    ? 'zaagdaw-breakwater-10:'
+    : wideSong
+      ? 'zaagdaw-breakwater-1:'
+      : freshSong
+        ? 'zaagdaw-crosscurrent-1:'
+        : spotlight
+          ? 'zaagdaw-undertongue-2:'
+          : 'zaagdaw-1:'
 let saveTimer = 0
 function recover<T>(k: string, def: T): T {
   try {
@@ -117,6 +121,7 @@ function clear(dialogOnly = false) {
   }
 }
 function paint() {
+  if (s.voice.surge !== undefined && (ui.scope === 'patch' || ui.scope === 'hit')) ui.scope = 'resonance'
   ui.i = clamp(ui.i, 0, s.hits.length - 1)
   const scroll = document.querySelector('.timeline')?.scrollLeft || 0
   const navScroll = document.querySelector('aside')?.scrollLeft || 0
@@ -756,11 +761,22 @@ function command(cmd: string) {
     case 'curve':
       edit((q) => assignCurve(q, curves[arg].slice()))
       break
+    case 'continuous':
+      edit((q) => {
+        if (q.voice.surge === undefined) q.voice.surge = 0.8
+        else delete q.voice.surge
+      })
+      break
     case 'character':
       ui.character = !ui.character
       paint()
       break
     case 'color':
+      if (s.voice.surge !== undefined) {
+        edit((q) => (q.voice.color = arg as Score['voice']['color']))
+        break
+      }
+    // A conventional colour switch loads the complete kick patch.
     case 'resetVoice':
       edit((q) => (q.voice = defaultVoice(op === 'color' ? (arg as Score['voice']['color']) : s.voice.color)))
       break
@@ -1131,15 +1147,17 @@ const arrange = mountChain({
   recover: () =>
     recover<Chain | Takebook | null>(
       'chain',
-      revisedSong
-        ? frontPair()
-        : wideSong
-          ? breakwater()
-          : freshSong
-            ? crosscurrent()
-            : spotlight
-              ? undertongue()
-              : null,
+      flowing
+        ? riptide()
+        : revisedSong
+          ? frontPair()
+          : wideSong
+            ? breakwater()
+            : freshSong
+              ? crosscurrent()
+              : spotlight
+                ? undertongue()
+                : null,
     ),
   save: (c) => cache('chain', c),
 })

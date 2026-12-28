@@ -3,6 +3,7 @@ import type { Takebook } from './takebook.ts'
 
 export const choices = {
   copy: 'My edit · Copy to B',
+  piep: 'Piep · Off vs written',
   attack: 'Punch + tail space · Same timing',
   tight: 'Tighter kick · Less vowel + FX',
   vowel: 'Formant depth only',
@@ -16,8 +17,18 @@ export function compare(chain: Chain, mode: string): Takebook {
     b = structuredClone(chain)
   const named = (suffix: string) => chain.name.slice(0, 96 - suffix.length) + ' · ' + suffix
   const fx = chain.scenes.some(({ score: s }) => s.aux.chorus || s.aux.harmony)
-  if (mode === 'attack') {
+  if (mode === 'piep') {
+    let found = false
+    for (const { score: s } of a.scenes) {
+      if (s.voice.surge === undefined || !s.voice.whistle) continue
+      found ||= s.hits.some((h) => h.diction > 0 && h.action !== 'rest')
+      s.voice.whistle = 0
+    }
+    if (!found) throw Error('Select Continuous in Voice, then raise Piep and a beat’s Piep send')
+    a.name = named('Piep off')
+  } else if (mode === 'attack') {
     const rows = chain.scenes.flatMap(({ score }, i) =>
+      score.voice.surge === undefined &&
       score.hits.some(
         (h) => h.source === 'patch' && h.velocity && h.attack && !['rest', 'hold', 'reply'].includes(h.action),
       )

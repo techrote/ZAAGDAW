@@ -105,7 +105,7 @@ export function voiceAt(s: Score, h: Hit): Voice {
   if (v.throat) v.throat *= h.diction
   if (h.action === 'flutter') v.flutter = Math.max(0.84, v.flutter)
   if (h.action === 'hollow') v.split = Math.max(0.55, v.split)
-  if (h.action === 'reply') v.whistle = Math.max(0.32, v.whistle)
+  if (h.action === 'reply' && v.surge === undefined) v.whistle = Math.max(0.32, v.whistle)
   return v
 }
 const sources = new Map<string, ReturnType<typeof synthesize>>()
@@ -262,6 +262,21 @@ export function render(s: Score) {
           hz,
           chordHz: ch.hz,
           upperPitch: h.upperPitch,
+          lead:
+            v.surge === undefined
+              ? undefined
+              : s.hits
+                  .slice(i, i + held + 1)
+                  .map((note, k) => ({
+                    start: k === 0 ? 0 : at((i + k) * ticks) - e.start,
+                    end: k === held ? len : Math.min(len, at((i + k + 1) * ticks) - e.start),
+                    note: note.upperPitch,
+                    accent: note.diction,
+                    chord: chords[(i + k) >> 2].hz,
+                    gesture: note.gesture ?? undefined,
+                    repeats: note.repeats,
+                  }))
+                  .filter((part) => part.end > part.start),
           gestures: gestures.length
             ? gestures.map((g) => ({ ...g, end: Math.min(len, g.end) })).filter((g) => g.start < g.end)
             : undefined,

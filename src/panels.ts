@@ -99,6 +99,7 @@ export function panels(s: Score, ui: UI, r?: Render) {
     knob('voice.' + k, label, v[k] as number, min, max, step, unit)
   const grid = (x: string, cols = 2) => '<div class="grid" style="--cols:' + cols + '">' + x + '</div>'
   const shape = chartValues(s, ui)
+  const continuous = v.surge !== undefined
   const shared = ui.scope === 'patch'
   const gesture = !shared && ui.scope !== 'hit'
   const target = nextAttack(s, ui.i)
@@ -134,11 +135,15 @@ export function panels(s: Score, ui: UI, r?: Render) {
         card(
           title(
             gesture ? 'Gesture · ' + pad(ui.i + 1) : 'Upper contour',
-            '<div class="segments">' +
-              b('scope:patch', 'Shared', shared) +
-              b('scope:hit', 'This hit', ui.scope === 'hit') +
-              b('scope:resonance', 'Gesture', gesture) +
-              '</div>',
+            continuous
+              ? '<span class="eyebrow">LEAD · ' +
+                  (h.action === 'hold' ? 'HOLD' : h.action.toUpperCase()) +
+                  '</span>'
+              : '<div class="segments">' +
+                  b('scope:patch', 'Shared', shared) +
+                  b('scope:hit', 'This hit', ui.scope === 'hit') +
+                  b('scope:resonance', 'Gesture', gesture) +
+                  '</div>',
             'Activity',
           ) +
             '<div id="scope" class="scope' +
@@ -172,46 +177,54 @@ export function panels(s: Score, ui: UI, r?: Render) {
             btn('shot', 'Hear hit', 'Play', 'listen', 'Audition selected hit (H)') +
             '</div>' +
             '<div class="under">' +
-            (gesture
-              ? select(hitKey + 'repeats', 'Subdivisions', ['2', '3', '4', '6'], h.repeats) +
-                vk('shove', 'Shove') +
-                (target < 0
-                  ? '<small>No attack</small>'
-                  : btn(
-                      'pinNext',
-                      (pinned ? 'Unpin ' : 'Pin next · ') + pad(target + 1),
-                      undefined,
-                      pinned ? 'on' : '',
-                      'Fade earlier kick tails before this attack, including across a loop or scene boundary',
-                    ))
-              : select('voice.mode', 'Movement', modes, v.mode) +
-                vk('follow', 'Root follow') +
-                vk('motion', 'Depth')) +
+            (continuous
+              ? select(hitKey + 'repeats', 'Flutter count', ['2', '3', '4', '6'], h.repeats) +
+                param(hitKey + 'upperPitch', 'Lead pitch', h.upperPitch, -12, 12, 0.1, ' st') +
+                param(hitKey + 'diction', 'Piep send', h.diction)
+              : gesture
+                ? select(hitKey + 'repeats', 'Subdivisions', ['2', '3', '4', '6'], h.repeats) +
+                  vk('shove', 'Shove') +
+                  (target < 0
+                    ? '<small>No attack</small>'
+                    : btn(
+                        'pinNext',
+                        (pinned ? 'Unpin ' : 'Pin next · ') + pad(target + 1),
+                        undefined,
+                        pinned ? 'on' : '',
+                        'Fade earlier kick tails before this attack, including across a loop or scene boundary',
+                      ))
+                : select('voice.mode', 'Movement', modes, v.mode) +
+                  vk('follow', 'Root follow') +
+                  vk('motion', 'Depth')) +
             '</div>' +
             '<p class="foot">' +
-            (gesture
-              ? h.source === 'sample' && h.action !== 'hold'
-                ? 'Sample audio stays intact. Choose a synth source to hear this gesture.'
-                : h.action === 'rest'
-                  ? 'Select a sounding beat or a held tail to hear the gesture.'
-                  : ui.scope === 'pitch'
-                    ? '<span id="pitchReadout"></span> · Bend the upper by up to 7 semitones. Strike protects the first 92 ms. Holds use the whole beat.'
-                    : (h.action === 'hold' ? 'Held tail · ' : 'This beat · ') +
-                      (h.gesture ? 'Gesture active. ' : 'Drag to add a curve. ') +
-                      'Subdivisions also set rolls and chops. Shove affects the shared voice.'
-              : shared
-                ? h.source !== 'patch' ||
-                  h.curve ||
-                  ['open', 'plain', 'close', 'cut', 'double', 'front'].includes(h.action)
-                  ? 'This step has a local shape. Edit This hit or select Drawn turn to follow the shared curve.'
-                  : 'Drag a point to shape the shared voice. Plain hits keep a flat contour.'
-                : 'Draw a local variation. The other hits keep their shape.') +
+            (continuous
+              ? ui.scope === 'pitch'
+                ? '<span id="pitchReadout"></span> · Bend the lead by up to 7 semitones over this beat. The bass keeps its pitch.'
+                : 'Hold keeps the bass and lead running. Piep send briefly focuses a band of the lead on this beat.'
+              : gesture
+                ? h.source === 'sample' && h.action !== 'hold'
+                  ? 'Sample audio stays intact. Choose a synth source to hear this gesture.'
+                  : h.action === 'rest'
+                    ? 'Select a sounding beat or a held tail to hear the gesture.'
+                    : ui.scope === 'pitch'
+                      ? '<span id="pitchReadout"></span> · Bend the upper by up to 7 semitones. Strike protects the first 92 ms. Holds use the whole beat.'
+                      : (h.action === 'hold' ? 'Held tail · ' : 'This beat · ') +
+                        (h.gesture ? 'Gesture active. ' : 'Drag to add a curve. ') +
+                        'Subdivisions also set rolls and chops. Shove affects the shared voice.'
+                : shared
+                  ? h.source !== 'patch' ||
+                    h.curve ||
+                    ['open', 'plain', 'close', 'cut', 'double', 'front'].includes(h.action)
+                    ? 'This step has a local shape. Edit This hit or select Drawn turn to follow the shared curve.'
+                    : 'Drag a point to shape the shared voice. Plain hits keep a flat contour.'
+                  : 'Draw a local variation. The other hits keep their shape.') +
             '</p>',
           'contour',
         ) +
         card(
           title(
-            'Kick engine',
+            continuous ? 'Continuous lead' : 'Kick engine',
             '<span class="eyebrow">' +
               note(s.harmony.root) +
               ' · ' +
@@ -227,30 +240,49 @@ export function panels(s: Score, ui: UI, r?: Render) {
             voiceColor('krach', 'Krach', 'M0 9H3V3H7V16H11V5H15V13H19V2H24V16H28V6H31V14H35V3H39V10') +
             '</div>' +
             '<div class="knobs">' +
-            (ui.character
-              ? dial('smack', 'Smack') +
-                dial('mass', 'Mass') +
-                dial('focus', 'Focus') +
-                dial('pump', 'Pump') +
-                dial('impact', 'Impact') +
-                dial('shove', 'Shove')
-              : dial('sweep', 'Sweep') +
+            (continuous
+              ? dial('mass', 'Mass') +
                 dial('tilt', 'Tilt') +
                 dial('grain', 'Grain') +
-                dial('split', 'Split') +
+                dial('pump', 'Pump') +
                 dial('flutter', 'Flutter') +
-                dial('rate', 'Rate', 1, 12, 1, '×')) +
+                dial('rate', 'Rate', 1, 12, 1, '×')
+              : ui.character
+                ? dial('smack', 'Smack') +
+                  dial('mass', 'Mass') +
+                  dial('focus', 'Focus') +
+                  dial('pump', 'Pump') +
+                  dial('impact', 'Impact') +
+                  dial('shove', 'Shove')
+                : dial('sweep', 'Sweep') +
+                  dial('tilt', 'Tilt') +
+                  dial('grain', 'Grain') +
+                  dial('split', 'Split') +
+                  dial('flutter', 'Flutter') +
+                  dial('rate', 'Rate', 1, 12, 1, '×')) +
             '</div>' +
             grid(
-              param('voice.punch', 'Punch', v.punch ?? 0) + param('voice.space', 'Tail space', v.space ?? 0),
+              continuous
+                ? param('voice.surge', 'Surge', v.surge!) + param('voice.whistle', 'Piep', v.whistle)
+                : param('voice.punch', 'Punch', v.punch ?? 0) +
+                    param('voice.space', 'Tail space', v.space ?? 0),
             ) +
             '<div class="engine-bottom">' +
             btn(
-              'character',
-              ui.character ? 'Main dials' : 'Character',
-              'SlidersHorizontal',
-              ui.character ? 'on' : '',
+              'continuous',
+              'Continuous',
+              'Activity',
+              continuous ? 'on' : '',
+              'Switch between a continuously moving lead and the struck voice',
             ) +
+            (continuous
+              ? ''
+              : btn(
+                  'character',
+                  ui.character ? 'Main dials' : 'Character',
+                  'SlidersHorizontal',
+                  ui.character ? 'on' : '',
+                )) +
             btn('details', 'Fine controls', 'Settings2') +
             btn('resetVoice', 'Reset', 'Undo2', 'quiet', 'Reset voice') +
             '</div>',
