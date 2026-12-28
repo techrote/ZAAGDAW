@@ -11,6 +11,7 @@ const titles: Record<Lane, string> = {
   upper: 'Upper',
   bus: 'Joint drive delta',
   sample: 'Sample',
+  aux: 'Upper FX return',
   pluck: 'Reply',
   pad: 'Chord bed',
   sub: 'Support sub',

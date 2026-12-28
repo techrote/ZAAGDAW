@@ -3,6 +3,7 @@ import { demo, demoNames } from './catalog.ts'
 import { maxChainBars, validateChain, type Chain, type renderChain } from './chain.ts'
 import { songs, songs04, voiceOn04 } from './songs.ts'
 import { performanceSong } from './performance.ts'
+import { crosscurrent } from './crosscurrent.ts'
 import { undertongue } from './undertongue.ts'
 import { stressDemo } from './stress.ts'
 import { Player } from './player.ts'
@@ -74,6 +75,7 @@ export function mountChain(host: Host) {
     ${button('save', 'Save chain JSON', 'Save', 'Save chain')}
     ${button('zip', 'Export aligned WAV stems, master and project up to ' + maxChainBars + ' bars', 'Download', 'Stems ZIP')}
     <div class="spacer"></div><small>SONGS</small>
+    ${button('crosscurrent', 'Load Crosscurrent · 28 bars at 192 BPM', undefined, 'Crosscurrent')}
     ${button('undertongue', 'Load Undertongue · 84 bars at 168 BPM', undefined, 'Undertongue')}
     ${bank.map((c, i) => button('song' + i, 'Load ' + c.name, undefined, c.name)).join('')}
   </div>
@@ -480,6 +482,7 @@ export function mountChain(host: Host) {
   function paint() {
     pair()
     name.value = chain.name
+    control('crosscurrent').classList.toggle('on', chain.name === 'Crosscurrent')
     control('undertongue').classList.toggle(
       'on',
       reprise.some((c) => c.name === chain.name),
@@ -618,6 +621,9 @@ export function mountChain(host: Host) {
         break
       case 'save':
         host.download(JSON.stringify(chain, null, 2) + '\n', chain.name + '.chain.json', 'application/json')
+        break
+      case 'crosscurrent':
+        commit(crosscurrent())
         break
       case 'undertongue':
         if (takes.length && reprise.some((c) => c.name === chain.name)) swapTake(1)

@@ -2,7 +2,7 @@
  * Detectors always tap the unmodified input. Multiple cuts to one target
  * compose in row order and a circular pair of keys never forms feedback.
  */
-export type Lane = 'front' | 'body' | 'upper' | 'bus' | 'pluck' | 'pad' | 'sub' | 'tick' | 'sample'
+export type Lane = 'front' | 'body' | 'upper' | 'bus' | 'pluck' | 'pad' | 'sub' | 'tick' | 'sample' | 'aux'
 export type Lanes = Record<Lane, Float32Array>
 export type Route = {
   detector: Lane | 'return'

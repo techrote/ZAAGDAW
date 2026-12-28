@@ -1,8 +1,10 @@
+import { drawBind, putPoint, removePoint } from './bindEditor.ts'
 import { neutralGesture } from './gesture.ts'
 import { applyPatch } from './stress.ts'
 import { create, curves, nextAttack, resize, swerve, validate, type Score, type Trick } from './score.ts'
 import { demo } from './catalog.ts'
 import { applyBacking } from './backing.ts'
+import { crosscurrent } from './crosscurrent.ts'
 import { undertongue } from './undertongue.ts'
 import { mountChain } from './chainEditor.ts'
 import type { Chain } from './chain.ts'
@@ -35,8 +37,9 @@ const ui: UI = {
   alt: false,
   character: false,
 }
-const spotlight = location.hash === '#undertongue'
-const store = spotlight ? 'zaagdaw-undertongue-2:' : 'zaagdaw-1:'
+const freshSong = location.hash === '#crosscurrent'
+const spotlight = freshSong || location.hash === '#undertongue'
+const store = freshSong ? 'zaagdaw-crosscurrent-1:' : spotlight ? 'zaagdaw-undertongue-2:' : 'zaagdaw-1:'
 let saveTimer = 0
 function recover<T>(k: string, def: T): T {
   try {
@@ -501,6 +504,11 @@ function tick() {
   by('position').textContent =
     pad(1 + Math.floor(place / 4)) + '.' + (1 + (beat % 4)) + '.' + pad(Math.floor((place - beat) * 96))
   by('playline').style.left = clamp(place / v.hits.length) * 100 + '%'
+  const binding = by('bindPlayhead')
+  if (binding) {
+    binding.hidden = !player.running
+    binding.style.left = clamp(place / v.hits.length) * 100 + '%'
+  }
   const needle = by('needle')
   if (needle) {
     needle.hidden = beat !== ui.i || !player.running
@@ -681,6 +689,17 @@ function command(cmd: string) {
     case 'hitWav':
     case 'zip':
       printAudio(op)
+      break
+    case 'flatBind':
+      edit((q) => {
+        delete q.bind
+      })
+      break
+    case 'dropNode':
+      edit((q) => removePoint(q, i))
+      break
+    case 'addNode':
+      edit((q) => putPoint(q, i, q.voice.bind))
       break
     case 'clearGesture':
       edit((q) => (q.hits[ui.i].gesture = null))
@@ -906,6 +925,7 @@ document.addEventListener('change', (e) => {
       tell(name + ' · Backing levels and sidechains updated')
     }
     const path = el.dataset.key
+    if (path === 'node') return edit((q) => putPoint(q, ui.i, +el.value))
     if (path) {
       if (path.endsWith('.source') && el.value === 'sample' && !s.clip) {
         paint()
@@ -964,8 +984,17 @@ root.ondrop = (e) => {
     }),
   )
 }
+document.addEventListener('contextmenu', (e) => {
+  const lane = (e.target as Element).closest('#bindLane')
+  if (!lane) return
+  e.preventDefault()
+  const box = lane.getBoundingClientRect()
+  const beat = Math.round(clamp((e.clientX - box.left) / box.width) * s.hits.length)
+  if (s.bind?.some((p) => p.beat === beat)) edit((q) => removePoint(q, beat))
+})
 document.addEventListener('pointerdown', (e) => {
   const target = e.target as HTMLElement
+  if (target.closest('#bindLane')) return drawBind(e, s, (next) => run(() => apply(next)))
   const dial = target.closest<HTMLInputElement>('.dial input')
   const point = target.closest<HTMLElement>('.handle')
   if (!dial && !point) return
@@ -1060,7 +1089,7 @@ const arrange = mountChain({
   volume: () => player.volume,
   worker: fresh,
   download,
-  recover: () => recover<Chain | null>('chain', spotlight ? undertongue() : null),
+  recover: () => recover<Chain | null>('chain', freshSong ? crosscurrent() : spotlight ? undertongue() : null),
   save: (c) => cache('chain', c),
 })
 paint()

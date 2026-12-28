@@ -1,3 +1,4 @@
+import { bindEditor } from './bindEditor.ts'
 import { btn, icon, knob, param, select, pad, note, esc, opts, t, type Icon } from './design.ts'
 import { neutralGesture, type Gesture } from './gesture.ts'
 import { patchNames } from './stress.ts'
@@ -25,6 +26,7 @@ export const titles: Record<string, string> = {
   upper: 'Grind',
   bus: 'Joint FX',
   sample: 'Sample',
+  aux: 'Upper FX',
   pluck: 'Reply',
   pad: 'Chord bed',
   tick: 'Tick',
@@ -243,7 +245,8 @@ export function panels(s: Score, ui: UI, r?: Render) {
             '</div>',
           'engine',
         ) +
-        '</div>'
+        '</div>' +
+        bindEditor(s, ui.i)
       )
     case 'drive':
       return (
@@ -304,7 +307,38 @@ export function panels(s: Score, ui: UI, r?: Render) {
             '<p class="foot">Pressure eases peaks where the kick layers meet. Its difference is on Joint FX. Dry or zero Wet bypasses it.</p>' +
             '<p class="foot">Body coupling biases the shaper with the low oscillator, then subtracts the shaped low. The body stays clean. Joint prints its own difference lane. Explicit per-hit sources keep their settings.</p>',
         ) +
-        '</div>'
+        '</div>' +
+        card(
+          title(
+            'Upper FX',
+            b('solo:aux', 'Hear return', ui.monitor === 'aux') +
+              b('solo:mix', 'Full mix', ui.monitor === 'mix'),
+            'Waves',
+          ) +
+            grid(
+              param('aux.chorus', 'Chorus', s.aux.chorus) +
+                param('aux.rate', 'Chorus rate', s.aux.rate, 0.1, 6, 0.1, ' Hz') +
+                param('aux.harmony', 'Harmoniser', s.aux.harmony) +
+                select(
+                  'aux.interval',
+                  'Interval',
+                  {
+                    '-12': '−12 · Octave',
+                    '-7': '−7 · Fifth',
+                    '-5': '−5 · Fourth',
+                    3: '+3 · Minor third',
+                    4: '+4 · Major third',
+                    5: '+5 · Fourth',
+                    7: '+7 · Fifth',
+                    12: '+12 · Octave',
+                  },
+                  s.aux.interval,
+                ),
+              4,
+            ) +
+            '<p class="foot">Two moving delays and a parallel pitched voice follow the upper only. Use Mixer → Upper FX to fade the return. Gaps and pinned attacks stay clear.</p>',
+          'auxCard',
+        )
       )
     case 'chords': {
       const voices = solve(s.harmony),

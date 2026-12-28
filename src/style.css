@@ -1651,3 +1651,117 @@ dialog textarea {
     padding-inline: 5px;
   }
 }
+
+.bindLane {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 4fr);
+  gap: 24px;
+  align-items: center;
+  margin-top: 15px;
+}
+.bindButtons {
+  margin-top: 8px;
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.bindButtons button {
+  padding: 4px 6px;
+  min-height: 25px;
+  font-size: 12px;
+}
+#bindLane {
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  height: 64px;
+  border-radius: 4px;
+  background-color: #111515;
+  background-image:
+    linear-gradient(90deg, #414846 1px, transparent 1px), linear-gradient(90deg, #252c2a 1px, transparent 1px);
+  background-size:
+    var(--bar) 100%,
+    var(--step) 100%;
+}
+#bindGraph svg {
+  display: block;
+  width: 100%;
+  height: 64px;
+  overflow: visible;
+}
+#bindGraph polygon {
+  fill: #93dfc526;
+}
+#bindGraph polyline {
+  fill: none;
+  stroke: var(--mint);
+  stroke-width: 1.8;
+}
+#bindGraph i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 8px;
+  height: 8px;
+  border: 1px solid #0e1a17;
+  background: var(--mint);
+  border-radius: 100%;
+}
+#bindLane b {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+#bindLane .bindCursor {
+  width: var(--step);
+  background: #f0f0ed0d;
+  border-left: 1px solid #ffffff52;
+}
+#bindHint {
+  margin: 6px 0 0;
+  line-height: 1.4;
+}
+@media (max-width: 660px) {
+  .bindLane {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .bindLane > div:first-child {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .bindLane .param {
+    flex: 1;
+  }
+  .bindButtons {
+    margin: 0;
+    flex: 1;
+    justify-content: flex-end;
+  }
+}
+
+.bindLane .param + .param {
+  margin-top: 8px;
+}
+.auxCard {
+  margin-top: 15px;
+}
+.auxCard .heading > button:first-of-type {
+  margin-left: auto;
+}
+@media (max-width: 660px) {
+  .bindLane > div:first-child {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 12px;
+  }
+  .bindLane .param + .param {
+    margin: 0;
+  }
+  .bindButtons {
+    grid-column: 1 / -1;
+  }
+}

@@ -1,3 +1,5 @@
+import { defaultAux, type Aux } from './upperFx.ts'
+import { trimDepth, type BindPoint } from './automation.ts'
 import { defaultVoice, extension, type Voice } from './voice.ts'
 import type { Gesture } from './gesture.ts'
 export type { Gesture } from './gesture.ts'
@@ -6,7 +8,7 @@ import { defaultSupport, type Support } from './support.ts'
 import { defaultHarmony, solve, type Harmony } from './harmony.ts'
 
 export const version = 'zaagdaw/1'
-export const lanes: Lane[] = ['front', 'body', 'upper', 'bus', 'sample', 'pluck', 'pad', 'sub', 'tick']
+export const lanes: Lane[] = ['front', 'body', 'upper', 'bus', 'sample', 'pluck', 'pad', 'sub', 'tick', 'aux']
 export const actions = {
   turn: 'Drawn turn',
   plain: 'Plain',
@@ -54,6 +56,8 @@ export interface Score {
   seed: number
   revision: number
   voice: Voice
+  bind?: BindPoint[]
+  aux: Aux
   support: Support
   harmony: Harmony
   routes: Route[]
@@ -313,6 +317,7 @@ export function create(index = 0, original = false): Score {
     sr: 48000,
     seed: 45,
     revision: 1,
+    aux: defaultAux(),
     voice,
     support,
     harmony,
@@ -402,6 +407,7 @@ export function curveFor(v: Voice, h: Hit) {
   return curves[h.action] || v.curve
 }
 export function resize(s: Score, bars: number) {
+  if (s.bind) s.bind = trimDepth(s.bind, 4 * bars)
   const old = s.hits.length
   s.hits = Array.from({ length: 4 * bars }, (_, i) =>
     i < old ? s.hits[i] : { ...structuredClone(s.hits[i % old]), id: 'h' + i },
@@ -485,6 +491,9 @@ export function nextAttack(s: Score, after: number) {
 // Never run a loaded object as code. Check limits before allocating render buffers.
 export function validate(s: Score) {
   const d = create()
+  if (s && typeof s === 'object' && !Object.hasOwn(s, 'aux')) s.aux = defaultAux()
+  if (s?.levels && typeof s.levels === 'object' && !Object.hasOwn(s.levels, 'aux')) s.levels.aux = 1
+  if (s && Object.hasOwn(s, 'bind')) d.bind = []
   shape(s, d, 'score')
   one(s.version, [version], 'version')
   one(s.sr, [44100, 48000], 'sample rate')
@@ -493,10 +502,25 @@ export function validate(s: Score) {
   assertRule(s.name.length > 0 && s.name.length < 100, 'name')
   for (const v of [s.revision, s.seed]) num(v, 0, 4294967295, 'seed or revision')
   num(s.master, -36, 6, 'master')
+  shape(s.aux, d.aux, 'upper effects')
+  num(s.aux.chorus, 0, 1, 'chorus')
+  num(s.aux.harmony, 0, 1, 'harmony send')
+  num(s.aux.rate, 0.1, 6, 'chorus rate')
+  one(s.aux.interval, [-12, -7, -5, 3, 4, 5, 7, 12], 'harmony interval')
   shape(s.levels, d.levels, 'levels')
   lanes.forEach((l) => num(s.levels[l], 0, 2, 'mix'))
   assertRule(Array.isArray(s.hits), 'events')
   one(s.hits.length, [4, 8, 16, 32, 64], 'beats')
+  if (Object.hasOwn(s, 'bind')) {
+    assertRule(Array.isArray(s.bind) && s.bind.length > 0 && s.bind.length <= s.hits.length + 1, 'Bind points')
+    let previous = -1
+    for (const p of s.bind) {
+      shape(p, { beat: 0, value: 0 }, 'Bind point')
+      assertRule(Number.isInteger(p.beat) && p.beat > previous && p.beat <= s.hits.length, 'Bind beat')
+      num(p.value, 0, 1, 'Bind depth')
+      previous = p.beat
+    }
+  }
   shape(s.fill, d.fill, 'fill')
   shape(s.slow, d.slow, 'slow')
   for (const v of Object.values(s.fill))
@@ -516,6 +540,8 @@ export function validate(s: Score) {
   if (s.voice && typeof s.voice === 'object') {
     if (!Object.hasOwn(s.voice, 'throat')) s.voice.throat = 0
     if (!Object.hasOwn(s.voice, 'flow')) s.voice.flow = 0
+    if (!Object.hasOwn(s.voice, 'formant')) s.voice.formant = 1
+    if (!Object.hasOwn(s.voice, 'bind')) s.voice.bind = 0
     if (!Object.hasOwn(s.voice, 'pressure')) s.voice.pressure = 0
     if (!Object.hasOwn(s.voice, 'fray')) s.voice.fray = 0
     if (!Object.hasOwn(s.voice, 'strike')) s.voice.strike = 0

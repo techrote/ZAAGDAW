@@ -19,6 +19,7 @@ const lanes = (): Lanes => ({
   sub: tone(46),
   tick: silent(),
   sample: silent(),
+  aux: silent(),
 })
 const row = (change: Partial<Route> = {}): Route => ({
   detector: 'front',

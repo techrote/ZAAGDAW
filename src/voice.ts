@@ -5,6 +5,7 @@ import { impact } from './impact.ts'
 import { Throat } from './throat.ts'
 import { playGestures, raspCarrier, type GestureSpan } from './gesture.ts'
 import { Fray } from './fray.ts'
+import { bind, bindPhases } from './bind.ts'
 
 // Neutral settings preserve the first edition, including its original envelope.
 export const extension = {
@@ -21,6 +22,8 @@ export const extension = {
   fray: 0,
   strike: 0,
   pressure: 0,
+  bind: 0,
+  formant: 1,
 }
 
 export type Voice = Drive &
@@ -55,6 +58,7 @@ export type Strike = {
   chordHz: number[]
   upperPitch?: number
   gestures?: GestureSpan[]
+  bindCurve?: Float32Array
   seed: number
 }
 
@@ -147,7 +151,7 @@ function contour(curve: number[], x: number) {
 
 // Sample-moving two-formant spectrum on overlapping weight trajectories. The rolloff
 // is based on the top partial in each band, not its centre. Interpolate per sample.
-function spectrum(out: Float64Array, pitch: number, opening: number, sr: number, v: Voice) {
+function spectrum(out: Float64Array, pitch: number, opening: number, sr: number, v: Voice, amount = 1) {
   const torn = v.color === 'zaag'
   const f1 = Math.log2(torn ? 260 : 202) + 2.1 * opening
   const f2 = Math.log2(torn ? 1260 : 820) + (torn ? 1.62 : 1.4) * opening
@@ -160,7 +164,7 @@ function spectrum(out: Float64Array, pitch: number, opening: number, sr: number,
     const breath = v.grain * (0.35 + 0.44 * smooth((f - 10) * 0.6))
     const vowel = (torn ? 1.55 : 1.02) * Math.exp(-d1 * d1) + 0.91 * Math.exp(-d2 * d2)
     const edge = !torn && j === 1 ? 0.87 : 0
-    const gain = (0.09 + breath + vowel + edge) * Math.pow(2, (v.tilt - 0.5) * (f - 10.6))
+    const gain = (0.09 + breath + amount * vowel + edge) * Math.pow(2, (v.tilt - 0.5) * (f - 10.6))
     out[j] = gain * smooth((sr * 0.44 - ceil) / (sr * 0.16))
     energy += out[j] * out[j]
   }
@@ -178,16 +182,26 @@ export function synthesize(v: Voice, p: Strike): Hit {
   ) {
     throw new RangeError('Invalid kick contour, pitch, sample rate or duration')
   }
+  const binding = bindPhases(n, v.bind, p.bindCurve)
   const front = new Float32Array(n),
     body = new Float32Array(n),
     upper = new Float32Array(n)
   const bus = new Float32Array(n)
-  const spans = p.gestures?.filter(
+  const depth = v.formant ?? 1
+  if (!(depth >= 0 && depth <= 1)) throw new RangeError('Invalid formant depth')
+  const original = p.gestures?.filter(
     ({ gesture }) =>
       gesture.articulation.some((x) => x !== 0) ||
       gesture.resonance.some((x) => x !== 0.5) ||
       gesture.grit.some((x) => x !== 0.5),
   )
+  const spans =
+    depth === 1
+      ? original
+      : original?.map((span) => ({
+          ...span,
+          gesture: { ...span.gesture, resonance: span.gesture.resonance.map((y) => 0.5 + depth * (y - 0.5)) },
+        }))
   const gestureSource = spans?.length ? new Float32Array(n) : null
   const contactSource = v.strike ? new Float32Array(Math.min(n, Math.round(0.092 * sr))) : null
   const shove = v.shove ? new Float32Array(Math.min(n, Math.round(0.1 * sr))) : null
@@ -204,7 +218,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
   const rng = random(seed ^ 0x195b3712)
   const torn = v.color === 'zaag'
   const moving = v.mode === 'weights' || v.mode === 'retune'
-  const fray = v.fray ? new Fray(sr, n, torn, spans) : null
+  const fray = v.fray ? new Fray(sr, n, torn, original) : null
   const tract = v.throat ? new Throat(torn) : undefined
   const retune = v.mode === 'retune' && p.chordHz.length > 0
   const colorHz = v.follow * hz + (1 - v.follow) * 46.25
@@ -225,6 +239,15 @@ export function synthesize(v: Voice, p: Strike): Hit {
   const backFade = Math.min(n * 0.16, sr * 0.007)
   const gains = new Float64Array(GROUPS),
     delta = new Float64Array(GROUPS)
+  // The front and Fray hear the full bank. Reweight the same partials
+  // for the adjustable grind, leaving their phases and pitch untouched.
+  const voiced =
+    depth === 1
+      ? null
+      : {
+          gains: new Float64Array(GROUPS),
+          delta: new Float64Array(GROUPS),
+        }
   const attack = (t: number) => 155 * Math.exp(-t * 244) + 28 * Math.exp(-t * 70)
   const duration = Math.max(1, Math.min(sr * 0.066, n - 1))
   const pocket = Math.min(sr * 0.029, n * 0.25)
@@ -248,7 +271,8 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const t = i / sr
     const pos = i * normalized
     const shape = (contour(v.curve, Math.min(1, i * contourRate)) - 0.5) * v.motion
-    const opening = moving ? shape + 0.5 : 0.5
+    const originalOpening = moving ? shape + 0.5 : 0.5
+    const opening = moving ? shape * depth + 0.5 : 0.5
     const step = i / beatFrames
     const phase = step % 1
     // A distinct leading scrape gives way to a hollow while the low fills
@@ -257,8 +281,9 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const close = smooth((tongue - 0.04) / 0.26)
     const reopen = smooth((tongue - 0.36) / 0.51)
     const push = 1 - close + reopen
-    const mouth = clamp(opening + (torn ? 0.28 : 0.24) * v.pump * (0.5 - push))
-    const vowel = clamp(0.5 + (mouth - 0.5) * 1.22 + v.flow * v.pump * 0.42 * (0.5 - push))
+    const originalMouth = clamp(originalOpening + (torn ? 0.28 : 0.24) * v.pump * (0.5 - push))
+    const mouth = depth === 1 ? originalMouth : 0.5 + depth * (originalMouth - 0.5)
+    const vowel = clamp(0.5 + (mouth - 0.5) * 1.22 + v.flow * v.pump * 0.42 * (0.5 - push) * depth)
     const sweep = v.sweep * attack(t)
     const slide = v.mode === 'slide' ? Math.pow(2, shape * 1.35) : 1
     const freq = (hz + sweep) * slide
@@ -268,7 +293,11 @@ export function synthesize(v: Voice, p: Strike): Hit {
       const limit = retune
         ? Math.max(1, tuning[0] * revoice, tuning[1] / revoice, tuning[2] * Math.sqrt(revoice))
         : 1
-      spectrum(delta, topHz * limit, mouth, sr, v)
+      spectrum(delta, topHz * limit, originalMouth, sr, v)
+      if (voiced) {
+        spectrum(voiced.delta, topHz * limit, mouth, sr, v, depth)
+        for (let j = 0; j < GROUPS; j++) voiced.delta[j] = (voiced.delta[j] - voiced.gains[j]) / block
+      }
       cluster?.update(topHz, mouth, torn, sr, block)
       tract?.tune(topHz, vowel, sr, block)
       for (let j = 0; j < GROUPS; j++) delta[j] = (delta[j] - gains[j]) / block
@@ -277,29 +306,42 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const whole = a | 0
     const next = (whole + 1) & (W - 1)
     const fraction = a - whole
-    let raw = 0
+    let raw = 0,
+      shaped = 0
     for (let j = 0; j < GROUPS; j++) {
       gains[j] += delta[j]
       const l = bank[j * W + whole],
         r = bank[j * W + next]
-      raw += (l + fraction * (r - l)) * gains[j]
+      const sample = l + fraction * (r - l)
+      raw += sample * gains[j]
+      if (voiced) {
+        voiced.gains[j] += voiced.delta[j]
+        shaped += sample * voiced.gains[j]
+      }
     }
     if (retune) {
       // Revoice the broad low, middle and high groups, retaining a shared-root residual.
-      let pitched = 0
+      let pitched = 0,
+        shapedPitch = 0
       for (let j = 0; j < GROUPS; j++) {
         const x = (j < 3 ? harmonic1 : j < 6 ? harmonic2 : harmonic3) * W
         const k = x | 0
         const l = bank[j * W + k],
           r = bank[j * W + ((k + 1) & (W - 1))]
-        pitched += (l + (x - k) * (r - l)) * gains[j]
+        const sample = l + (x - k) * (r - l)
+        pitched += sample * gains[j]
+        if (voiced) shapedPitch += sample * voiced.gains[j]
       }
       raw = 0.52 * raw + 0.8 * pitched
+      if (voiced) shaped = 0.52 * shaped + 0.8 * shapedPitch
       harmonic1 = (harmonic1 + (topHz * tuning[0] * revoice) / sr) % 1
       harmonic2 = (harmonic2 + (topHz * tuning[1]) / (revoice * sr)) % 1
       harmonic3 = (harmonic3 + (topHz * tuning[2] * Math.sqrt(revoice)) / sr) % 1
     }
+    const source = raw
+    if (voiced) raw = shaped
     const texture = raw
+    let spreadSource = 0
     if (torn) {
       // Crossfade neighbouring stacks of integer harmonics. The ear can follow
       // a bend while no oscillator moves off the fundamental's harmonic grid.
@@ -329,8 +371,11 @@ export function synthesize(v: Voice, p: Strike): Hit {
       let doubled = 0
       for (let j = 0; j < GROUPS; j++) {
         const l = bank[j * W + k]
-        doubled += (l + (bank[j * W + next] - l) * (x - k)) * gains[j]
+        const sample = l + (bank[j * W + next] - l) * (x - k)
+        spreadSource += sample * gains[j]
+        if (voiced) doubled += sample * voiced.gains[j]
       }
+      if (!voiced) doubled = spreadSource
       const mouth = opening * opening * (3 - 2 * opening)
       const edge = Math.sin(TAU * hiPhase * 3 + 0.36) + 0.66 * Math.sin(TAU * hiPhase * 5 + 0.5)
       const teeth = Math.sin(TAU * twin * 7 + 0.21) + 0.55 * Math.sin(TAU * twin * 14 + 1.4)
@@ -340,7 +385,8 @@ export function synthesize(v: Voice, p: Strike): Hit {
       const deviation = Math.max(-0.08, Math.min(0.08, v.focus * 0.24 * wander))
       twin =
         (twin +
-          (topHz * (1 + v.tear * (0.009 + 0.018 * opening + 0.006 * Math.sin(TAU * 7.9 * t) + deviation))) /
+          (topHz *
+            (1 + v.tear * (0.009 + 0.018 * originalOpening + 0.006 * Math.sin(TAU * 7.9 * t) + deviation))) /
             sr) %
         1
     }
@@ -349,14 +395,16 @@ export function synthesize(v: Voice, p: Strike): Hit {
       const tooth = Math.sin(TAU * hiPhase * (torn ? 17 : 13) + 0.34)
       const rasp = (torn ? 0.72 : 0.47) * formant + (0.74 + 0.19 * push * v.pump) * tooth
       const spread = (torn ? 0.84 : 1.02) * v.tear * diffuse
-      raw = (1 - v.focus) * raw + v.focus * (rasp + (0.79 + 0.25 * mouth) * texture + spread)
+      const focus = v.focus * depth
+      raw = (1 - focus) * raw + focus * (rasp + (0.79 + 0.25 * mouth) * texture + spread)
     }
     if (tract) {
       const voice = tract.next(hiPhase, v.tear ? twin : hiPhase, texture, vowel, v.flow * (1 - push))
-      raw += v.throat * (voice - 0.79 * raw)
+      raw += v.throat * depth * (voice - 0.79 * raw)
     }
-    if (contactSource && i < contactSource.length) contactSource[i] = texture + 0.53 * diffuse
+    if (contactSource && i < contactSource.length) contactSource[i] = source + 0.53 * spreadSource
     const angle = TAU * loPhase
+    if (binding) binding[i] = angle
     if (shove && i < shove.length) {
       // Lock the short punch to a low-mid harmonic of the actual body,
       // including its initial pitch sweep. It never restarts on a hold.
@@ -402,7 +450,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
 
     // TPT state-variable filter. Moving notch splits the rasp. The optional narrow
     // parallel band is kept independent of the broad moving-EQ comparison.
-    const center = v.mode === 'eq' ? shape + 0.5 : opening
+    const center = v.mode === 'eq' ? shape * depth + 0.5 : opening
     const g = Math.tan((Math.PI * (345 * Math.pow(7, center))) / sr)
     const q = v.mode === 'eq' ? 0.99 : 0.57
     const b = (band + g * (raw - low)) / (1 + g * (g + q))
@@ -420,7 +468,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const wave = Math.cos(TAU * ((i * v.rate) / beatFrames + v.phase))
     const gate = smooth(0.5 + (wave - duty) * (torn ? 0.72 : 1.3))
     // Tap the two pitched banks before the slower pump and the beat chops.
-    fray?.write(i, texture, diffuse, hiPhase, v.tear ? twin : hiPhase, topHz, mouth, push)
+    fray?.write(i, source, spreadSource, hiPhase, v.tear ? twin : hiPhase, topHz, originalMouth, push)
     // Move pressure from the volume pulse into the formant sweep. The
     // fast gate still closes independently for explicit flutter accents.
     const pressure = v.pump * ((torn ? 1.36 : 1.16) * push - 0.98)
@@ -448,6 +496,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
   // Joint drive must instead receive the complete performed upper.
   if (joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr)
   if (joint) fray?.mix(upper, v.fray, backFade)
+  if (joint && binding) bind(upper, binding, sr, torn, v.bind, p.bindCurve)
   if (v.routing !== 'dry' && v.mix) {
     if (joint) for (let i = 0; i < n; i++) bus[i] = front[i] + body[i] + upper[i]
     // Use the internal oscillator, before the sequencer's independent
@@ -462,6 +511,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
   }
   if (!joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr)
   if (!joint) fray?.mix(upper, v.fray, backFade)
+  if (!joint && binding) bind(upper, binding, sr, torn, v.bind, p.bindCurve)
   // Level is a listening control. Keep filtering and shaping exactly as in a
   // flat pass, then apply a playback envelope instead of modulating the drive.
   if (v.mode === 'level') {

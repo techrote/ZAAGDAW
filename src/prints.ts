@@ -15,6 +15,7 @@ const names: Record<Lane, string> = {
   sub: 'Support sub',
   tick: 'Tick',
   sample: 'Sample',
+  aux: 'Upper FX return',
 }
 
 function changes(s: Score) {

@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import { unzipSync, strFromU8 } from 'fflate'
+import { validateChain } from '../src/chain.ts'
 import { undertongue } from '../src/undertongue.ts'
 
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome', args: ['--mute-audio'] })
@@ -20,7 +21,7 @@ try {
     return readFile(await dl.path())
   }
   const expected = undertongue()
-  assert.deepEqual(JSON.parse(await readFile('examples/Undertongue.chain.json', 'utf8')), expected)
+  assert.deepEqual(validateChain(JSON.parse(await readFile('examples/Undertongue.chain.json', 'utf8'))), expected)
   await p.goto(pathToFileURL('Open Undertongue.html').href)
   await p.locator('#arrange[open]').waitFor()
   assert.equal(await p.inputValue('#chainName'), expected.name)

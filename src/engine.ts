@@ -1,3 +1,5 @@
+import { auxReturn } from './upperFx.ts'
+import { bindSamples, type BindPoint } from './automation.ts'
 import { defaultVoice, synthesize, type Voice } from './voice.ts'
 import { driveDelta, pressureDelta } from './grind.ts'
 import { solve } from './harmony.ts'
@@ -109,9 +111,10 @@ const sources = new Map<string, ReturnType<typeof synthesize>>()
 // source can last the entire scene, even when the tempo is very low.
 const frameBudget = 48_000 * 40
 let cachedFrames = 0
-function cached(v: Voice, p: Parameters<typeof synthesize>[1]) {
-  const k = JSON.stringify([v, { ...p, chordHz: v.mode === 'retune' ? p.chordHz : [] }])
+function cached(v: Voice, p: Parameters<typeof synthesize>[1], auto?: { points: BindPoint[]; start: number }) {
+  const k = JSON.stringify([v, { ...p, chordHz: v.mode === 'retune' ? p.chordHz : [] }, auto])
   if (!sources.has(k)) {
+    if (auto) p.bindCurve = bindSamples(auto.points, auto.start, p.frames)
     if (p.frames > frameBudget) return synthesize(v, p)
     while (sources.size >= 72 || cachedFrames + p.frames > frameBudget) {
       const oldest = sources.keys().next().value!
@@ -173,6 +176,7 @@ export function render(s: Score) {
     chords = solve(s.harmony),
     sr = s.sr
   const at = (t: number) => frame(t, sr, s.bpm)
+  const motion = s.bind?.map((p) => ({ beat: at(p.beat * ticks), value: p.value }))
   const total = at(s.hits.length * ticks)
   // Pins live on the destination strike. An earlier Drag or overlong
   // release must yield before its onset, including on a cyclic wrap.
@@ -186,6 +190,7 @@ export function render(s: Score) {
     upper: newLane(),
     bus: newLane(),
     sample: newLane(),
+    aux: newLane(),
   }
   const clip = s.clip ? decode(s.clip, sr) : null
   const marker = newLane(),
@@ -245,24 +250,33 @@ export function render(s: Score) {
       const end = j === i + held ? count : at((j + 1) * ticks) - e.start
       if (end > start) gestures.push({ start, end, gesture, repeats: rate })
     }
-    const make = (len: number) =>
-      cached(joint ? { ...v, routing: 'dry' } : v, {
-        sampleRate: sr,
-        frames: len,
-        beatFrames,
-        hz,
-        chordHz: ch.hz,
-        upperPitch: h.upperPitch,
-        gestures: gestures.length
-          ? gestures.map((g) => ({ ...g, end: Math.min(len, g.end) })).filter((g) => g.start < g.end)
-          : undefined,
-        seed: h.seed,
-      })
+    const make = (len: number, onset = e.start) =>
+      cached(
+        joint ? { ...v, routing: 'dry' } : v,
+        {
+          sampleRate: sr,
+          frames: len,
+          beatFrames,
+          hz,
+          chordHz: ch.hz,
+          upperPitch: h.upperPitch,
+          gestures: gestures.length
+            ? gestures.map((g) => ({ ...g, end: Math.min(len, g.end) })).filter((g) => g.start < g.end)
+            : undefined,
+          seed: h.seed,
+        },
+        motion && h.source === 'patch' ? { points: motion, start: onset } : undefined,
+      )
     const base = make(Math.max(count, Math.round(sr * 0.045)))
     const roll = a === 'upper' ? upperSlice(base.upper, sr, v.pump, repeats) : null
     const write = (name: Lane, from: Float32Array, start: number, limit: number, scale = 1, wrap = false) => {
       const len = Math.max(0, Math.min(Math.round(limit), barrier - start)),
         fade = Math.round((name === 'body' ? pinReleaseSeconds : 0.0025) * sr)
+      if (name === 'upper' && len && (s.aux.chorus || s.aux.harmony)) {
+        let wet: Float32Array = auxReturn(from.subarray(0, len), sr, start, s.aux)
+        if (held) wet = chopHolds(wet, start, len, s, i + 1, held)
+        copyInto(dry.aux, wet, start, len, e.velocity * scale, fade, wrap)
+      }
       if (name === 'upper' && held) from = chopHolds(from, start, len, s, i + 1, held)
       copyInto(dry[name], from, start, len, e.velocity * scale, fade, wrap)
       if (kickBus) copyInto(kickBus, from, start - e.start, len, e.velocity * scale, fade)
@@ -276,7 +290,7 @@ export function render(s: Score) {
       if (start >= total) break
       const rolled = a === 'double',
         gain = j === 0 ? 1 : j === repeats - 1 ? 0.9 : 0.77
-      const z = rolled ? make(Math.max(part, Math.round(0.045 * sr))) : base
+      const z = rolled ? make(Math.max(part, Math.round(0.045 * sr)), start) : base
       if (h.attack && (j === 0 || a === 'front' || rolled))
         write('front', z.front, start, (a === 'front' || rolled ? part : count) * shorten, gain)
       if (j === 0 || rolled)
