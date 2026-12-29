@@ -134,6 +134,7 @@ export function automationStrip(s: Score, ui: UI, block: Hit[], row: number, key
     `<div class="motion-head" style="${tint}">
       <button class="motion-name" aria-pressed="${selected}" data-do="showLane:${key}" ${t('Edit ' + label + ' · Drag across beats or Shift-drag between rows for a ramp')}>${esc(label)}</button>
       <button class="motion-pin" aria-pressed="${pinned}" data-do="pinLane:${key}" ${t(hint)}>${icon('Pin', 13)}</button>
+      <button class="lane-size" data-size-lane="${key}" ${t('Resize ' + label + ' · Drag vertically or click to toggle height. Use ↑ ↓ for fine adjustment.')}></button>
     </div>` +
     '<div class="motion-row" data-motion="' +
     key +
@@ -141,7 +142,9 @@ export function automationStrip(s: Score, ui: UI, block: Hit[], row: number, key
     selected +
     '" style="' +
     tint +
-    ';--count:' +
+    ';min-height:var(--height-' +
+    key +
+    ',27px);--count:' +
     block.length +
     '">' +
     block
@@ -183,7 +186,7 @@ export function automationStrip(s: Score, ui: UI, block: Hit[], row: number, key
             ? ' · Locked'
             : h.action === 'rest' || h.source === 'sample'
               ? ''
-              : ' · Drag across beats to draw. Shift-drag between rows for a ramp.') +
+              : ' · Drag across beats to draw. Shift-drag between rows for a ramp. Right-click to clear this drawing.') +
           '">' +
           (h.action === 'rest' || h.source === 'sample'
             ? ''

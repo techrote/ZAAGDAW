@@ -1,3 +1,4 @@
+import { installLaneSizing } from './laneSize.ts'
 import { drawSpan } from './sweep.ts'
 import { editBlock, transfer, transferLane, pasteHit, type DragMode } from './arrangement.ts'
 import { inkPage, isInkKey } from './parameters.ts'
@@ -1328,6 +1329,20 @@ root.ondrop = (e) => {
   )
 }
 document.addEventListener('contextmenu', (e) => {
+  const cell = (e.target as Element).closest<HTMLElement>('[data-motion-at]')
+  const key = cell?.closest<HTMLElement>('[data-motion]')?.dataset.motion
+  if (cell && key && isInkKey(key)) {
+    e.preventDefault()
+    const i = Number(cell.dataset.motionAt)
+    if (s.hits[i].locked) return tell('Unlock this beat first')
+    if (!s.hits[i].lanes?.[key]) return
+    edit((q) => {
+      const h = q.hits[i]
+      delete h.lanes![key]
+      if (!Object.keys(h.lanes!).length) delete h.lanes
+    })
+    return
+  }
   const lane = (e.target as Element).closest('#bindLane')
   if (!lane) return
   e.preventDefault()
@@ -1454,6 +1469,7 @@ const tools = {
   hear: shot,
   openLane: (key: InkKey) => command('showLane:' + key),
 }
+installLaneSizing(root, recover('heights', null), (h) => cache('heights', h))
 installPalette(tools)
 installInk({
   ...tools,

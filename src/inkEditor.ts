@@ -130,6 +130,10 @@ function state(s: Score, i: number, key: InkKey) {
     ].includes(key)
   )
     warning = 'This lane plays on a struck voice.'
+  else if (key === 'whistle' && voice.surge !== undefined && !h.diction)
+    warning = 'Raise Piep send on this beat to hear the accent.'
+  else if (key === 'throat' && !origin.diction) warning = 'Raise Throat depth on the starting hit.'
+  else if (key === 'punch' && !origin.attack) warning = 'This beat has its attack switched off.'
   else if (key === 'contour' && !voice.motion && !h.lanes?.motion)
     warning = 'Raise Depth in Voice to hear the opening.'
   else if (
@@ -298,10 +302,10 @@ function shape(name: string, p: number[]) {
     case 'flick':
       return curve([
         [0, 0],
-        [0.57, 0.018],
-        [0.68, 0.33],
-        [0.76, 0.16],
-        [0.88, 0],
+        [0.04, 0.018],
+        [0.1, 0.33],
+        [0.21, 0.16],
+        [0.37, 0],
         [1, 0],
       ])
     case 'rise':
@@ -351,7 +355,7 @@ export function inkEditor(s: Score, i: number, page: Page, pinned: InkKey[] = []
   const hit = s.hits[i]
   const start = i + (hit.action === 'hold' ? 0 : hit.offset / 96)
   const field = (end: boolean) =>
-    `<label>${end ? 'End' : 'Start'}<span><input type="number" aria-label="${end ? 'End' : 'Start'} value" data-ink-end="${end ? 1 : 0}" value="${numeric(key, end ? p.at(-1)! : p[0])}" min="${lo}" max="${hi}" step="0.1">${unit.trim()}</span></label>`
+    `<label>${end ? 'End' : 'Start'}<span><input type="number" aria-label="${end ? 'End' : 'Start'} value" data-ink-end="${end ? 1 : 0}" value="${numeric(key, end ? p.at(-1)! : p[0])}" min="${lo}" max="${hi}" step="0.01">${unit.trim()}</span></label>`
   const desc = v.drawn ? 'Drawn here' : v.tag
   return `<section class="ink-editor" style="--tint:${laneTone(key)}" data-ink-key="${key}" data-ink-index="${i}" aria-label="Beat automation">
     <div class="ink-layout">

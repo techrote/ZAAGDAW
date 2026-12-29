@@ -281,6 +281,16 @@ export function param(path: string, label: string, value: number, min = 0, max =
   )
 }
 export function select(path: string, label: string, labels: Record<string, string> | string[], value: unknown) {
+  if (path === 'voice.pulseRatio')
+    return (
+      '<div class="field">' +
+      btn('editLane:pulseRatio', label, undefined, 'param-link', 'Draw the upper pulse ratio on this beat') +
+      '<select data-key="voice.pulseRatio" aria-label="' +
+      label +
+      '">' +
+      opts(labels, value) +
+      '</select></div>'
+    )
   return (
     '<label class="field"><span>' +
     label +

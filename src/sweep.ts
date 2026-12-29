@@ -63,10 +63,12 @@ export function drawSpan(
     const j = boxes.findIndex((r) => x <= r.right)
     const pos = j === -1 ? boxes.length - 1 : j
     const box = boxes[pos]
+    // SVG y=3…21 in a 24-unit viewBox, inside the one-pixel button border.
+    const inset = 1 + (box.height - 2) / 8
     return {
       cell: cells[pos],
       x: start + pos + clamp((x - box.left) / box.width, 0, 0.999999),
-      y: clamp((box.bottom - y - 4) / Math.max(1, box.height - 8)),
+      y: clamp((box.bottom - y - inset) / Math.max(1, box.height - 2 * inset)),
     }
   }
   const first = sample(e)

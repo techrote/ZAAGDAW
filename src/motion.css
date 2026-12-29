@@ -73,7 +73,8 @@
 .ink-editor:is([data-ink-key='curveMs'], [data-ink-key='clickMs']) .ink-x {
   left: 58px;
 }
-.param .param-link {
+.param .param-link,
+.field .param-link {
   justify-content: flex-start;
   padding: 0;
   text-align: left;
@@ -86,7 +87,8 @@
   text-decoration: underline dotted #56728a;
   text-underline-offset: 3px;
 }
-.param .param-link:hover {
+.param .param-link:hover,
+.field .param-link:hover {
   color: var(--mint);
   text-decoration-color: currentColor;
 }
@@ -110,6 +112,57 @@
 .lane-tags .lane-tag .icon {
   height: 12px;
   width: 12px;
+}
+.motion-head .lane-size {
+  position: absolute;
+  left: 26%;
+  bottom: -4px;
+  height: 10px;
+  min-height: 0;
+  width: 40%;
+  cursor: ns-resize;
+  touch-action: none;
+  background: none;
+  z-index: 1;
+  border: 0;
+}
+.motion-head .lane-size::after {
+  content: '';
+  width: 46%;
+  height: 2px;
+  border-radius: 1px;
+  background: #4b6079;
+}
+.motion-head .lane-size:is(:hover, :active, :focus-visible) {
+  background: #122034;
+}
+.motion-head .lane-size:is(:hover, :active, :focus-visible)::after {
+  background: var(--lane-tone);
+  width: 90%;
+}
+.track-grid .motion-row .mini-lane:not(.protected) {
+  background-image: linear-gradient(
+    transparent calc(50% - 0.5px),
+    #8ea6cb24 calc(50% - 0.5px),
+    #8ea6cb24 calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+.stamp-palette .lead-moves .stamp-tile {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+}
+.stamp-palette .lead-moves .stamp-tile > svg {
+  width: 24px;
+  flex-shrink: 1;
+}
+.stamp-palette .lead-moves .stamp-tile > span {
+  flex: none;
+}
+.stamp-palette .lead-moves .stamp-tile small {
+  display: none;
 }
 .lead-moves .stamp-tile svg {
   color: #b6adff;

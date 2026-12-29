@@ -4,13 +4,25 @@ Save [ZAAGDAW.html](https://github.com/techrote/ZAAGDAW/raw/refs/heads/main/ZAAG
 
 ## Draw and reuse envelopes
 
-Voice and Drive share one rack. Choosing either on the top bar focuses its last envelope. Click the underlined Drive, Fold, Bias or Wet label to draw that parameter on the selected beat. The **Contour**, **Bind** and **Palette** shortcuts jump to those editors. Click a numeric readout under a knob or beside a slider to type a value. Press Enter to apply or Esc to cancel.
+Voice and Drive share one rack. Choosing either on the top bar focuses its last envelope. Click an underlined dial or slider name to draw its value on the selected beat. The picker groups 51 envelopes by sound and function. Pinned lanes and drawings appear first in the list. The **Contour**, **Bind** and **Palette** shortcuts jump to those editors. Click a numeric readout under a knob or beside a slider to type a value. Press Enter to apply or Esc to cancel.
 
 1. Select a beat and choose **Opening** in the lane list. The faint waveform behind the curve shows the rendered mix during the envelope. The source label tells you whether you hear the shared contour, an action shape, or a local edit. A Plain hit starts with a flat 48% opening even if the shared patch has a pronounced turn.
 2. Drag through the graph. **Draw** samples a stroke at 64 positions per beat. **Line** and Shift-drag replace just the stretch between two points. In **Points**, click to add, drag to move and right-click to remove. Type exact start and end values, or choose a shape and smooth it.
-3. Click **Hear beat** to listen. Drag the lane name to another step. Raise **Handover** on the destination to blend from the preceding end value for up to 100 ms. Mint shows the resulting curve. The dashed orange target shows where it is heading. The first beat and a return from silence start from the underlying setting. A fade blends a parameter. **Hold** continues the oscillator across the beat.
+3. Click **Hear beat** to listen. Drag the lane name to another step. Raise **Handover** on the destination to blend from the preceding end value for up to 100 ms. The solid line shows the resulting curve. The dashed orange target shows where it is heading. The first beat and a return from silence start from the underlying setting. A fade blends a parameter. **Hold** continues the oscillator across the beat.
 4. Choose a parameter in **Sequence** and drag across the small curves under the waveform tiles. Hold Shift when you start the stroke to connect two points with a straight ramp, even on different rows. This skips rests, samples and locked steps. One Undo reverses the whole stroke. Use **4 bars** to loop the current block or **All** to play the full arrangement.
 5. In **Drive**, try the Drive, Fold, Bias and Wet mix lanes. The large knobs remain shared. A lane overrides one value locally, and **Clear lane** restores the inherited value. Dry routing bypasses distortion. In Voice, Opening follows the movement mode and depth, Pitch bends the upper up to seven semitones each way, and the Upper and Body lanes trim the sounding layers.
+
+### Work with several lanes
+
+**+ Lane** pins a parameter under every row. Clicking an unpinned control adds one temporary lane that follows the large graph. Click the pin beside a lane to keep it in place or release it. **Pin drawn** adds all the local drawings on the selected beat. The pins and heights stay in this browser. Drawings and fades travel in the saved project. Changing visibility leaves the sound untouched.
+
+Drag the short handle under a lane label vertically to resize that parameter across all rows. Click it for a larger lane, then click again for the compact view. The arrow keys also resize a focused handle. Drag directly on any visible lane. Right-click a drawn cell to remove that one override. Undo restores it.
+
+![Six editable lanes under each row with Flutter and Rate enlarged for the Krach roll on beat six](stacked-lanes.png)
+
+**Palette → Lead moves** applies three curves in one undo step. Use **Zaag arc** for Tilt, Split and a melodic upper bend. **Krach roll** accelerates Flutter and Rate while Grain breaks up the high layer. **Piep curl** adds a short peak and takes some air out of it. **Split tail** brings the pitch shifter and chorus in late as the grit eases off. These overlays preserve the step, its timing and the other lanes.
+
+Surge and Weave need a Continuous voice. Front controls such as Strike and Click need a struck voice and apply near its start. Piep on a Continuous beat also depends on Piep send. Pressure follows the wet amount. Body coupling on a struck voice needs Upper or Band routing. A Continuous lead uses coupling in the oscillator itself. A local Bind drawing overrides the whole-sequence Bind curve for its own span. Menus for routing, oversampling, movement mode and harmony interval stay discrete.
 
 ### Extend a sequence
 
@@ -76,6 +88,18 @@ The single sample slot accepts browser-decodable audio up to five seconds and 15
 **Support** has four layers. The answer can be a pluck, brass or whistle. Place a Reply, then edit its four scale steps. Play them at the reply, ahead of it, or use From contour to derive the steps from that hit. Offbeats plays throughout. Raise the reply level when starting from a dry preset. The remaining layers are a chord bed, an independent sub and a metallic tick.
 
 **Swerve** controls the window and its landing. Pin any steps to protect. An edit replaces the action, pitch bend and curve of unlocked beats inside that window. It keeps sources, levels and offsets. Approach and Detour need four free beats. Scatter needs three. Move surprise changes the position seed, Change surprise changes the content seed, and the quick Swerve button changes both. A random draw can repeat. Slow accents have their own period and phase. Flutter follows the beat.
+
+## MIDI and backing parts
+
+Open **Support** to solo or edit the Reply, Chord bed, Sub and Tick or hats. Under **Stem WAV**, each download starts at scene frame zero. It includes the sidechains and precedes its mixer fader. Use **Chords** to change the notes, **Call & response** to place or change the answering sound and **Sidechain** to control how far it ducks. **Export → Stem pack** includes the pre-duck taps.
+
+**Export → MIDI file** writes a type 1 file with a tempo track and four note tracks at 960 ticks per quarter note. Bass uses channel 1, Chords 2, Reply 3 and Hits 10. The Reply shares the synth’s timing and notes. The MIDI file describes the musical parts. Save the project JSON for the full sound, processing and drawings.
+
+For live ports, open **MIDI → Connect devices** in a browser with Web MIDI and allow access. Everything else works without that permission.
+
+- Select an input. Notes 36–51 play the sixteen beats in the selected row. While playing, a pad cues the beat. Choose a shared parameter, press **Learn CC** and turn the hardware control. The next movements edit that parameter. Mappings last until the page closes. Changes use the normal render queue and playback handover.
+- Choose an output, one note part and a channel. Select an envelope to send it as a controller, or choose **Off** for notes to send just the curve. Avoid routing an output back to the same input.
+- The ports stay armed when the dialog closes. Output follows the visible scene editor’s playhead at browser frame rate. The separate Chain player, MIDI timing clock and OSC are outside this connection. Use **Silence channel & disconnect output** to stop a stuck note or **Disconnect** to release both ports.
 
 ## Make space and print
 

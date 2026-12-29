@@ -6,13 +6,16 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 [Playing guide](docs/WORKBENCH.md) · [Listening decisions](docs/RESULTS.md) · [Voice and distortion measurements](docs/VOICE.md)
 
-## Voice and Drive studio · 0.14
+## Voice, Drive and MIDI · 0.15
 
-Open **Rubber Choir** and click a beat. Voice and Drive share a rack beside the waveform and its editable envelope. All eight panels are on the top bar. **Sequence** takes you to the selected row.
+Open **Rubber Choir**, select a sounding beat and try **Palette → Zaag arc**. Click **Pin drawn** to see Tilt, Split and Pitch together under every four-bar row. Play the phrase and change the top while the low note holds.
 
 ![The envelope editor showing a 55 ms handover into a two-peak Opening curve, four-bar sections and a custom beat in the palette](docs/authoring.png)
 
-- **Draw** freehand, use **Line** for a ramp or drag **Points**. Draw under several step waveforms to span beats. Hold Shift for a straight ramp. The mint line shows the result after the incoming handover.
+- Click an underlined parameter name to open its envelope. **+ Lane** keeps another parameter visible on every row. The 51 targets include the upper lead, attack, distortion, chorus and harmoniser. Drag the small handle under a lane name to make room for a detailed edit.
+- **Draw** freehand, use **Line** for a ramp or drag **Points**. Right-click a drawn cell to restore its inherited value. The solid curve includes the handover fade.
+- In **Support**, solo or download Reply, Chord bed, Sub and percussion separately. **Export → MIDI file** writes the current scene as Bass, Hits, Chords and Reply.
+- **MIDI** connects optional input and output ports. Trigger beats, learn a controller or send notes and an automation lane to another instrument. [Connection details](docs/WORKBENCH.md#midi-and-backing-parts) cover timing and limits.
 - **Drag a lane name** to move just that parameter. Drag the waveform tile to transfer the whole beat. **Copy**, **Overwrite** and **Swap** also work on four-bar blocks.
 - Drag a step into **Palette** to save it. Drag the saved beat back to replace a step, or use its **Curves** handle to keep the destination rhythm.
 - Each row holds four bars. Drop a beat or row onto the dashed slots to extend the sequence. **Shift-drag** across the small envelopes to ramp between rows. All 64 bars fit in one scrollable arrangement. [See the editing guide](docs/WORKBENCH.md#draw-and-reuse-envelopes) for scope, fades and shortcuts.
@@ -162,6 +165,8 @@ npm run check
 npm test
 npm run build
 npm run ui:test
+npm run ui:studio
+npm run ui:automation
 npm run ui:compare
 npm run ui:performance
 npm run ui:stereo

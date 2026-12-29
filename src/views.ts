@@ -153,7 +153,7 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
             param('voice.bloom', 'Bloom', v.bloom) +
             param('voice.click', 'Click', v.click) +
             param('voice.clickMs', 'Click length', v.clickMs, 1, 30, 1, ' ms') +
-            param('voice.whistle', 'Whistle', v.whistle) +
+            param('voice.whistle', 'Piep', v.whistle) +
             param('voice.duty', 'Flutter duty', v.duty) +
             param('voice.phase', 'Flutter phase', v.phase) +
             param('harmony.root', 'Pedal', s.harmony.root, 24, 38, 1, 'note'),

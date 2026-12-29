@@ -109,7 +109,7 @@ export function rack(s: Score, ui: UI, r?: Render) {
       </div>
       <div class="rack-params">
         ${param('voice.pressure', 'Kick pressure', v.pressure)}
-        ${v.routing === 'upper' || v.routing === 'band' ? param('voice.coupling', 'Body coupling', v.coupling) : ''}
+        ${continuous || v.routing === 'upper' || v.routing === 'band' ? param('voice.coupling', 'Body coupling', v.coupling) : ''}
       </div>
     </section>
   </div>`
