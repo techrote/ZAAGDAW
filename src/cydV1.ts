@@ -1,4 +1,32 @@
 import type { Port } from './cyd.ts'
+export type CydFeedback = { phase: number; level: number; flags: number; fx: number }
+export type CydAppearance = { rotation: number; invert: boolean; colors: string[] }
+const effect = 'zaagdaw/feedback'
+const appearanceType = 'zaagdaw/appearance'
+const heartbeatMs = 850
+const frameMs = 67
+const appearanceMs = 84
+
+function appearanceFrame({ rotation, invert, colors }: CydAppearance): CydAppearance | undefined {
+  if (!Number.isInteger(rotation) || rotation < 0 || rotation > 3 || typeof invert !== 'boolean') return
+  // Empty selects each pad effect's native palette.
+  if (!Array.isArray(colors) || (colors.length !== 0 && colors.length !== 5)) return
+  for (const color of colors) if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return
+  return { rotation, invert, colors }
+}
+
+function feedbackFrame(frame: CydFeedback): CydFeedback {
+  // Keep the return path strictly bounded even if a meter is still warming up.
+  const integer = (value: number, max: number) =>
+    Number.isFinite(value) ? Math.max(0, Math.min(max, Math.round(value))) : 0
+  return {
+    phase: integer(frame.phase, 255),
+    level: integer(frame.level, 255),
+    flags: integer(frame.flags, 15),
+    fx: integer(frame.fx, 3),
+  }
+}
+
 type Point = { x: number; y: number; down: boolean }
 type Fields = Record<string, unknown>
 function fields(v: unknown): v is Fields {
@@ -32,8 +60,10 @@ export async function readCydV1(
   port: Port,
   signal: AbortSignal,
   accept: (p: Point) => void,
-  ready: () => void,
+  ready: (hasFeedback: boolean, hasAppearance: boolean) => void,
   labels: () => [string, string],
+  feedback?: () => CydFeedback,
+  appearance?: () => CydAppearance,
 ) {
   if (signal.aborted) return
   if (!port.readable || !port.writable) throw Error('Open both serial streams to use WebRACK mode.')
@@ -52,6 +82,13 @@ export async function readCydV1(
     type = '',
     timer: ReturnType<typeof setTimeout>,
     ping: ReturnType<typeof setTimeout>
+  let visual: typeof feedback,
+    style: typeof appearance,
+    previous = '',
+    previousStyle = '',
+    nextFrame = 0,
+    nextStyle = 0,
+    nextHeartbeat = 0
   let finish!: () => void, fail!: (e: unknown) => void
   const end = new Promise<void>((resolve, reject) => {
     finish = resolve
@@ -64,6 +101,7 @@ export async function readCydV1(
     clearTimeout(timer)
     timer = setTimeout(() => {
       if (name === 'hello' && attempts++ === 0 && writer.desiredSize !== 0) hello()
+      else if ((name === effect || name === appearanceType) && writer.desiredSize !== 0) stopExtension(name)
       else fail(Error('CYD ' + name + ' timed out. Check calibration and the selected protocol.'))
     }, 2000)
     writer.write(encoder.encode(JSON.stringify({ version: 1, id, type, payload }) + '\n')).catch(fail)
@@ -71,12 +109,62 @@ export async function readCydV1(
   function hello() {
     request('hello', { protocol: 'webrack-control', versions: [1] })
   }
+  function stopExtension(name: string) {
+    // A rejected display extension must not disable touch or the other extension.
+    if (name === effect) visual = undefined
+    else style = undefined
+    nextHeartbeat = performance.now() + heartbeatMs
+    request('telemetry/get')
+  }
+  function schedule() {
+    const due = Math.min(visual ? nextFrame : Infinity, style ? nextStyle : Infinity, nextHeartbeat)
+    const delay = visual || style ? Math.max(0, Math.ceil(due - performance.now())) : heartbeatMs
+    ping = setTimeout(poll, delay)
+  }
   function poll() {
+    if (closed || signal.aborted) return
+    const now = performance.now()
+    if ((visual || style) && now >= nextHeartbeat) {
+      nextHeartbeat = now + heartbeatMs
+      return request('telemetry/get')
+    }
     const [x, y] = labels().map((n) => n.replace(/[^\x20-\x7e]/g, '').slice(0, 20))
     if (last !== JSON.stringify([x, y])) {
       last = JSON.stringify([x, y])
-      request('zaagdaw/axes', { x, y })
-    } else request('telemetry/get')
+      return request('zaagdaw/axes', { x, y })
+    }
+    if (!visual && !style) return request('telemetry/get')
+    // Service the oldest pending display update first on a slow link.
+    if (style && now >= nextStyle && (!visual || nextStyle < nextFrame)) {
+      nextStyle = now + appearanceMs
+      let payload: CydAppearance | undefined
+      try {
+        payload = appearanceFrame(style())
+      } catch {
+        return stopExtension(appearanceType)
+      }
+      if (payload) {
+        const key = JSON.stringify(payload)
+        if (key !== previousStyle) {
+          previousStyle = key
+          return request(appearanceType, payload)
+        }
+      }
+    }
+    // Resample after each reply. A slow link skips intermediate frames
+    // rather than replaying old beats or queuing them behind a remap.
+    if (!visual || now < nextFrame) return schedule()
+    nextFrame = now + frameMs
+    let payload: CydFeedback
+    try {
+      payload = feedbackFrame(visual())
+    } catch {
+      return stopExtension(effect)
+    }
+    const key = JSON.stringify(payload)
+    if (key === previous) return schedule()
+    previous = key
+    request(effect, payload)
   }
   function frame(line: Uint8Array) {
     let msg: unknown
@@ -95,21 +183,31 @@ export async function readCydV1(
     const reply = type
     type = ''
     clearTimeout(timer)
-    if (msg.ok !== true || !fields(data)) throw Error('CYD rejected ' + reply)
+    if (msg.ok !== true || !fields(data)) {
+      if (reply === effect || reply === appearanceType) return stopExtension(reply)
+      throw Error('CYD rejected ' + reply)
+    }
     if (reply === 'hello') {
       if (data.protocol !== 'webrack-control' || data.version !== 1)
         throw Error('Incompatible WebRACK protocol')
       request('manifest/get')
     } else if (reply === 'manifest/get') {
       if (!compatible(data)) throw Error('Select a ZAAGDAW XY controller with WebRACK v1 firmware.')
+      const extensions = Array.isArray(data.extensions) ? data.extensions : []
+      const hasFeedback = extensions.includes(effect)
+      const hasAppearance = extensions.includes(appearanceType)
+      if (hasFeedback) visual = feedback
+      if (hasAppearance) style = appearance
+      nextHeartbeat = performance.now() + heartbeatMs
       enabled = true
-      ready()
+      ready(hasFeedback, hasAppearance)
       poll()
     } else {
       if (reply === 'zaagdaw/axes' && JSON.stringify([data.x, data.y]) !== last)
         throw Error('CYD axis confirmation did not match')
+      if (reply === appearanceType && data.applied !== true) return stopExtension(reply)
       if (reply === 'telemetry/get' && point(data)) accept(data)
-      ping = setTimeout(poll, 850)
+      schedule()
     }
   }
   async function read() {

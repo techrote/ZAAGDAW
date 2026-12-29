@@ -616,6 +616,8 @@ const openFile = (sample = false) => {
   input.click()
 }
 let runningLanes: HTMLElement[] = []
+let cydPhase = 0,
+  cydLevel = 0
 let frameCounter = 0,
   last = -1
 function tick() {
@@ -628,6 +630,7 @@ function tick() {
   live.tick()
   midi.tick(live.enabled && !ui.alt ? s : v, place, player.running, player.queued)
   const beat = Math.floor(place)
+  cydPhase = Math.floor((place - beat) * 256)
   if (last !== beat || frameCounter % 16 === 0) {
     document
       .querySelectorAll<HTMLElement>('[data-event]')
@@ -672,6 +675,7 @@ function tick() {
   if (x && player.running && !live.enabled)
     for (let k = Math.floor(pos); k < Math.min(pos + 1600, x.length); k += 2)
       max = Math.max(max, Math.abs(x[k]))
+  cydLevel = Math.round(255 * clamp(max))
   el.width = 232
   el.height = 12
   for (let j = 0; j < 29; j++) {
@@ -1668,7 +1672,16 @@ const padControls: Parameters<typeof mountCyd>[0] = {
       }
   },
 }
-const cyd = mountCyd({ ...padControls, blocked: () => busy() || motion.el.open })
+const cyd = mountCyd({
+  ...padControls,
+  blocked: () => busy() || motion.el.open,
+  feedback: (draw, fx) => ({
+    phase: player.running ? cydPhase : 0,
+    level: cydLevel,
+    flags: (player.running ? 1 : 0) | (live.writing ? 2 : 0) | (draw ? 4 : 0) | (live.enabled ? 8 : 0),
+    fx,
+  }),
+})
 const motion = mountMotion({
   ...padControls,
   blocked: () => busy() || cyd.el.open || midi.el.open,

@@ -52,7 +52,7 @@ const notices =
     .join('\n\n') + '\n'
 write('THIRD_PARTY.txt', notices)
 const html =
-  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAAGDAW 0.17 · Motion</title><style>' +
+  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAAGDAW 0.18 · CYD</title><style>' +
   font +
   text('src/style.css') +
   text('src/chain.css') +

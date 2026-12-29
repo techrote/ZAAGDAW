@@ -8,12 +8,10 @@
 
 namespace {
 constexpr uint8_t BOOT = 0;
-constexpr int TOP = 40, FIRST = 9, LAST = 310, LOWER = 231;
 constexpr int W = 320, H = 240, MARGIN = 26;
-constexpr uint16_t NAVY = 0x0883, GRID = 0x21A7, MINT = 0x6779, ORANGE = 0xFDAE;
+constexpr uint16_t NAVY = 0x0883, MINT = 0x6779, ORANGE = 0xFDAE;
 SPIClass touchBus(VSPI);
 TFT_eSPI lcd;
-TFT_eSprite strip(&lcd);
 XPT2046_Touchscreen panel(PAD_CS, PAD_IRQ);
 UsbPad usb;
 
@@ -34,12 +32,11 @@ struct Calibration {
     return {constrain(x, 0.0f, 1.0f), constrain(1.0f - y, 0.0f, 1.0f)};
   }
 } cal;
-bool held = false, fine = false, headerDown=false, headerDirty=true;
+bool fine=false;
 Point anchor, previous;
-uint32_t lastHeader=0, lastPoll=0, lastPacket=0;
+uint32_t lastPoll=0, lastPacket=0;
 Point last {0.5f, 0.5f};
 uint32_t lastSeen = 0, bootStart = 0;
-int cx = -1, cy = -1;
 
 void textAt(int x, int y, const char* s, uint16_t color) {
   lcd.setCursor(x, y);
@@ -78,41 +75,6 @@ Point target(int x,int y){
   }
 }
 
-// Render only the changing 320×40 readout as an RGB565 strip. The pad
-// surface needs at most two 17×17 updates per sample.
-void header(){
-  char summary[68];
-  snprintf(summary,sizeof summary,"%s  %s     %s %3d%%    %s %3d%%",usb.linked()?"V1":"XY",fine?"FINE":"FULL",
-           usb.xTitle(),int(lroundf(100*last.x)),usb.yTitle(),int(lroundf(100*last.y)));
-  static char shown[68]={};
-  if (!headerDirty && !strcmp(summary,shown)) return;
-  strcpy(shown,summary);
-  headerDirty=false;
-  strip.fillSprite(NAVY);
-  strip.setTextColor(MINT,NAVY);
-  strip.drawString(usb.xTitle(),8,3,1);
-  strip.drawString(usb.yTitle(),127,3,1);
-  strip.setTextSize(2);
-  strip.drawString((String(lroundf(last.x*100))+"%"),8,16,1);
-  strip.setTextColor(ORANGE,NAVY);
-  strip.drawString((String(lroundf(last.y*100))+"%"),127,16,1);
-  strip.setTextSize(1);
-  strip.fillRoundRect(246,2,71,33,5,GRID);
-  strip.setTextColor(TFT_WHITE,GRID);
-  strip.drawString(usb.linked()?"V1 LINK":"ZXY",254,7,1);
-  strip.drawString(fine?"FINE 1:4":"FULL",254,20,1);
-  strip.pushSprite(0,0);
-}
-
-void grid(int x,int y,int width,int height){
-  lcd.fillRect(x, y, width, height, NAVY);
-  for (int i = 1; i < 8; ++i) {
-    const int px = W*i/8, py = TOP+(H-TOP)*i/8;
-    if (px >= x && px < x+width) lcd.drawFastVLine(px,y,height,i == 4 ? MINT : GRID);
-    if (py >= y && py < y+height) lcd.drawFastHLine(x,py,width,i == 4 ? ORANGE : GRID);
-  }
-}
-
 void setupSurface(bool force){
   Preferences prefs;
   prefs.begin("zaagpad",false);
@@ -131,22 +93,165 @@ void setupSurface(bool force){
   }
   prefs.end();
   lcd.setTextSize(1);
-  cx = -1;
-  grid(0,TOP,W,H-TOP);
-  headerDirty=true;
-  header();
+}
 }
 
-void cursor(bool down){
-  const int x = FIRST+lroundf(last.x * (LAST-FIRST)), y = LOWER-lroundf(last.y * (LOWER-TOP-8));
-  if (cx==x && cy==y && down) return;
-  if (cx>=0) grid(max(0,cx-8),max(0,cy-8),17,17);
-  cx=x;
-  cy=y;
-  lcd.drawCircle(x,y,7,TFT_WHITE);
-  lcd.fillCircle(x,y,4,down ? MINT : GRID);
+#include "surface.hpp"
+#include <atomic>
+
+namespace {
+constexpr int ROWS=8;
+DMA_ATTR uint16_t chunks[2][ROWS*320];
+pad::State state;
+QueueHandle_t picture;
+SemaphoreHandle_t screen;
+std::atomic<unsigned> measuredFps{0};
+uint32_t statsStart=0, pendingTap=0;
+uint16_t polls=0;
+int choice=1;
+bool calibrationDue=false, switchFine=false;
+
+// LCD owns HSPI independently of the input loop on core 1. Only the most
+// recent snapshot is eligible to draw. Nothing ever waits for a frame on USB.
+void display(void*){
+  auto* renderer=new pad::Surface;
+  pad::State s;
+  int rotation=-1,inverted=-1;
+  const bool dma=lcd.initDMA();
+  lcd.setSwapBytes(true);
+  uint32_t started=millis();
+  unsigned frames=0;
+  for(;;){
+    xQueueReceive(picture,&s,portMAX_DELAY);
+    if(xSemaphoreTake(screen,0)!=pdTRUE)continue;
+    if(rotation!=s.look.rotation){
+      rotation=s.look.rotation;
+      lcd.setRotation((1+rotation)%4);
+    }
+    if(inverted!=s.look.invert){
+      inverted=s.look.invert;
+      lcd.invertDisplay(!inverted);
+    }
+    const int width=s.look.width(),height=s.look.height();
+    renderer->begin(s);
+    lcd.startWrite();
+    lcd.setAddrWindow(0,0,width,height);
+    for(int y=0;y<height;y+=ROWS){
+      uint16_t* out=chunks[(y/ROWS)&1];
+      for(int i=0;i<ROWS;++i)renderer->row(out+i*width,y+i);
+      if(dma)lcd.pushPixelsDMA(out,width*ROWS);
+      else lcd.pushColors(out,width*ROWS,true);
+    }
+    if(dma)lcd.dmaWait();
+    lcd.endWrite();
+    xSemaphoreGive(screen);
+    ++frames;
+    uint32_t dt=millis()-started;
+    if(dt>=1000){
+      measuredFps.store((frames*1000+dt/2)/dt);
+      frames=0;started+=dt;
+    }
+    vTaskDelay(1);
+  }
 }
 
+void sample(uint32_t now){
+  ++polls;
+  // Finish a stroke in its original coordinate system, then turn the
+  // display and the digitizer together. Keep the last musical values.
+  if(!state.held && state.look.rotation!=usb.look.rotation){
+    state.length=0;
+    state.clearCurve();
+    state.x=lroundf(last.x*(usb.look.width()-1));
+    state.y=lroundf((1-last.y)*(usb.look.height()-1));
+  }
+  if(!state.held || state.look.rotation==usb.look.rotation)state.look=usb.look;
+  if((state.flags^usb.flags)&4)state.clearCurve();
+  state.flags=usb.flags;
+  if(panel.touched()){
+    auto raw=panel.getPoint();
+    if(raw.z>=300){
+      lastSeen=now;
+      Point here=cal.project(raw);
+      state.look.orient(here.x,here.y);
+      const bool start=!state.held;
+      if(start){anchor=here;previous=last;}
+      if(fine){
+        here.x=constrain(previous.x+(here.x-anchor.x)*.25f,0.f,1.f);
+        here.y=constrain(previous.y+(here.y-anchor.y)*.25f,0.f,1.f);
+      }
+      if(start)last=here;
+      else{
+        last.x+=(here.x-last.x)*.62f;
+        last.y+=(here.y-last.y)*.62f;
+      }
+      state.point(lroundf(last.x*(state.look.width()-1)),lroundf((1-last.y)*(state.look.height()-1)),now);
+      if(start || !usb.linked() || now-lastPacket>=20){
+        usb.send(last.x,last.y,true);
+        lastPacket=now;
+      }
+    }
+  }
+  if(state.held && now-lastSeen>24){
+    state.held=false;
+    usb.send(last.x,last.y,false);
+  }
+  if(switchFine && !state.held){
+    fine=!fine;
+    switchFine=false;
+  }
+
+  state.stamp=now;
+  state.fine=fine;state.linked=usb.linked();
+  state.level=usb.level;state.phase=usb.phase;
+  state.fx=usb.fx?usb.fx:choice;
+  strcpy(state.horizontal,usb.xTitle());strcpy(state.vertical,usb.yTitle());
+  xQueueOverwrite(picture,&state);
+  uint32_t elapsed=now-statsStart;
+  if(elapsed>=1000){
+    usb.samples=(polls*1000u+elapsed/2)/elapsed;
+    usb.fps=measuredFps.load();
+    polls=0;
+    statsStart=now;
+  }
+}
+
+void boot(uint32_t now){
+  if(pendingTap && now-pendingTap>360 && !bootStart){
+    if(!usb.fx)choice=choice%3+1;
+    pendingTap=0;
+  }
+  if(digitalRead(BOOT)==LOW){
+    if(!bootStart)bootStart=now;
+    calibrationDue=now-bootStart>=1800;
+    return;
+  }
+  if(!bootStart)return;
+  const uint32_t duration=now-bootStart;
+  bootStart=0;
+  if(calibrationDue){
+    calibrationDue=false;
+    pendingTap=0;
+    if(state.held)usb.send(last.x,last.y,false);
+    state.held=false;
+    state.length=0;
+    state.clearCurve();
+    xSemaphoreTake(screen,portMAX_DELAY);
+    // Calibration data always references original landscape.
+    lcd.setRotation(1);
+    setupSurface(true);
+    lcd.setRotation((1+state.look.rotation)%4);
+    xSemaphoreGive(screen);
+  }else if(duration>=600){
+    switchFine=true;
+    pendingTap=0;
+  }else if(duration>=35){
+    if(pendingTap){
+      pendingTap=0;
+      usb.look.rotation=(usb.look.rotation+1)&3;
+    }else pendingTap=now;
+  }
+}
 }
 
 void setup(){
@@ -162,73 +267,24 @@ void setup(){
   lcd.init();
   lcd.setRotation(1);
   lcd.fillScreen(NAVY);
-  strip.setColorDepth(16);
-  strip.createSprite(W,TOP);
   digitalWrite(TFT_BL,HIGH);
   touchBus.begin(PAD_CLK,PAD_IN,PAD_OUT,PAD_CS);
   panel.begin(touchBus);
   panel.setRotation(0);
   setupSurface(false);
+  picture=xQueueCreate(1,sizeof(pad::State));
+  screen=xSemaphoreCreateMutex();
+  statsStart=millis();
+  xTaskCreatePinnedToCore(display,"pad-lcd",6144,nullptr,1,nullptr,0);
 }
 
 void loop(){
   usb.tick();
   uint32_t now=millis();
-  if (digitalRead(BOOT)==LOW) {
-    if (!bootStart) bootStart=now;
-    if (now-bootStart>1800) {
-      if (held) { usb.send(last.x,last.y,false); held=false; }
-      while (digitalRead(BOOT)==LOW) delay(10);
-      setupSurface(true);
-      bootStart=0;
-      headerDown=false;
-      return;
-    }
-  } else bootStart=0;
-
-  if (now-lastPoll>=10) {
+  boot(now);
+  if(now-lastPoll>=10){
     lastPoll=now;
-    if (panel.touched()) {
-      auto raw=panel.getPoint();
-      if (raw.z >= 300) {
-        lastSeen=now;
-        const Point p=cal.project(raw);
-        const float px=p.x*(W-1), py=(1-p.y)*(H-1);
-        if(!held && !headerDown && py<TOP) {
-          headerDown=true;
-          if(px>=238) fine=!fine;
-        }
-        if(!headerDown) {
-          Point here {constrain((px-FIRST)/(LAST-FIRST),0.f,1.f), constrain((LOWER-py)/(LOWER-TOP-8),0.f,1.f)};
-          const bool start=!held;
-          if(start){anchor=here;previous=last;}
-          if(fine) {
-            here.x=constrain(previous.x+(here.x-anchor.x)*.25f,0.f,1.f);
-            here.y=constrain(previous.y+(here.y-anchor.y)*.25f,0.f,1.f);
-          }
-          if(start)last=here;
-          else {
-            last.x+=(here.x-last.x)*.62f;
-            last.y+=(here.y-last.y)*.62f;
-          }
-          held=true;
-          if(start || !usb.linked() || now-lastPacket>=20) {
-            usb.send(last.x,last.y,true);
-            lastPacket=now;
-          }
-          cursor(true);
-        }
-      }
-    }
-    if (now-lastSeen>24) {
-      headerDown=false;
-      if(held){
-        held=false;
-        usb.send(last.x,last.y,false);
-        cursor(false);
-      }
-    }
+    sample(now);
   }
-  if (now-lastHeader>=42){header();lastHeader=now;}
   delay(1);
 }

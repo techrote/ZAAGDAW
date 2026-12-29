@@ -6,6 +6,10 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 [Playing guide](docs/WORKBENCH.md) · [Listening decisions](docs/RESULTS.md) · [Voice and distortion measurements](docs/VOICE.md)
 
+## Full-screen CYD · 0.18
+
+The [CYD-R2 firmware](firmware/CydPad) turns the entire touchscreen into a pad. Swipe straight through the values. Tap BOOT to cycle **Loom**, **Aurora** and **Vault**, double-tap to rotate, or hold for one second for Fine. Open **XY / USB → WebRACK v1** to edit five-colour gradients, follow the beat and meter, and see your stroke when drawing a beat. [Setup, previews and controls](docs/CYD.md#play-edge-to-edge-on-cyd-r2)
+
 ## S3 Motion · 0.17
 
 Choose **Gyre** in the scene list and press Space. The answers at **0:04.8** and **0:14.4** turn a pair of programmed tilt arcs into editable Split and Grain envelopes. Try another response over the first four bars. The [editable project](examples/Gyre.zaag.json) plays without a controller.

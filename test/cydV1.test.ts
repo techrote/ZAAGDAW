@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate as turn } from 'node:timers/promises'
 import { readCyd, type Point, type Port } from '../src/cyd.ts'
-import { readCydV1 } from '../src/cydV1.ts'
+import { readCydV1, type CydAppearance, type CydFeedback } from '../src/cydV1.ts'
 
 const hello = { protocol: 'webrack-control', version: 1 }
 const manifest = {
@@ -248,4 +248,269 @@ test('Cancellation and unavailable streams never strand the other serial lock', 
   await read(c.port)
   assert.equal(c.writable.locked, false)
   assert.deepEqual(c.calls, [])
+})
+
+const feedbackType = 'zaagdaw/feedback'
+const appearanceType = 'zaagdaw/appearance'
+const display = { ...manifest, firmware: 'CYD-R2', extensions: [feedbackType] }
+const both = { ...display, extensions: [feedbackType, appearanceType] }
+const axes = { x: 'Tilt', y: 'Grain' }
+const feedback = { phase: 32, level: 160, flags: 3, fx: 1 }
+const native = { rotation: 0, invert: false, colors: [] }
+const custom = { rotation: 3, invert: true, colors: ['#00ffff', '#000000', '#fd49ad', '#580abc', '#FEDCBA'] }
+
+async function screen(
+  t: test.TestContext,
+  device: object,
+  source?: () => CydFeedback,
+  appearance?: () => CydAppearance,
+) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  t.mock.method(performance, 'now', () => Date.now())
+  const c = cable()
+  let capabilities: boolean[] = []
+  const done = readCydV1(
+    c.port,
+    c.abort.signal,
+    (p) => c.points.push(p),
+    (...supported) => {
+      capabilities = supported
+    },
+    () => c.labels,
+    source,
+    appearance,
+  )
+  t.after(async () => {
+    c.abort.abort()
+    await done
+  })
+  const advance = async (ms: number) => {
+    t.mock.timers.tick(ms)
+    await turn()
+  }
+  await turn()
+  c.send(response(1, hello) + response(2, device))
+  await turn()
+  assert.deepEqual(c.calls[2], request(3, 'zaagdaw/axes', axes))
+  await advance(67)
+  assert.equal(c.calls.length, 3, 'wait for confirmed axes')
+  c.send(response(3, axes))
+  await turn()
+  await advance(1)
+  return { ...c, advance, capabilities }
+}
+
+test('CYD v1 never sends display data to the original firmware', async (t) => {
+  const c = await screen(t, manifest, () => assert.fail('R1 should never sample a meter'))
+  await c.advance(850)
+  assert.deepEqual(c.calls.slice(3), [request(4, 'telemetry/get')])
+})
+
+test('CYD v1 requires the host callback even on a display-capable controller', async (t) => {
+  const c = await screen(t, both)
+  assert.deepEqual(c.capabilities, [true, true])
+  await c.advance(850)
+  assert.deepEqual(c.calls.slice(3), [request(4, 'telemetry/get')])
+})
+
+test('Feedback-only firmware never receives appearance settings', async (t) => {
+  let reads = 0
+  const c = await screen(
+    t,
+    display,
+    () => feedback,
+    () => {
+      reads++
+      return custom
+    },
+  )
+  assert.deepEqual(c.capabilities, [true, false])
+  assert.deepEqual(c.calls[3], request(4, feedbackType, feedback))
+  c.send(response(4, {}))
+  await turn()
+  await c.advance(200)
+  assert.equal(reads, 0)
+  assert.equal(c.calls.length, 4)
+})
+
+test('Appearance negotiates independently and sends only changed, valid snapshots', async (t) => {
+  let look: CydAppearance = native
+  const c = await screen(
+    t,
+    { ...manifest, extensions: [appearanceType] },
+    () => feedback,
+    () => look,
+  )
+  assert.deepEqual(c.capabilities, [false, true])
+  assert.deepEqual(c.calls[3], request(4, appearanceType, native))
+  c.send(response(4, { applied: true }))
+  await turn()
+  for (const invalid of [
+    { rotation: 4 },
+    { rotation: 1.5 },
+    { colors: custom.colors.slice(1) },
+    { colors: [...custom.colors.slice(1), '#0011ff33'] },
+  ]) {
+    look = { ...custom, ...invalid }
+    await c.advance(84)
+    assert.equal(c.calls.length, 4)
+  }
+  look = { ...custom, colors: [...custom.colors] }
+  Object.assign(look, { extra: 'ignored' })
+  await c.advance(83)
+  assert.equal(c.calls.length, 4)
+  await c.advance(1)
+  assert.deepEqual(c.calls[4], request(5, appearanceType, custom))
+  c.send(response(5, { applied: true }))
+  await turn()
+  await c.advance(84)
+  assert.equal(c.calls.length, 5)
+  look.colors[1] = '#887766'
+  await c.advance(84)
+  assert.deepEqual(c.calls[5], request(6, appearanceType, { ...custom, colors: look.colors }))
+  c.send(response(6, { applied: true }))
+  await turn()
+  look = native
+  await c.advance(84)
+  assert.deepEqual(c.calls[6], request(7, appearanceType, native))
+  c.send(response(7, { applied: true }))
+  await turn()
+  await c.advance(200)
+  assert.deepEqual(c.calls[7], request(8, 'telemetry/get'))
+})
+
+test('Slow replies share time between appearance, beat feedback, labels and heartbeat', async (t) => {
+  const live = { ...feedback }
+  let look: CydAppearance = native
+  const c = await screen(
+    t,
+    both,
+    () => live,
+    () => look,
+  )
+  assert.deepEqual(c.calls[3], request(4, feedbackType, feedback))
+  await c.advance(150)
+  c.send(response(4, {}))
+  await turn()
+  await c.advance(1)
+  assert.deepEqual(c.calls[4], request(5, appearanceType, native))
+  c.send(telemetry(xy))
+  look = custom
+  live.phase = 88
+  c.labels[1] = 'Bite'
+  await c.advance(150)
+  assert.deepEqual(c.points, [xy])
+  assert.equal(c.calls.length, 5)
+  c.send(response(5, { applied: true }))
+  await turn()
+  await c.advance(1)
+  const changed = { ...axes, y: 'Bite' }
+  assert.deepEqual(c.calls[5], request(6, 'zaagdaw/axes', changed))
+  c.send(response(6, changed))
+  await turn()
+  await c.advance(1)
+  assert.deepEqual(c.calls[6], request(7, feedbackType, live))
+  await c.advance(150)
+  live.phase = 200
+  c.send(response(7, {}))
+  await turn()
+  await c.advance(1)
+  assert.deepEqual(c.calls[7], request(8, appearanceType, custom))
+  await c.advance(400)
+  c.send(response(8, { applied: true }))
+  await turn()
+  await c.advance(1)
+  assert.deepEqual(c.calls[8], request(9, 'telemetry/get'))
+})
+
+test('An unconfirmed appearance command leaves touch and beat feedback live', async (t) => {
+  const live = { ...feedback }
+  const c = await screen(
+    t,
+    both,
+    () => live,
+    () => custom,
+  )
+  c.send(response(4, {}))
+  await turn()
+  await c.advance(1)
+  assert.deepEqual(c.calls[4], request(5, appearanceType, custom))
+  c.send(response(5, { applied: false }) + telemetry(xy))
+  await turn()
+  assert.deepEqual(c.calls[5], request(6, 'telemetry/get'))
+  assert.deepEqual(c.points, [xy])
+  live.phase = 120
+  c.send(response(6, {}))
+  await turn()
+  await c.advance(100)
+  assert.deepEqual(c.calls[6], request(7, feedbackType, live))
+})
+
+test('A missing appearance reply falls back to touch while ignoring a late acknowledgement', async (t) => {
+  const c = await screen(t, both, undefined, () => custom)
+  assert.deepEqual(c.calls[3], request(4, appearanceType, custom))
+  await c.advance(2000)
+  assert.deepEqual(c.calls[4], request(5, 'telemetry/get'))
+  c.send(response(4, { applied: true }) + telemetry(xy) + response(5, { ...xy, down: false }))
+  await turn()
+  assert.deepEqual(c.points, [xy, { ...xy, down: false }])
+  await c.advance(850)
+  assert.deepEqual(c.calls.slice(5), [request(6, 'telemetry/get')])
+})
+
+test('Display feedback samples the latest values at 15 Hz while touch and axis changes remain live', async (t) => {
+  const live = { ...feedback }
+  const c = await screen(t, display, () => live)
+  assert.deepEqual(c.calls[3], request(4, feedbackType, feedback))
+  c.send(response(4, { fps: 23, samples: 99 }))
+  await turn()
+  live.phase = 49
+  await c.advance(66)
+  assert.equal(c.calls.length, 4)
+  await c.advance(1)
+  assert.deepEqual(c.calls[4], request(5, feedbackType, { ...feedback, phase: 49 }))
+  // Delayed acknowledgement. Keep receiving touch, with no queued visual frames.
+  live.phase = 58
+  c.send(telemetry(xy))
+  await c.advance(300)
+  assert.deepEqual(c.points, [xy])
+  assert.equal(c.calls.length, 5)
+  c.labels[0] = 'Beat time'
+  c.send(response(5, {}))
+  await turn()
+  await c.advance(1)
+  const next = { ...axes, x: 'Beat time' }
+  assert.deepEqual(c.calls[5], request(6, 'zaagdaw/axes', next))
+  Object.assign(live, { phase: 84.7, level: 260, flags: -3, fx: 8, extra: 'ignored' })
+  c.send(response(6, next))
+  await turn()
+  await c.advance(1)
+  assert.deepEqual(c.calls[6], request(7, feedbackType, { phase: 85, level: 255, flags: 0, fx: 3 }))
+  c.send(response(7, {}))
+  await turn()
+  await c.advance(200)
+  assert.equal(c.calls.length, 7, 'unchanged visual state is silent')
+  await c.advance(220)
+  assert.deepEqual(c.calls.slice(7), [request(8, 'telemetry/get')])
+})
+
+test('A rejected display command falls back to ordinary touch polling', async (t) => {
+  const c = await screen(t, display, () => feedback)
+  c.send(line({ version: 1, id: 4, ok: false }) + telemetry(xy))
+  await turn()
+  assert.deepEqual(c.calls[4], request(5, 'telemetry/get'))
+  assert.deepEqual(c.points, [xy])
+  c.send(response(5, { ...xy, down: false }))
+  await turn()
+  await c.advance(850)
+  assert.deepEqual(c.calls.slice(5), [request(6, 'telemetry/get')])
+})
+
+test('A missing display reply and a late acknowledgement cannot wedge incoming gestures', async (t) => {
+  const c = await screen(t, display, () => feedback)
+  await c.advance(2000)
+  assert.deepEqual(c.calls[4], request(5, 'telemetry/get'))
+  c.send(response(4, {}) + telemetry(xy) + response(5, { ...xy, down: false }))
+  await turn()
+  assert.deepEqual(c.points, [xy, { ...xy, down: false }])
 })

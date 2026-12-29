@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include "look.hpp"
 
 // Subset of techrote/WebRACK d4dc0aa control v1. A valid hello is the only
 // way into two-way operation. Axis names are transient display data.
@@ -8,7 +9,7 @@ class UsbPad {
   static constexpr size_t LIMIT = 16384;
   char frame[LIMIT + 1];
   size_t count = 0;
-  uint32_t received = 0, previousId = 0;
+  uint32_t received = 0, previousId = 0, lastVisual = 0;
   bool negotiated = false;
   char xlabel[21] = "X", ylabel[21] = "Y";
   float x = .5f, y = .5f;
@@ -28,6 +29,24 @@ class UsbPad {
   void pointJson(char* text,size_t size){
     snprintf(text,size,"{\"x\":%.5f,\"y\":%.5f,\"down\":%s}",x,y,down?"true":"false");
   }
+  bool appearance(JsonObject data){
+    if(data.size()!=3 || !data["rotation"].is<uint8_t>() || data["rotation"].as<unsigned>()>3 ||
+       !data["invert"].is<bool>() || !data["colors"].is<JsonArray>())return false;
+    auto stops=data["colors"].as<JsonArray>();
+    if(stops.size()!=0 && stops.size()!=5)return false;
+    pad::Look next;
+    next.rotation=data["rotation"];
+    next.invert=data["invert"];
+    next.custom=stops.size()==5;
+    int i=0;
+    for(auto value:stops){
+      const char* hex=value;
+      if(!hex || hex[0]!='#' || strlen(hex)!=7 || strspn(hex+1,"0123456789abcdefABCDEF")!=6)return false;
+      next.colors[i++]=strtoul(hex+1,nullptr,16);
+    }
+    look=next;
+    return true;
+  }
   void request(){
     StaticJsonDocument<1024> doc;
     if (deserializeJson(doc,frame,count,DeserializationOption::NestingLimit(6))) return;
@@ -38,6 +57,7 @@ class UsbPad {
     JsonObject payload=doc["payload"].as<JsonObject>();
     if (!strcmp(type,"hello")){
       if (payload["protocol"] != "webrack-control" || payload["versions"][0] != 1) return reject(id);
+      clearVisual();
       negotiated=true;
       received=millis();
       previousId=id;
@@ -48,7 +68,7 @@ class UsbPad {
     previousId=id;
     received=millis();
     if (!strcmp(type,"manifest/get")){
-      reply(id,R"({"version":1,"deviceId":"zaagdaw-xy","name":"ZAAGDAW XY","firmware":"CYD-R1","protocol":{"id":"webrack-control","version":1},"ports":[{"id":"xy","kind":"event","direction":"output","channels":2}],"parameters":[],"transports":["serial-control"],"capabilities":{"notes":false,"presets":false,"state":false,"telemetry":true}})");
+      reply(id,R"({"version":1,"deviceId":"zaagdaw-xy","name":"ZAAGDAW XY","firmware":"CYD-R2","extensions":["zaagdaw/feedback","zaagdaw/appearance"],"protocol":{"id":"webrack-control","version":1},"ports":[{"id":"xy","kind":"event","direction":"output","channels":2}],"parameters":[],"transports":["serial-control"],"capabilities":{"notes":false,"presets":false,"state":false,"telemetry":true}})");
     } else if (!strcmp(type,"telemetry/get")){
       char output[80];
       pointJson(output,sizeof output);
@@ -61,16 +81,42 @@ class UsbPad {
       char output[128];
       serializeJson(payload,output);
       reply(id,output);
+    } else if (!strcmp(type,"zaagdaw/appearance")){
+      if(!appearance(payload))return reject(id);
+      reply(id,R"({"applied":true})");
+    } else if (!strcmp(type,"zaagdaw/feedback")){
+      if (payload.size()!=4 || !payload["phase"].is<uint8_t>() || !payload["level"].is<uint8_t>() ||
+          !payload["flags"].is<uint8_t>() || payload["flags"].as<unsigned>()>15 ||
+          !payload["fx"].is<uint8_t>() || payload["fx"].as<unsigned>()>3) return reject(id);
+      phase=payload["phase"]; level=payload["level"];
+      flags=payload["flags"]; fx=payload["fx"];
+      lastVisual=received;
+      char output[64];
+      snprintf(output,sizeof output,R"({"fps":%u,"samples":%u})",unsigned(fps),unsigned(samples));
+      reply(id,output);
     } else reject(id);
   }
+  void clearVisual(){
+    phase=level=flags=fx=0;
+    strcpy(xlabel,"X"); strcpy(ylabel,"Y");
+  }
 public:
+  pad::Look look;
+  uint16_t fps=0, samples=0;
+  uint8_t phase=0, level=0, flags=0, fx=0;
   bool linked() const {return negotiated;}
   const char* xTitle() const {return xlabel;}
   const char* yTitle() const {return ylabel;}
   void tick(){
     if (negotiated && millis()-received>3500){
       negotiated=false;
-      strcpy(xlabel,"X"); strcpy(ylabel,"Y");
+      clearVisual();
+    }
+    // A backgrounded tab may keep the link alive but stop the beat clock.
+    // Preserve static settings (e.g. draw mode) until the session expires.
+    if (millis()-lastVisual>450){
+      flags &= ~1u;
+      level=phase=0;
     }
     // Bound processing per poll so malformed traffic cannot starve touch.
     for(int i=0;i<256 && Serial.available();++i){

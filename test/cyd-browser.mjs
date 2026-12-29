@@ -24,7 +24,8 @@ try {
       version: 1,
       deviceId: 'zaagdaw-xy',
       name: 'ZAAGDAW XY',
-      firmware: 'CYD-R1',
+      firmware: 'CYD-R2',
+      extensions: ['zaagdaw/feedback', 'zaagdaw/appearance'],
       protocol: { id: 'webrack-control', version: 1 },
       ports: [{ id: 'xy', kind: 'event', direction: 'output', channels: 2 }],
       parameters: [],
@@ -46,8 +47,10 @@ try {
             usb.requests.push(req)
             const payload = {
               hello: { protocol: 'webrack-control', version: 1 },
-              'manifest/get': identity,
+              'manifest/get': usb.legacy ? { ...identity, firmware: 'CYD-R1', extensions: [] } : identity,
               'zaagdaw/axes': req.payload,
+              'zaagdaw/feedback': { fps: 24, samples: 80 },
+              'zaagdaw/appearance': { applied: true },
               'telemetry/get': current,
             }[req.type]
             if (!payload) throw Error('Unexpected serial request')
@@ -92,6 +95,14 @@ try {
     }
   })
   const click = (k) => page.click('[data-do="' + k + '"]')
+  const appearance = (colors, rotation = 0, invert = false) =>
+    page.waitForFunction(
+      (expected) => {
+        const packet = window.usb.requests.findLast((r) => r.type === 'zaagdaw/appearance')
+        return packet && JSON.stringify(packet.payload) === JSON.stringify(expected)
+      },
+      { rotation, invert, colors },
+    )
   const ready = () =>
     page.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Ready'))
   async function save() {
@@ -105,6 +116,7 @@ try {
   await click('cyd')
   assert.equal(await page.evaluate(() => window.usb.choices), 0)
   assert.equal(await page.inputValue('#cydMode'), 'zxy')
+  assert.equal(await page.isVisible('#cydFx'), false)
   await page.click('#cydConnect')
   await page.waitForFunction(() => window.usb.opens.length === 1)
   await page.click('#cydPanel [data-do="liveWrite"]')
@@ -121,6 +133,10 @@ try {
   await page.selectOption('#cydY', 'flutter')
   await page.click('#cydFlipX')
   await page.selectOption('#cydMode', 'v1')
+  assert.equal(await page.inputValue('#cydFx'), '0')
+  assert.equal(await page.isChecked('#cydNative'), true)
+  assert.equal(await page.isChecked('#cydInvert'), false)
+  await page.selectOption('#cydFx', '3')
   assert.equal(await page.isDisabled('#cydConnect'), true)
   await page.check('#cydAllow')
   await page.click('#cydConnect')
@@ -131,11 +147,24 @@ try {
     ['hello', 'manifest/get', 'zaagdaw/axes'],
   )
   assert.deepEqual(handshake[2].payload, { x: 'Drive', y: 'Flutter' })
+  await appearance(['#b7e9ff', '#455bda', '#060516', '#d74b18', '#ffec99'])
   await page.click('#cydDone')
   await page.evaluate(() => window.usb.stroke(true))
   for (const key of ['drive', 'flutter'])
     await page.waitForSelector('[data-motion="' + key + '"] .writing-cell')
+  await page.waitForFunction(() => {
+    const frames = window.usb.requests.filter((r) => r.type === 'zaagdaw/feedback').map((r) => r.payload)
+    return (
+      frames.some((f) => f.flags === 11 && f.fx === 3 && f.level > 0) &&
+      new Set(frames.map((f) => f.phase)).size > 1
+    )
+  })
   await click('cyd')
+  await page.selectOption('#cydFx', '2')
+  await page.waitForFunction(() =>
+    window.usb.requests.some((r) => r.type === 'zaagdaw/feedback' && r.payload.fx === 2),
+  )
+  await appearance(['#c1ffde', '#1ed398', '#050820', '#6331bb', '#f095ff'])
   await page.click('#cydConnect')
   await page.waitForFunction(() => window.usb.closes.length === 2)
   assert.deepEqual(await page.evaluate(() => window.usb.closes), [true, true])
@@ -157,6 +186,7 @@ try {
   await page.click('#cydDrawMode')
   await page.selectOption('#cydLane', 'split')
   await page.selectOption('#cydMode', 'zxy')
+  assert.equal(await page.isVisible('#cydFx'), false)
   await page.click('#cydConnect')
   await page.waitForFunction(() => window.usb.opens.length === 3)
   await page.evaluate(() => window.usb.stroke(false))
@@ -173,6 +203,86 @@ try {
   )
   assert.equal(traced.hits[1].lanes?.split, undefined)
   console.log('Stopped transport, USB position mapped to beat time and height to Split passed')
+  await click('cyd')
+  await page.selectOption('#cydMode', 'v1')
+  await page.click('#cydDrawMode')
+  await page.check('#cydAllow')
+  await page.click('#cydConnect')
+  await page.waitForFunction(() =>
+    window.usb.requests.some(
+      (r) => r.type === 'zaagdaw/feedback' && (r.payload.flags & 7) === 4 && r.payload.phase === 0,
+    ),
+  )
+  console.log('R2 visual feedback followed live Write, beat phase, meter, FX changes and stopped Draw beat')
+  await page.selectOption('#cydFx', '0')
+  await appearance([])
+  await page.selectOption('#cydRotation', '1')
+  await page.check('#cydInvert')
+  await appearance([], 1, true)
+  await page.click('[data-cyd-gradient="Ember"]')
+  assert.equal(await page.isChecked('#cydNative'), false)
+  await page.fill('#cydStop0', '#fedcba')
+  await page.fill('#cydHex2', '11223F')
+  const custom = ['#fedcba', '#ec7521', '#11223f', '#ce1849', '#ffb48a']
+  await appearance(custom, 1, true)
+  await page.fill('#cydHex2', 'broken')
+  await page.press('#cydHex2', 'Enter')
+  assert.equal(await page.inputValue('#cydHex2'), '#11223f')
+  await page.click('#cydReverse')
+  await appearance(custom.reverse(), 1, true)
+  await page.click('#cydStore')
+  await page.fill('#cydHue', '120')
+  await appearance(
+    custom.map((c) => '#' + c.slice(5) + c.slice(1, 5)),
+    1,
+    true,
+  )
+  await page.fill('#cydLight', '50')
+  assert.equal(await page.inputValue('#cydHex2'), '#200911')
+  await page.fill('#cydHue', '0')
+  await page.fill('#cydLight', '100')
+  await appearance(custom, 1, true)
+  await page.click('[data-cyd-gradient="Polar"]')
+  await page.click('#cydRecall')
+  assert.equal(await page.inputValue('#cydHex0'), custom[0])
+  await page.selectOption('#cydFx', '1')
+  await appearance(['#a0ffff', '#16c9da', '#05081a', '#da2c81', '#ffc6ed'], 1, true)
+  await page.selectOption('#cydFx', '0')
+  await page.click('#cydShare')
+  await page.selectOption('#cydFx', '3')
+  assert.equal(await page.inputValue('#cydStop0'), custom[0])
+  await page.click('#cydShare')
+  assert.equal(await page.inputValue('#cydStop0'), '#b7e9ff')
+  await page.selectOption('#cydFx', '0')
+  await appearance(custom, 1, true)
+  await page.click('#cydConnect')
+  await page.waitForFunction(() => window.usb.closes.length === 4)
+  await page.reload()
+  await ready()
+  await click('cyd')
+  await page.selectOption('#cydMode', 'v1')
+  assert.equal(await page.inputValue('#cydRotation'), '1')
+  assert.equal(await page.isChecked('#cydInvert'), true)
+  assert.equal(await page.inputValue('#cydHex0'), custom[0])
+  assert.equal(await page.isEnabled('#cydRecall'), true)
+  assert.equal(await page.isChecked('#cydAllow'), false)
+  await page.evaluate(() => {
+    window.usb.legacy = true
+  })
+  await page.check('#cydAllow')
+  await page.click('#cydConnect')
+  await page.waitForFunction(() => window.usb.requests.some((r) => r.type === 'telemetry/get'))
+  assert.equal(await page.isDisabled('#cydFx'), true)
+  assert.equal(await page.isDisabled('#cydRotation'), true)
+  assert.equal(
+    await page.evaluate(() => window.usb.requests.some((r) => r.type === 'zaagdaw/appearance')),
+    false,
+  )
+  await page.click('#cydConnect')
+  await page.waitForFunction(() => window.usb.closes.length === 1)
+  console.log(
+    'R2 orientation, inversion, native colors, presets, custom gradients, persistence and R1 fallback passed',
+  )
   assert.deepEqual(errors, [])
   console.log('WebRACK v1 identity, axis echo, closed-panel telemetry, four saved lanes and one undo passed')
 } finally {
