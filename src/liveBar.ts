@@ -23,6 +23,7 @@ export function liveBar() {
   </div>
   <span data-live-status>Play A–K or connect a MIDI keyboard</span>
   <div class="live-group">${btn('cyd', 'XY / USB', 'Activity', '', 'Open the XY pad or connect an ESP32 touchscreen')}
+  ${btn('motion', 'Motion', 'Waypoints', '', 'Play and draw with an ESP32-S3-Matrix over USB')}
   ${btn('livePanic', 'Panic', undefined, '', 'Release held notes and stop playback')}</div>
   </section>`
 }

@@ -1,3 +1,4 @@
+import { gyre } from './gyre.ts'
 import { create, patterns, type Score } from './score.ts'
 import { soloVoice, splitVoice } from './voicePresets.ts'
 
@@ -13,6 +14,7 @@ for (const index of [6, 7]) {
   }
 }
 
+demos.set('Gyre', gyre)
 export const demoNames = [...demos.keys()]
 export function demo(name: string) {
   const factory = demos.get(name)

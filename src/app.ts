@@ -1,4 +1,5 @@
 import { installLaneSizing } from './laneSize.ts'
+import { mountMotion } from './motionPanel.ts'
 import { mountCyd } from './cyd.ts'
 import { controlKey, mountPerformance } from './liveDesk.ts'
 import { drawSpan } from './sweep.ts'
@@ -284,6 +285,7 @@ function apply(next: Score, prev: Score = s, reset = false) {
   validate(next)
   remember(prev)
   if (reset) {
+    motion.disarm()
     clear()
     ui.i = 0
     ui.range = 'scene'
@@ -725,6 +727,13 @@ function command(cmd: string) {
     paint()
     monitor()
   }
+  if (
+    ['livePanic', 'stop', 'a', 'capture', 'chain', 'open', 'cyd', 'save', 'export', 'undo', 'redo'].includes(
+      op,
+    ) ||
+    (op === 'live' && live.active)
+  )
+    motion.disarm()
   if (op.startsWith('live') || op === 'octave') return live.command(op, idx)
   if (
     live.dirty &&
@@ -750,6 +759,10 @@ function command(cmd: string) {
     live.finish()
   if (live.active && ['a', 'capture', 'chain', 'open'].includes(op)) live.disable()
   switch (op) {
+    case 'motion':
+      motion.open()
+      live.renderUI()
+      break
     case 'cyd':
       cyd.open()
       live.renderUI()
@@ -1477,7 +1490,14 @@ document.addEventListener('pointerdown', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   const el = e.target as HTMLElement
-  if (el.matches('input,select,textarea') || modal.open || arrange.el.open || midi.el.open || cyd.el.open)
+  if (
+    el.matches('input,select,textarea') ||
+    modal.open ||
+    arrange.el.open ||
+    midi.el.open ||
+    cyd.el.open ||
+    motion.el.open
+  )
     return
   const key = e.key.toLowerCase()
   if (el.dataset.point && ['arrowup', 'arrowdown'].includes(key)) {
@@ -1586,7 +1606,7 @@ const live = mountPerformance({
   update: liveInput,
   savePins: () => cache('pinned', ui.pinned),
   stop: () => command('stop'),
-  blocked: () => busy() || cyd.el.open || midi.el.open,
+  blocked: () => busy() || cyd.el.open || midi.el.open || motion.el.open,
   commit: (previous, render) => {
     validate(s)
     remember(previous)
@@ -1607,7 +1627,7 @@ const midi = mountMidi({
   liveWake: () => void live.wake(),
   liveCC: (k, v) => live.control(k, v, 'cc'),
 })
-const cyd = mountCyd({
+const padControls: Parameters<typeof mountCyd>[0] = {
   blocked: busy,
   lane: () => activeInk(ui.page === 'drive' ? 'drive' : 'voice'),
   traceStart: () => {
@@ -1646,6 +1666,28 @@ const cyd = mountCyd({
         if (phase === 'end') live.release(k)
         else live.control(k, v, 'xy')
       }
+  },
+}
+const cyd = mountCyd({ ...padControls, blocked: () => busy() || motion.el.open })
+const motion = mountMotion({
+  ...padControls,
+  blocked: () => busy() || cyd.el.open || midi.el.open,
+  wake: () => void live.wake(),
+  value: (key) => live.value(key),
+  writing: () => live.writing,
+  write: (on) => {
+    if (live.writing !== on) live.command('liveWrite', 0)
+  },
+  move(values, phase) {
+    if (phase !== 'end') return padControls.move(values, phase)
+    for (const key of Object.keys(values)) if (isInkKey(key)) live.release(key, true)
+  },
+  override(key, value) {
+    if (value === undefined) live.release(key, true)
+    else live.control(key, value, 'momentary')
+  },
+  note(id, note, down, velocity) {
+    live.key(down ? { kind: 'on', id, note, velocity } : { kind: 'off', id })
   },
 })
 paint()

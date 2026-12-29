@@ -52,7 +52,7 @@ const notices =
     .join('\n\n') + '\n'
 write('THIRD_PARTY.txt', notices)
 const html =
-  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAAGDAW 0.16 · Voice and Drive</title><style>' +
+  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAAGDAW 0.17 · Motion</title><style>' +
   font +
   text('src/style.css') +
   text('src/chain.css') +
@@ -64,6 +64,7 @@ const html =
   text('src/midi.css') +
   text('src/motion.css') +
   text('src/cyd.css') +
+  text('src/motionPanel.css') +
   text('src/performance.css') +
   '</style><body><div id="studio"></div><script>' +
   main.replace(/<\/script/gi, '<\\/script') +

@@ -123,8 +123,8 @@ export function mountPerformance(host: Host) {
         [...notes.values()].some((n) => Math.round(n) === note),
       )
     }
-    const play = document.querySelector('[data-do="livePlay"]')
-    if (play) play.textContent = player.running ? 'Pause' : 'Play'
+    for (const play of document.querySelectorAll('[data-do="livePlay"]'))
+      play.textContent = player.running ? 'Pause' : 'Play'
     redraw = 0
   }
   function patch() {
@@ -261,7 +261,7 @@ export function mountPerformance(host: Host) {
     recorder?.release(key, player.running ? position() : undefined)
     flush()
     post({ kind: 'release', key })
-    if (writing) showKnob(key, undefined)
+    if (writing || force) showKnob(key, undefined)
   }
   function showKnob(key: InkKey, value: number | undefined) {
     const path = pathFor(key)
@@ -277,11 +277,11 @@ export function mountPerformance(host: Host) {
     input.value = String(value ?? point ?? base ?? 0)
     host.update(input)
   }
-  function control(key: InkKey, u: number, origin: 'mouse' | 'cc' | 'xy') {
+  function control(key: InkKey, u: number, origin: 'mouse' | 'cc' | 'xy' | 'momentary') {
     if (!requested || !Number.isFinite(u)) return false
     u = Math.max(0, Math.min(1, u))
     const s = host.score()
-    if (writing || !shared(key)) {
+    if (writing || origin === 'momentary' || !shared(key)) {
       touches.add(key)
       post({ kind: 'touch', key, value: u })
       if (writing && recorder && player.running) {
@@ -480,6 +480,17 @@ export function mountPerformance(host: Host) {
     finish,
     release,
     control,
+    value(key: InkKey) {
+      const s = host.score()
+      if (shared(key)) {
+        const value =
+          key in auxPaths ? s.aux[auxPaths[key as keyof typeof auxPaths]] : s.voice[key as keyof typeof s.voice]
+        if (typeof value === 'number' && !writing) return normalized(key, value)
+      }
+      const t = player.running ? position() : ui.i
+      const curve = liveCurve(s, Math.floor(t), key)
+      return curve[Math.round((curve.length - 1) * (t % 1))]
+    },
     get active() {
       return requested
     },

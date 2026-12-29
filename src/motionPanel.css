@@ -1,0 +1,448 @@
+body.motion-active [data-do='motion'] {
+  color: var(--mint);
+  box-shadow: inset 0 -2px var(--mint);
+}
+body.motion-armed [data-do='motion'] {
+  background: #163831;
+  color: white;
+}
+#motionPanel {
+  width: min(890px, 96vw);
+  padding: 16px;
+  border-color: var(--line);
+  background: #101720;
+  max-height: 95dvh;
+  font-size: 12px;
+  --signal: #65edca;
+  --rise: #ffb369;
+}
+#motionPanel > * + * {
+  margin-top: 12px;
+}
+#motionPanel :is(button, select, input) {
+  font-size: 12px;
+  padding: 4px 8px;
+  min-width: 0;
+  min-height: 30px;
+}
+#motionPanel select {
+  background: #0d151f;
+  color: #e1eaf5;
+}
+#motionPanel :disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#motionPanel :is(.s3-head, .s3-row, .s3-transport, .s3-tools, .s3-presets, .s3-diagnostics, .s3-readings) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#motionPanel h2 {
+  margin-right: 8px;
+  color: #e1eaf5;
+}
+#motionPanel h2 svg {
+  color: var(--signal);
+}
+#motionIdentity {
+  font: 11px var(--mono);
+  color: var(--muted);
+  margin-right: auto;
+}
+#motionPanel :is(#motionConnect, [aria-pressed='true'], [data-do='liveHold'].on) {
+  color: var(--signal);
+  border-color: #36605a;
+  background: #16312f;
+}
+#motionPanel :is(#motionArm, #motionPen) {
+  font-weight: 700;
+  background: #35271a;
+  border-color: #926840;
+  color: var(--rise);
+}
+#motionPanel :is(#motionArm[aria-pressed='true'], #motionPen:active) {
+  background: var(--rise);
+  color: #101720;
+}
+#motionPanel .s3-head {
+  flex-wrap: wrap;
+}
+#motionPanel .s3-transport {
+  background: #172130;
+  border-radius: 8px;
+  padding: 7px;
+  flex-wrap: wrap;
+}
+#motionPanel [data-live-status] {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  margin-right: 6px;
+}
+#motionPanel [data-do='liveWrite'].on {
+  color: white;
+  border-color: #e16275;
+  background: #7b2b39;
+}
+#motionPanel [data-do='livePanic']:hover {
+  color: #ff988c;
+}
+#motionPanel .s3-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.17fr;
+  gap: 16px;
+}
+#motionPanel .s3-grid > section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 10px;
+}
+#motionPanel .s3-scope {
+  background: #151e2b;
+  border-radius: 8px;
+  padding: 10px;
+}
+#motionPanel .s3-readings {
+  font: 12px var(--mono);
+  justify-content: space-between;
+  min-height: 20px;
+  color: var(--muted);
+}
+#motionPanel .s3-readings b {
+  color: var(--signal);
+  font-weight: 500;
+}
+#motionPanel .s3-readings span:last-child b {
+  color: var(--rise);
+}
+#motionGrip {
+  font-size: 11px;
+  font-weight: 500;
+  color: #e1eaf5;
+  white-space: nowrap;
+}
+#motionScope {
+  --px: 50%;
+  --py: 50%;
+  --rx: 50%;
+  --ry: 50%;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: 1;
+  min-height: 210px;
+  border: 1px solid #354860;
+  border-radius: 8px;
+  background-color: #0a111a;
+  background-image:
+    linear-gradient(to right, #4050735c 1px, transparent 1px),
+    linear-gradient(to bottom, #4050735c 1px, transparent 1px),
+    radial-gradient(ellipse at var(--rx) var(--ry), #19403f 0, transparent 53%);
+  background-size:
+    12.5% 12.5%,
+    12.5% 12.5%,
+    100% 100%;
+}
+#motionScope.flick {
+  border-color: var(--rise);
+  box-shadow: 0 0 15px #ffb36952;
+}
+#motionScope > * {
+  position: absolute;
+  pointer-events: none;
+}
+#motionScope svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #6c829878;
+}
+#motionScope polyline {
+  stroke: #7597b9;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#motionPanel.s3-drawing #motionTrail,
+#motionScope.active polyline {
+  stroke: var(--signal);
+}
+#motionScope span {
+  font-weight: 600;
+  font-size: 13px;
+  text-shadow: 1px 1px 4px #080b13;
+}
+#motionScopeX {
+  bottom: 10px;
+  right: 12px;
+  color: var(--signal);
+}
+#motionScopeY {
+  top: 10px;
+  left: 12px;
+  color: var(--rise);
+}
+#motionScope i {
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+#motionScope .s3-sensor {
+  left: var(--rx);
+  top: var(--ry);
+  width: 23px;
+  height: 23px;
+  border: 1px solid #edf3fcbd;
+}
+#motionScope .s3-output {
+  left: var(--px);
+  top: var(--py);
+  width: 12px;
+  height: 12px;
+  border: 2px solid #edf3fc;
+  background: var(--signal);
+  box-shadow: 0 0 0 5px #65edca33;
+}
+#motionScope:not(.active) .s3-output {
+  opacity: 0.52;
+}
+#motionPanel.s3-drawing #motionScope:not(.active) .s3-output,
+#motionScope.idle .s3-sensor {
+  display: none;
+}
+#motionPanel .s3-pads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#motionPanel .s3-pads > div {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 6px;
+  padding: 6px 9px 8px;
+  border: 1px solid #344559;
+  background:
+    linear-gradient(90deg, #58ceb4 var(--level, 0%), #223145 var(--level, 0%)) left bottom/100% 3px no-repeat,
+    #0d1724;
+  border-radius: 6px;
+}
+#motionPanel .s3-pads > div.down {
+  background-color: #154237;
+  border-color: var(--signal);
+}
+#motionPanel .s3-pads b {
+  font: 11px var(--mono);
+  color: var(--muted);
+}
+#motionPanel .s3-pads span {
+  grid-column: 1;
+  color: #e1eaf5;
+  font-weight: 600;
+}
+#motionPanel .s3-pads output {
+  grid-column: 2;
+  grid-row: 1/3;
+  align-self: center;
+  font: 13px var(--mono);
+  color: var(--signal);
+}
+#motionPanel .s3-diagnostics {
+  color: var(--muted);
+  font: 11px var(--mono);
+  justify-content: space-between;
+}
+#motionPanel .s3-tools span {
+  color: var(--muted);
+  font-size: 11px;
+  margin-left: 4px;
+}
+#motionPanel .s3-row select,
+#motionPanel .s3-presets button {
+  flex: auto;
+}
+#motionPanel .s3-maps {
+  display: grid;
+  gap: 6px;
+}
+#motionPanel .s3-axis {
+  display: grid;
+  grid-template-columns: 38px minmax(70px, 1fr) 54px 29px 54px 66px;
+  gap: 5px;
+  align-items: center;
+  padding: 6px;
+  background: #172130;
+  color: var(--signal);
+  border-radius: 7px;
+}
+#motionPanel #motionAxisY {
+  color: var(--rise);
+}
+#motionPanel .s3-axis input[type='number'] {
+  width: 100%;
+  appearance: textfield;
+  text-align: center;
+  padding: 3px 1px;
+  font: 11px var(--mono);
+  color: #dae3f0;
+  background: #0a111a;
+  border: 1px solid var(--line);
+}
+#motionPanel input::-webkit-inner-spin-button {
+  appearance: none;
+}
+#motionPanel .s3-axis button {
+  padding: 0 3px;
+  color: inherit;
+  font-size: 15px;
+}
+#motionPanel .s3-axis output {
+  text-align: right;
+  font: 11px var(--mono);
+  white-space: nowrap;
+}
+#motionPanel .s3-dials {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 18px;
+  padding: 10px 11px;
+  border-radius: 7px;
+  background: #172130;
+}
+#motionPanel .s3-dials label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink);
+}
+#motionPanel .s3-dials output,
+#motionCursor {
+  font: 11px var(--mono);
+  color: var(--rise);
+}
+#motionPanel input[type='range'] {
+  grid-column: 1/-1;
+  margin: 0;
+  padding: 0;
+  min-height: 16px;
+  height: 16px;
+}
+#motionPanel .s3-actions {
+  display: grid;
+  gap: 5px;
+}
+#motionPanel .s3-action {
+  display: grid;
+  grid-template-columns: 42px minmax(110px, 1fr) minmax(110px, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+#motionPanel .s3-action span {
+  font-size: 11px;
+  color: var(--muted);
+}
+#motionPanel .s3-sketch {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 7px;
+  background: #172130;
+}
+#motionPen {
+  user-select: none;
+  touch-action: none;
+}
+#motionPanel p {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #aebdd0;
+}
+#motionPanel #motionStatus {
+  color: var(--signal);
+}
+@media (max-width: 850px) {
+  #motionPanel {
+    padding: 11px;
+  }
+  #motionPanel .s3-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(380px, 1.18fr);
+    gap: 10px;
+  }
+  #motionPanel .s3-axis {
+    grid-template-columns: 30px minmax(70px, 1fr) 46px 26px 46px 61px;
+    gap: 4px;
+  }
+}
+@media (max-width: 760px) {
+  #motionPanel {
+    width: min(530px, 96vw);
+  }
+  #motionPanel .s3-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #motionPanel .s3-scope {
+    gap: 7px;
+  }
+  #motionScope {
+    min-height: 180px;
+  }
+  #motionIdentity {
+    display: none;
+  }
+  #motionTitle {
+    margin-right: auto;
+  }
+  #motionPanel .s3-transport [data-live-status] {
+    order: 4;
+    flex-basis: 100%;
+  }
+  #motionPanel .s3-transport [data-do='livePanic'] {
+    margin-left: auto;
+  }
+  #motionPanel .s3-row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 435px) {
+  #motionPanel .s3-axis {
+    grid-template-columns: 34px 1fr 32px 1fr 64px;
+    gap: 3px;
+  }
+  #motionPanel .s3-axis select {
+    grid-column: 2/5;
+    grid-row: 1;
+  }
+  #motionPanel .s3-axis output {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  #motionPanel .s3-axis input:first-of-type {
+    grid-column: 2;
+  }
+  #motionPanel .s3-presets {
+    flex-wrap: wrap;
+  }
+  #motionPanel :is(button, select) {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  #motionPanel .s3-head h2 {
+    font-size: 14px;
+    gap: 4px;
+    margin-right: auto;
+  }
+  #motionPanel .s3-dials {
+    padding: 8px;
+    gap: 8px;
+    font-size: 11px;
+  }
+  #motionPanel .s3-readings {
+    font-size: 11px;
+  }
+  #motionPanel .s3-diagnostics {
+    font-size: 10px;
+  }
+}

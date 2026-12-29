@@ -6,6 +6,14 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 [Playing guide](docs/WORKBENCH.md) · [Listening decisions](docs/RESULTS.md) · [Voice and distortion measurements](docs/VOICE.md)
 
+## S3 Motion · 0.17
+
+Choose **Gyre** in the scene list and press Space. The answers at **0:04.8** and **0:14.4** turn a pair of programmed tilt arcs into editable Split and Grain envelopes. Try another response over the first four bars. The [editable project](examples/Gyre.zaag.json) plays without a controller.
+
+With the [S3 Motion firmware](firmware/S3Motion) on a Waveshare ESP32-S3-Matrix, open **Motion → Connect S3**. Rest the board for a second with the gold contacts clear. Once the neutral counter reads 32, choose **Rubber Choir**, press **Arm motion** and click **Write**. Hold the left contact group as you tilt. Release it to reposition your wrist. Stop and zoom into either lane to edit the take.
+
+[Motion performance guide](docs/MOTION.md) covers the two-axis mappings, clutch, touch notes, effects, wrist accents, drawing and recovery. The original [XY / USB pad](docs/CYD.md) still handles both CYD modes.
+
 ## Live instrument · 0.16
 
 Open **Rubber Choir** and click **Hold note**. Move **Split** and **Grain** while the note rings. Click **Hold note** again to release it. With **Live** on, play the keyboard strip or use the keys from A to K. For a hardware keyboard, open **MIDI → Connect devices**, choose your input and select **Keys**.
@@ -181,6 +189,7 @@ npm run ui:studio
 npm run ui:automation
 npm run ui:live
 npm run ui:cyd
+npm run ui:motion
 npm run ui:compare
 npm run ui:performance
 npm run ui:stereo
