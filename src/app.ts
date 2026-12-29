@@ -8,7 +8,7 @@ import { midiFile } from './midiFile.ts'
 import { mountMidi } from './midi.ts'
 import { installInk, selectInk, inkPlayhead, activeInk } from './inkEditor.ts'
 import { installPalette } from './palette.ts'
-import type { InkKey } from './lanes.ts'
+import { inkPoints, inkBase, type InkKey } from './lanes.ts'
 import { drawBind, putPoint, removePoint } from './bindEditor.ts'
 import { neutralGesture } from './gesture.ts'
 import { applyPatch } from './stress.ts'
@@ -204,7 +204,7 @@ function refresh() {
   solo.hidden = ui.monitor === 'mix'
   solo.textContent = 'Solo · ' + (titles[ui.monitor] || ui.monitor) + ' ×'
   const meter = ui.alt && a ? a.metrics : metrics
-  by('loud').textContent = meter ? meter.lufs.toFixed(1) + ' LUFS' : '— LUFS'
+  by('loud').textContent = live.enabled && !ui.alt ? 'LIVE' : meter ? meter.lufs.toFixed(1) + ' LUFS' : '— LUFS'
   const p = document.querySelector('[data-do="play"]')!
   p.innerHTML = icon(player.running ? 'Pause' : 'Play', 19)
   p.classList.toggle('playing', player.running)
@@ -1291,7 +1291,12 @@ document.addEventListener('change', (e) => {
       tell(name + ' · Backing levels and sidechains updated')
     }
     const path = el.dataset.key
-    const key = path && controlKey(path)
+    const key = path && controlKey(path, live.writing)
+    if (key === 'pulseRatio' && live.active && el.type === 'select-one') {
+      live.control(key, (+el.value - 0.5) / 2.5, 'mouse')
+      live.release(key)
+      return
+    }
     if (key && live.active && el.type === 'range') {
       if (!sliding.delete(el)) live.control(key, (+el.value - +el.min) / (+el.max - +el.min), 'mouse')
       live.release(key)
@@ -1327,7 +1332,7 @@ document.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement
   if (el.type === 'range') {
     liveInput(el)
-    const key = controlKey(el.dataset.key ?? '')
+    const key = controlKey(el.dataset.key ?? '', live.writing)
     if (key && live.active) {
       sliding.add(el)
       live.control(key, (+el.value - +el.min) / (+el.max - +el.min), 'mouse')
@@ -1428,7 +1433,7 @@ document.addEventListener('pointerdown', (e) => {
   const dial = target.closest<HTMLInputElement>('.dial input')
   const point = target.closest<HTMLElement>('.handle')
   if (!dial && !point) return
-  const performanceKey = dial && live.active ? controlKey(dial.dataset.key!) : undefined
+  const performanceKey = dial && live.active ? controlKey(dial.dataset.key!, live.writing) : undefined
   if (!performanceKey && live.dirty) live.finish(false)
   e.preventDefault()
   const prev = structuredClone(s)
@@ -1532,7 +1537,7 @@ document.addEventListener('keydown', (e) => {
 })
 window.addEventListener('resize', visual)
 window.addEventListener('pagehide', () => {
-  if (live.dirty) cache('last', s)
+  if (live.dirty || pending) cache('last', s)
   else if (committed) cache('last', committed)
 })
 const tools = {
@@ -1588,7 +1593,6 @@ const live = mountPerformance({
     s.revision++
     cache('last', s)
     if (render) {
-      live.patch()
       paint()
       queue()
     }
@@ -1605,6 +1609,35 @@ const midi = mountMidi({
 })
 const cyd = mountCyd({
   blocked: busy,
+  lane: () => activeInk(ui.page === 'drive' ? 'drive' : 'voice'),
+  traceStart: () => {
+    if (live.dirty) live.finish()
+  },
+  traceState: (key) => {
+    const h = s.hits[ui.i]
+    const lane = h.lanes?.[key]
+    let head = ui.i
+    while (head > 0 && s.hits[head].action === 'hold') head--
+    const origin = s.hits[head]
+    const reason = h.locked
+      ? 'Locked beat'
+      : origin.source === 'sample'
+        ? 'Sample'
+        : !origin.velocity || ['rest', 'hold'].includes(origin.action)
+          ? 'Silent beat'
+          : undefined
+    return { beat: ui.i, points: inkPoints(lane?.points ?? inkBase(s, ui.i, key), !!lane), reason }
+  },
+  traceCommit: (key, beat, points) => {
+    if (ui.i !== beat || s.hits[beat].locked) return
+    ui.page = inkPage(key)
+    selectInk(key)
+    edit((q) => {
+      const target = q.hits[beat],
+        fade = target.lanes?.[key]?.fade ?? 0
+      ;(target.lanes ??= {})[key] = { points, fade }
+    })
+  },
   wake: () => void live.wake(),
   move: (values, phase) => {
     if (!live.active && phase !== 'end') void live.wake()

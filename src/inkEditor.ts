@@ -397,6 +397,27 @@ export function inkEditor(s: Score, i: number, page: Page, pinned: InkKey[] = []
   </section>`
 }
 
+// Update only the curve and readouts during a pass. Replacing the rack
+// here would lose pointer capture on a dial that's still being played.
+export function showWrittenCurve(s: Score, i: number, key: InkKey) {
+  const el = document.querySelector<HTMLElement>(
+    '.ink-editor[data-ink-index="' + i + '"][data-ink-key="' + key + '"]',
+  )
+  if (!el) return
+  const v = state(s, i, key)
+  if (!v.drawn) return
+  el.querySelector<HTMLElement>('[data-ink-curve]')!.innerHTML = chart(v, v.lane)
+  for (const input of el.querySelectorAll<HTMLInputElement>('[data-ink-end]')) {
+    if (input !== document.activeElement)
+      input.value = String(
+        numeric(key, input.dataset.inkEnd === '0' ? v.lane.points[0] : v.lane.points.at(-1)!),
+      )
+  }
+  const chip = el.querySelector<HTMLElement>('.ink-chip')!
+  chip.classList.add('ink-local')
+  chip.textContent = 'Recording'
+}
+
 export function inkPlayhead(beat: number) {
   const el = document.getElementById('inkPlayhead')
   if (!el) return

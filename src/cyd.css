@@ -38,6 +38,43 @@ body.cyd-active [data-do='cyd'] {
   background: #16312f;
   border-color: #305955;
 }
+#cydPanel .cyd-use {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#cydPanel .cyd-use button[aria-pressed='true'] {
+  color: var(--mint);
+  background: #153431;
+  border-color: #3b6c5b;
+}
+#cydPanel .cyd-use output {
+  color: var(--accent);
+  font: 11px var(--mono);
+}
+#cydPanel:not(.cyd-draw) :is(#cydLane, #cydCursor, #cydDrawHint),
+#cydPanel.cyd-draw
+  :is(
+    .cyd-mapping,
+    .cyd-presets,
+    #cydXYHint,
+    .cyd-transport [data-do='liveWrite'],
+    .cyd-transport [data-do='liveHold']
+  ) {
+  display: none;
+}
+#cydPanel.cyd-draw #cydPad {
+  height: clamp(185px, 42vh, 400px);
+}
+#cydPanel.cyd-draw #cydPad svg {
+  stroke: var(--mint);
+  opacity: 1;
+}
+#cydPanel #cydPad.protected {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 #cydPanel .cyd-transport {
   flex-wrap: wrap;
   padding: 8px;
@@ -237,6 +274,43 @@ body.cyd-active [data-do='cyd'] {
   }
   #cydPanel .cyd-range button {
     padding: 3px 5px;
+  }
+  #cydPanel .cyd-use {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  #cydPanel .cyd-use button[aria-pressed='true'] {
+    color: var(--mint);
+    background: #153431;
+    border-color: #3b6c5b;
+  }
+  #cydPanel .cyd-use output {
+    color: var(--accent);
+    font: 11px var(--mono);
+  }
+  #cydPanel:not(.cyd-draw) :is(#cydLane, #cydCursor, #cydDrawHint),
+  #cydPanel.cyd-draw
+    :is(
+      .cyd-mapping,
+      .cyd-presets,
+      #cydXYHint,
+      .cyd-transport [data-do='liveWrite'],
+      .cyd-transport [data-do='liveHold']
+    ) {
+    display: none;
+  }
+  #cydPanel.cyd-draw #cydPad {
+    height: clamp(185px, 42vh, 400px);
+  }
+  #cydPanel.cyd-draw #cydPad svg {
+    stroke: var(--mint);
+    opacity: 1;
+  }
+  #cydPanel #cydPad.protected {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
   #cydPanel .cyd-transport {
     padding: 6px;

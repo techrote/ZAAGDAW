@@ -5,6 +5,10 @@ import { dialRange, displayValue, groups, keys, names, type InkKey } from './par
 type Move = Partial<Record<InkKey, number>>
 type Host = {
   move(values: Move, phase: 'start' | 'move' | 'end'): void
+  lane(): InkKey
+  traceState(key: InkKey): { beat: number; points: number[]; reason?: string }
+  traceCommit(key: InkKey, beat: number, points: number[]): void
+  traceStart(): void
   blocked?(): boolean
   wake?(): void
   keys?: readonly InkKey[]
@@ -148,13 +152,19 @@ export function mountCyd(host: Host) {
         <button data-do="liveHold">Hold note</button>
         <span data-live-status></span>
       </div>
+      <div class="cyd-use"><button id="cydPlayMode" aria-pressed="true">XY control</button>
+        <button id="cydDrawMode" aria-pressed="false">Draw beat</button>
+        <select id="cydLane" aria-label="Curve to draw">${options}</select>
+        <output id="cydCursor"></output>
+      </div>
       <div class="cyd-presets">${presets.map(([name, x, y], i) => (available.includes(x) && available.includes(y) ? '<button data-cyd-preset="' + i + '">' + name + '</button>' : '')).join('')}</div>
       <div class="cyd-mapping">${axisMarkup('X')}${axisMarkup('Y')}</div>
       <div id="cydPad" tabindex="0" role="group" aria-label="XY performance pad. Drag or use arrow keys.">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline id="cydTrail" vector-effect="non-scaling-stroke"/></svg>
         <span class="cyd-y"></span><span class="cyd-x"></span><i></i>
       </div>
-      <p>Hold a note or play a phrase. Arm Write and drag to record both lanes. Set either axis to Off for one lane.</p>
+      <p id="cydDrawHint">Left to right is one beat. Height sets the value. Lift to keep the stroke. Undo in the editor.</p>
+      <p id="cydXYHint">Hold a note or play a phrase. Arm Write and drag to record both lanes. Set either axis to Off for one lane.</p>
       <div class="cyd-serial">
         <label for="cydMode">USB mode</label>
         <select id="cydMode"><option value="zxy">ZXY · Input only</option><option value="v1">WebRACK v1 · Two-way</option></select>
@@ -194,7 +204,63 @@ export function mountCyd(host: Host) {
     /* Storage is optional for a local file. */
   }
   if (axes.X.key === axes.Y.key) axes.Y.key = ''
+  const lane = get<HTMLSelectElement>('Lane')
+  let drawing = false
+  let trace: ReturnType<Host['traceState']> | undefined
+  let traceKey: InkKey = 'contour',
+    lastX = -1
   const trail = el.querySelector('polyline')!
+  function loadTrace() {
+    trace = host.traceState(traceKey)
+    lastX = -1
+    el.querySelector('.cyd-x')!.textContent = 'Beat ' + (trace.beat + 1) + ' →'
+    el.querySelector('.cyd-y')!.textContent = names[traceKey] + ' ↑'
+    get('Cursor').textContent = trace.reason ?? 'Beat ' + (trace.beat + 1)
+    pad.classList.toggle('protected', !!trace.reason)
+  }
+  function drawTrace(start: boolean) {
+    if (start) loadTrace()
+    if (!trace || trace.reason) return
+    const p = trace.points,
+      j = Math.round(point.x * (p.length - 1))
+    if (lastX >= 0 && lastX !== j) {
+      const from = p[lastX]
+      for (let k = Math.min(j, lastX); k <= Math.max(j, lastX); k++) {
+        const t = (k - lastX) / (j - lastX)
+        p[k] = clamp(from + (point.y - from) * t)
+      }
+    }
+    lastX = j
+    p[j] = point.y
+    get('Cursor').textContent =
+      Math.round(point.x * 100) + '% · ' + displayValue(traceKey, point.y) + dialRange(traceKey)[2]
+  }
+  function modeDraw(on: boolean) {
+    stop()
+    drawing = on
+    el.classList.toggle('cyd-draw', on)
+    get('PlayMode').setAttribute('aria-pressed', String(!on))
+    get('DrawMode').setAttribute('aria-pressed', String(on))
+    history.length = 0
+    if (on) {
+      host.traceStart()
+      lane.value = traceKey = host.lane()
+      loadTrace()
+      repaint()
+    } else {
+      trace = undefined
+      pad.classList.remove('protected')
+      configure(false)
+    }
+  }
+  get('DrawMode').onclick = () => modeDraw(true)
+  get('PlayMode').onclick = () => modeDraw(false)
+  lane.onchange = () => {
+    stop()
+    traceKey = lane.value as InkKey
+    loadTrace()
+    repaint()
+  }
   const history: string[] = []
   let point = { x: 0.5, y: 0.5 },
     values: Move = {},
@@ -208,7 +274,12 @@ export function mountCyd(host: Host) {
       const key = axes[a].key
       get('Value' + a).textContent = key ? displayValue(key, values[key]!) + dialRange(key)[2] : '—'
     }
-    trail.setAttribute('points', history.join(' '))
+    trail.setAttribute(
+      'points',
+      trace
+        ? trace.points.map((v, j) => (100 * j) / (trace!.points.length - 1) + ',' + 100 * (1 - v)).join(' ')
+        : history.join(' '),
+    )
     pad.classList.toggle('active', !!source)
   }
   function stop() {
@@ -217,7 +288,12 @@ export function mountCyd(host: Host) {
     pointer = -1
     window.clearTimeout(timeout)
     pad.classList.remove('active')
-    host.move(values, 'end')
+    if (drawing) {
+      if (trace && !trace.reason && lastX >= 0) {
+        host.traceCommit(traceKey, trace.beat, trace.points.slice())
+        lastX = -1
+      }
+    } else host.move(values, 'end')
   }
   function touch(next: typeof point, mode: Exclude<typeof source, ''>) {
     if (document.hidden || host.blocked?.()) {
@@ -225,7 +301,7 @@ export function mountCyd(host: Host) {
       return
     }
     if (source && source !== mode) return
-    if (!axes.X.key && !axes.Y.key) return
+    if (!drawing && !axes.X.key && !axes.Y.key) return
     const start = !source
     if (start) history.length = 0
     source = mode
@@ -236,8 +312,9 @@ export function mountCyd(host: Host) {
       history.push(pos)
       if (history.length > 52) history.shift()
     }
+    if (drawing) drawTrace(start)
     if (el.open) repaint()
-    host.move(values, start ? 'start' : 'move')
+    if (!drawing) host.move(values, start ? 'start' : 'move')
     if (mode === 'usb') {
       // A healthy device sends held-touch heartbeats. End a lost gesture
       // even if the MCU resets and no longer sends the release.
@@ -320,7 +397,7 @@ export function mountCyd(host: Host) {
   pad.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0 || source) return
     e.preventDefault()
-    host.wake?.()
+    if (!drawing) host.wake?.()
     pad.focus({ preventScroll: true })
     pad.setPointerCapture(e.pointerId)
     pointer = e.pointerId
@@ -342,7 +419,7 @@ export function mountCyd(host: Host) {
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
     e.preventDefault()
     e.stopPropagation()
-    if (!e.repeat) host.wake?.()
+    if (!e.repeat && !drawing) host.wake?.()
     const d = e.shiftKey ? 0.01 : 0.04
     touch(
       {
@@ -409,7 +486,10 @@ export function mountCyd(host: Host) {
         },
         twoWay
           ? {
-              labels: () => [axes.X.key ? names[axes.X.key] : 'Off', axes.Y.key ? names[axes.Y.key] : 'Off'],
+              labels: () =>
+                drawing
+                  ? ['Beat time', names[traceKey]]
+                  : [axes.X.key ? names[axes.X.key] : 'Off', axes.Y.key ? names[axes.Y.key] : 'Off'],
               ready: () => {
                 if (!task.signal.aborted) message('WebRACK v1 · Axis names linked. Touch the CYD to play.')
               },
@@ -439,6 +519,7 @@ export function mountCyd(host: Host) {
   }
   get('Done').onclick = () => el.close()
   el.onclose = () => {
+    if (drawing) modeDraw(false)
     if (source !== 'usb') stop()
   }
   window.addEventListener('pagehide', () => {

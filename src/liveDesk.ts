@@ -1,9 +1,10 @@
+import { depthAt } from './automation.ts'
 import { solve } from './harmony.ts'
 import { keyAt } from './liveBar.ts'
 import { livePlan, liveBacking, liveCurve, type LiveMessage } from './livePlan.ts'
 import { LiveWrite } from './liveWrite.ts'
 import { automationStrip, motionPath } from './studio.ts'
-import { activeInk } from './inkEditor.ts'
+import { activeInk, showWrittenCurve } from './inkEditor.ts'
 import {
   groups,
   isInkKey,
@@ -36,8 +37,10 @@ type Host = {
   stop(): void
 }
 const auxPaths = { chorus: 'chorus', chorusRate: 'rate', harmoniser: 'harmony' } as const
-export function controlKey(path: string) {
-  if (path === 'node') return 'bind'
+export function controlKey(path: string, writing = false) {
+  // The point editor belongs to the whole-scene Bind curve. Only Write
+  // redirects it into per-beat automation. Leave the shared Bind knob alone.
+  if (path === 'node') return writing ? 'bind' : undefined
   if (path.startsWith('voice.') && isInkKey(path.slice(6))) return path.slice(6) as InkKey
   for (const key of Object.keys(auxPaths) as (keyof typeof auxPaths)[])
     if (path === 'aux.' + auxPaths[key]) return key
@@ -77,7 +80,7 @@ export function mountPerformance(host: Host) {
     peak = 0
   let detail = '',
     pass = 0,
-    status = ''
+    redraw = 0
   const notes = new Map<number, number>()
   const timers = new Map<InkKey, number>()
   const touches = new Set<InkKey>()
@@ -106,7 +109,7 @@ export function mountPerformance(host: Host) {
     if (text) text.textContent = label(base)
     const last = [...notes.values()].at(-1)
     const desc = !requested
-      ? 'Play A–K or connect MIDI'
+      ? 'Enable Live for A–K or connect MIDI'
       : !enabled
         ? 'Opening audio…'
         : writing
@@ -122,7 +125,7 @@ export function mountPerformance(host: Host) {
     }
     const play = document.querySelector('[data-do="livePlay"]')
     if (play) play.textContent = player.running ? 'Pause' : 'Play'
-    status = desc
+    redraw = 0
   }
   function patch() {
     if (!node) return
@@ -224,6 +227,7 @@ export function mountPerformance(host: Host) {
     for (const [i, keys] of dirty)
       for (const key of keys) {
         post({ kind: 'curve', key, i, curve: liveCurve(s, i, key) })
+        if (i === ui.i) showWrittenCurve(s, i, key)
         const cell = document.querySelector<HTMLElement>(
           '[data-motion="' + key + '"] [data-motion-at="' + i + '"]',
         )
@@ -240,13 +244,13 @@ export function mountPerformance(host: Host) {
       0,
       Math.min(host.score().hits.length - 1e-8, (player.position * host.score().bpm) / (60 * host.score().sr)),
     )
-  function tick() {
+  function tick(display = true) {
     if (!writing || !recorder || !player.running) return
     const t = position()
     if (t < lastBeat - 1e-6) recorder.wrap(clockEnd, clockStart)
     lastBeat = t
     recorder.advance(t)
-    flush()
+    if (display) flush()
   }
   function release(key: InkKey, force = false) {
     clearTimeout(timers.get(key))
@@ -261,12 +265,16 @@ export function mountPerformance(host: Host) {
   }
   function showKnob(key: InkKey, value: number | undefined) {
     const path = pathFor(key)
-    const input = document.querySelector<HTMLInputElement>('input[type=range][data-key="' + path + '"]')
+    const input = document.querySelector<HTMLInputElement>(
+      'input[type=range][data-key="' + path + '"]' + (key === 'bind' ? ',input[data-key="voice.bind"]' : ''),
+    )
     if (!input) return
     const s = host.score()
     const base =
       key in auxPaths ? s.aux[auxPaths[key as keyof typeof auxPaths]] : s.voice[key as keyof typeof s.voice]
-    input.value = String(value ?? base ?? 0)
+    if (input.dataset.key === 'node' && !writing) return
+    const point = input.dataset.key === 'node' && s.bind ? depthAt(s.bind, ui.i) : undefined
+    input.value = String(value ?? point ?? base ?? 0)
     host.update(input)
   }
   function control(key: InkKey, u: number, origin: 'mouse' | 'cc' | 'xy') {
@@ -277,7 +285,7 @@ export function mountPerformance(host: Host) {
       touches.add(key)
       post({ kind: 'touch', key, value: u })
       if (writing && recorder && player.running) {
-        tick()
+        tick(false)
         recorder.write(key, position(), u)
         pin(key)
       }
@@ -299,7 +307,7 @@ export function mountPerformance(host: Host) {
       post({ kind: 'shared', key, value: normalized(key, value) })
     }
     detail = names[key] + ' ' + displayValue(key, u) + dialRange(key)[2]
-    renderUI()
+    if (!redraw) redraw = requestAnimationFrame(renderUI)
     return true
   }
   function finish(render = true, finalBeat?: number) {
@@ -329,6 +337,11 @@ export function mountPerformance(host: Host) {
       return
     }
     if (prev) finish()
+    if (ui.monitor !== 'mix' || ui.alt) {
+      ui.monitor = 'mix'
+      ui.alt = false
+      host.monitor()
+    }
     const id = ++pass
     writing = true
     const score = host.score()
@@ -485,18 +498,13 @@ export function mountPerformance(host: Host) {
     get peak() {
       return performance.now() - meterAt < 150 ? peak : 0
     },
-    get status() {
-      return status
-    },
-    get backing() {
-      return (s: Score, r: Render) => {
-        let x = backing.get(r)
-        if (!x) {
-          x = liveBacking(s, r)
-          backing.set(r, x)
-        }
-        return x
+    backing(s: Score, r: Render) {
+      let x = backing.get(r)
+      if (!x) {
+        x = liveBacking(s, r)
+        backing.set(r, x)
       }
+      return x
     },
   }
 }

@@ -6,6 +6,18 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 [Playing guide](docs/WORKBENCH.md) · [Listening decisions](docs/RESULTS.md) · [Voice and distortion measurements](docs/VOICE.md)
 
+## Live instrument · 0.16
+
+Open **Rubber Choir** and click **Hold note**. Move **Split** and **Grain** while the note rings. Click **Hold note** again to release it. With **Live** on, play the keyboard strip or use the keys from A to K. For a hardware keyboard, open **MIDI → Connect devices**, choose your input and select **Keys**.
+
+1. Choose **Touch** and click **Write**. The sequence starts if it was stopped.
+2. Turn a Voice or Drive knob, move a learned MIDI controller or drag **XY / USB → Krach roll**. Watch the lanes appear below the sounding beats. **Touch** gives control back on release. **Latch** keeps writing the last value.
+3. Click **Write** again or stop playback. One Undo removes the pass. Switch **Live** off to hear the full render before export.
+
+**XY / USB → Draw beat** also lets you sketch one envelope at your own pace, even with playback stopped. Use the screen or an [ESP32-CYD over USB](docs/CYD.md).
+
+[Live playing and recording](docs/WORKBENCH.md#play-and-record-live) covers the monitor and recording limits. Live previews the lead over the last rendered backing. The full export can sound different. Write saves control movements into the score. Played MIDI notes are for audition.
+
 ## Voice, Drive and MIDI · 0.15
 
 Open **Rubber Choir**, select a sounding beat and try **Palette → Zaag arc**. Click **Pin drawn** to see Tilt, Split and Pitch together under every four-bar row. Play the phrase and change the top while the low note holds.
@@ -167,6 +179,8 @@ npm run build
 npm run ui:test
 npm run ui:studio
 npm run ui:automation
+npm run ui:live
+npm run ui:cyd
 npm run ui:compare
 npm run ui:performance
 npm run ui:stereo

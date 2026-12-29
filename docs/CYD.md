@@ -1,8 +1,16 @@
 # XY pad and the ESP32 CYD
 
-Open **XY pad** in the offline editor. Start with **Saw** for Tilt and Grain or **Krach roll** for Rate and Flutter. Hold a note or start playback. Arm **Write** during playback and drag the pad to record both controls into the automation lanes. The mouse, touchscreen, keyboard arrows and optional USB controller use the same mappings. Shift makes finer keyboard adjustments.
+Open **XY / USB** in the offline editor. Start with **Saw** for Tilt and Grain or **Krach roll** for Rate and Flutter. Hold a note or start playback. Arm **Write** during playback and drag the pad to record both controls into the automation lanes. The mouse, touchscreen, keyboard arrows and optional USB controller use the same mappings. Shift makes finer keyboard adjustments.
 
 Each axis accepts a parameter and two limits in that parameter’s units. X travels left to right. Y travels bottom to top. Click ⇄ to reverse an axis or choose **Off** to move just one parameter. Changing to a parameter already in use swaps the axes. The browser remembers the mappings when local storage is available. Only recorded movements travel with the score.
+
+## Draw a beat
+
+Select a sounding synth beat in the sequence, then choose **XY / USB → Draw beat**. The active lane opens first. Choose another from the list if needed. Move horizontally through one beat and vertically through the parameter range. You can do this with the transport stopped, or draw while the phrase loops.
+
+Lift to commit one stroke. The existing handover time stays in place. Close the pad to see the result in the main envelope editor or use Undo. Closing returns the USB controller to **XY control**, so you can keep performing without drawing over the selected beat.
+
+![A two-peak Split curve drawn on the first beat in Rubber Choir](pad-draw.png)
 
 ## Pick a USB mode
 

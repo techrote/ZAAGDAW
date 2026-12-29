@@ -23,7 +23,8 @@
     "ui:stereo": "node test/width-browser.mjs && node test/pitch-browser.mjs",
     "ui:performance": "node test/crosscurrent-browser.mjs && node test/takes-browser.mjs",
     "ui:automation": "node test/automation-browser.mjs",
-    "ui:live": "node test/live-browser.mjs"
+    "ui:live": "node test/live-browser.mjs",
+    "ui:cyd": "node test/cyd-browser.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/space-grotesk": "^6.0.1",

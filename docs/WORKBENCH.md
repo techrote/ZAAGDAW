@@ -89,6 +89,20 @@ The single sample slot accepts browser-decodable audio up to five seconds and 15
 
 **Swerve** controls the window and its landing. Pin any steps to protect. An edit replaces the action, pitch bend and curve of unlocked beats inside that window. It keeps sources, levels and offsets. Approach and Detour need four free beats. Scatter needs three. Move surprise changes the position seed, Change surprise changes the content seed, and the quick Swerve button changes both. A random draw can repeat. Slow accents have their own period and phase. Flutter follows the beat.
 
+## Play and record live
+
+Click **Live** to switch the scene lead to a real-time synth. The keyboard strip plays the shared Voice patch, with up to six simultaneous notes. Use A S D F G H J K for the white keys and W E T Y U for the sharps. Change octave with the arrows beside the note name. **Hold note** sustains the selected bar’s bass note so both hands are free. **Panic** releases notes and stops the scene.
+
+**With Write off**, move a shared Voice, Drive or Upper FX control to change the patch. A local beat curve still takes precedence during playback. Lead gestures such as Pitch and Articulation can be auditioned temporarily. Use **Write** to keep those moves. For a single precise edit, [draw a beat on the pad](CYD.md#draw-a-beat).
+
+**With Write on**, playback starts or continues from the playhead. A knob, learned CC or pad writes into the beats you hear. Each lane appears under the sequence. The shared patch stays intact. Sounding synth beats and their held tails accept movement. Locked beats, rests and sample hits are skipped.
+
+- **Touch** writes while you move a control. Release it to return to the underlying curve. A MIDI knob is released after 210 ms without a message.
+- **Latch** holds the last value and continues writing until you finish. On a looping section it can overwrite earlier moves on the next lap.
+- Click **Write** again or stop playback to finish. A pass is a single undo step. **Save** the project to keep the editable curves. Played notes, pedal and pitch bend are live performance inputs. Write captures parameter automation only.
+
+The monitor uses the browser audio clock for the sequenced lead and the last rendered backing for the supporting parts. Distortion, overlaps, envelopes and effects can differ in this preview. Switch **Live** off and wait for **Ready** to judge the full render. WAV and stem exports use that full engine. Chain and comparison playback use their own renders.
+
 ## MIDI and backing parts
 
 Open **Support** to solo or edit the Reply, Chord bed, Sub and Tick or hats. Under **Stem WAV**, each download starts at scene frame zero. It includes the sidechains and precedes its mixer fader. Use **Chords** to change the notes, **Call & response** to place or change the answering sound and **Sidechain** to control how far it ducks. **Export → Stem pack** includes the pre-duck taps.
@@ -97,7 +111,8 @@ Open **Support** to solo or edit the Reply, Chord bed, Sub and Tick or hats. Und
 
 For live ports, open **MIDI → Connect devices** in a browser with Web MIDI and allow access. Everything else works without that permission.
 
-- Select an input. Notes 36–51 play the sixteen beats in the selected row. While playing, a pad cues the beat. Choose a shared parameter, press **Learn CC** and turn the hardware control. The next movements edit that parameter. Mappings last until the page closes. Changes use the normal render queue and playback handover.
+- Select an input. **Keys** plays the live instrument with velocity, sustain pedal and a two-semitone pitch bend in either direction. **Pads** uses notes 36–51 to audition or cue the sixteen beats of the selected row. **CC only** ignores notes and pitch bend. Keys and CC only activate Live when you select the input.
+- Choose a parameter, press **Learn CC** and move the hardware control. Further movements control that parameter. The mod wheel controls Tilt until a learned route replaces the default. Mappings last until the page closes. Enable **Write** to record a pass.
 - Choose an output, one note part and a channel. Select an envelope to send it as a controller, or choose **Off** for notes to send just the curve. Avoid routing an output back to the same input.
 - The ports stay armed when the dialog closes. Output follows the visible scene editor’s playhead at browser frame rate. The separate Chain player, MIDI timing clock and OSC are outside this connection. Use **Silence channel & disconnect output** to stop a stuck note or **Disconnect** to release both ports.
 

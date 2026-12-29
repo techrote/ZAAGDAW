@@ -331,7 +331,7 @@ export function mountMidi(host: Host) {
   }
   const wake = () => {
     hint()
-    if (source && inputMode.value === 'keys') host.liveWake()
+    if (source && inputMode.value !== 'pads') host.liveWake()
   }
   const pending = new Map<VoiceKey, number>()
   const cancel = () => {
