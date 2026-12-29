@@ -126,6 +126,7 @@ try {
   await click('midi')
   assert.equal(await p.evaluate(() => window.connected), 0)
   await p.click('#midiConnect')
+  await p.selectOption('#midiInputMode', 'pads')
   await p.selectOption('#midiInput', 'in')
   await p.selectOption('#midiOutput', 'out')
   await p.selectOption('#midiTarget', 'tilt')

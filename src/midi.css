@@ -132,8 +132,21 @@ body.midi-active .module-bar .jumps .midi-open {
   font: 11px var(--mono);
   color: var(--mint);
 }
-#midiIn input[type='checkbox'] {
-  accent-color: var(--mint);
+#midiPanel #midiInputMode {
+  color: var(--mint);
+  border-color: #305955;
+}
+#midiPanel #midiKeysOff {
+  color: #ffd9ae;
+  background: #2d241f;
+  border-color: #6a5141;
+}
+#midiPanel #midiKeysOff:enabled:hover {
+  background: #473126;
+}
+#midiPanel #midiHint {
+  margin: -4px 0 1px;
+  color: #b8c9dc;
 }
 @media (max-width: 635px) {
   .midi-patch {

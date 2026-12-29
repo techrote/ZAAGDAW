@@ -8,6 +8,10 @@ import type { Score } from './score.ts'
 type VoiceKey = Extract<keyof Score['voice'], InkKey> | (typeof groups)['Upper FX'][number]
 const auxPath = { chorus: 'chorus', chorusRate: 'rate', harmoniser: 'harmony' } as const
 type Mode = 'bass' | 'chords' | 'hits' | 'reply'
+export type MidiKeyEvent =
+  | { kind: 'on'; note: number; id: number; velocity: number }
+  | { kind: 'off'; id: number }
+  | { kind: 'bend'; value: number }
 type Note = { start: number; end: number; key: number; velocity: number }
 type Route = { channel: number; mode: Mode | 'off'; lane?: InkKey; cc: number }
 type Host = {
@@ -19,6 +23,10 @@ type Host = {
   choose(i: number): void
   hear(): void
   tell(msg: unknown): void
+  liveKeys(event: MidiKeyEvent): void
+  livePanic(): void
+  liveWake(): void
+  liveCC(key: InkKey, normalized: number): boolean
 }
 
 // Convert the score once, in beats. Keep full doubles on the bass track,
@@ -159,12 +167,76 @@ export function midiMessage(bytes: Uint8Array | null, selection: number) {
     return { type: 'beat', index: (selection & ~15) + a - 36 } as const
 }
 
-const byGroup = (input: boolean) =>
+// Match overlapping presses and deferred releases per channel and pitch.
+// The worklet has a single pitch wheel, so bend affects all played notes.
+export class MidiKeyboard {
+  private send: (event: MidiKeyEvent) => void
+  private pressed = new Uint16Array(2048)
+  private sounding = new Uint8Array(2048)
+  private pedal = new Uint8Array(16)
+  constructor(send: (event: MidiKeyEvent) => void) {
+    this.send = send
+  }
+  reset() {
+    this.pressed.fill(0)
+    this.sounding.fill(0)
+    this.pedal.fill(0)
+  }
+  private off(id: number) {
+    if (!this.sounding[id]) return
+    this.sounding[id] = 0
+    this.send({ kind: 'off', id })
+  }
+  receive(data: Uint8Array | null, blocked = false) {
+    if (data?.length !== 3 || data[1] > 127 || data[2] > 127) return false
+    const [status, a, b] = data
+    const kind = status & 240
+    const channel = status & 15
+    const id = channel * 128 + a
+    if (kind === 144 && b) {
+      if (!blocked) {
+        // A new strike replaces the sounding instance even with the pedal
+        // held. An older note-off must not cut this replacement short.
+        this.off(id)
+        this.pressed[id] = Math.min(65535, this.pressed[id] + 1)
+        this.sounding[id] = 1
+        this.send({ kind: 'on', note: a, velocity: b, id })
+      }
+    } else if (kind === 128 || kind === 144) {
+      if (this.pressed[id]) this.pressed[id]--
+      if (!this.pressed[id] && !this.pedal[channel]) this.off(id)
+    } else if (kind === 224) {
+      const wheel = (b << 7) + a - 8192
+      if (!blocked || !wheel) this.send({ kind: 'bend', value: (2 * wheel) / (wheel < 0 ? 8192 : 8191) })
+    } else if (kind === 176 && (a === 64 || a === 120 || a === 121 || a >= 123)) {
+      if (a === 64 && b >= 64) {
+        if (!blocked) this.pedal[channel] = 1
+        return true
+      }
+      this.pedal[channel] = 0
+      if (a === 121) this.send({ kind: 'bend', value: 0 })
+      for (let i = channel * 128; i < (channel + 1) * 128; i++) {
+        if (a === 120 || a >= 123) this.pressed[i] = 0
+        if (!this.pressed[i]) this.off(i)
+      }
+    } else return false
+    return true
+  }
+}
+
+export function midiTarget(routes: ReadonlyMap<number, InkKey>, id: number): InkKey | undefined {
+  const learned = routes.get(id)
+  if (learned || (id & 127) !== 1) return learned
+  for (const key of routes.values()) if (key === 'tilt') return
+  return 'tilt'
+}
+
+const sharedKey = (key: InkKey): key is VoiceKey => !(groups.Lead as readonly string[]).includes(key)
+const byGroup = () =>
   Object.entries(groups)
-    .map(([name, keys]) =>
-      input && name === 'Lead'
-        ? ''
-        : `<optgroup label="${name}">${keys.map((k) => `<option value="${k}">${names[k]}</option>`).join('')}</optgroup>`,
+    .map(
+      ([name, keys]) =>
+        `<optgroup label="${name}">${keys.map((k) => `<option value="${k}">${names[k]}</option>`).join('')}</optgroup>`,
     )
     .join('')
 
@@ -182,15 +254,18 @@ export function mountMidi(host: Host) {
     <fieldset id="midiIn" disabled>
       <legend>Input</legend>
       <label>Controller<select id="midiInput"><option value="">Off</option></select></label>
-      <label class="row"><input type="checkbox" id="midiPads" checked> Play beats with notes 36–51</label>
-      <p>Tap a pad to hear one beat in the selected row. During playback it cues that beat.</p>
       <div class="midi-pair">
-        <label>Shared parameter<select id="midiTarget">${byGroup(true)}</select></label>
+        <label>Play<select id="midiInputMode"><option value="keys">Keys · live synth</option><option value="pads">Pads · beats 36–51</option><option value="cc">CC only</option></select></label>
+        <button id="midiKeysOff" disabled>Silence keys</button>
+      </div>
+      <p id="midiHint"></p>
+      <div class="midi-pair">
+        <label>Parameter<select id="midiTarget">${byGroup()}</select></label>
         <button id="midiLearn">Learn CC</button>
       </div>
       <output id="midiReceived" aria-live="polite">Choose a dial, then turn a hardware control.</output>
       <div id="midiRoutes"></div>
-      <p>Knob edits render like mouse edits. Mappings last until the page closes.</p>
+      <p>Arm automation to record controller moves. Mappings last until the page closes.</p>
     </fieldset>
     <fieldset id="midiOut" disabled>
       <legend>Output</legend>
@@ -203,7 +278,7 @@ export function mountMidi(host: Host) {
         )}</select></label>
       </div>
       <div class="midi-pair">
-        <label>Send envelope<select id="midiLane"><option value="">Off</option>${byGroup(false)}</select></label>
+        <label>Send envelope<select id="midiLane"><option value="">Off</option>${byGroup()}</select></label>
         <label>CC number<input type="number" id="midiCC" min="1" max="119" step="1" value="74"></label>
       </div>
       <p>Follows the editor playhead while this tab is visible. Keep the same virtual device out of the return path.</p>
@@ -222,7 +297,8 @@ export function mountMidi(host: Host) {
     channel = get<HTMLSelectElement>('Channel')
   const lane = get<HTMLSelectElement>('Lane'),
     cc = get<HTMLInputElement>('CC')
-  const pads = get<HTMLInputElement>('Pads')
+  const inputMode = get<HTMLSelectElement>('InputMode')
+  const keysOff = get<HTMLButtonElement>('KeysOff')
   const routes = get('Routes'),
     received = get('Received')
   const status = (msg: string) => (get('State').textContent = msg)
@@ -235,7 +311,28 @@ export function mountMidi(host: Host) {
   const markPorts = () => document.body.classList.toggle('midi-active', !!(source || sink))
   let timer = 0,
     version: Score | undefined
-  const mappings = new Map<number, VoiceKey>()
+  const mappings = new Map<number, InkKey>()
+  const keyboard = new MidiKeyboard((event) => host.liveKeys(event))
+  const silence = () => {
+    keyboard.reset()
+    if (source) host.livePanic()
+  }
+  const hint = () => {
+    const wheel = [...mappings].some(([id, key]) => (id & 127) === 1 || key === 'tilt')
+      ? 'Learned routes take priority over the default mod wheel.'
+      : 'Mod wheel controls Tilt by default.'
+    get('Hint').textContent =
+      (inputMode.value === 'keys'
+        ? 'Play with velocity, sustain and ±2 st bend. '
+        : inputMode.value === 'pads'
+          ? 'Notes 36–51 audition or cue beats in the selected row. '
+          : 'Notes and pitch bend are ignored. ') + wheel
+    keysOff.disabled = !source || inputMode.value !== 'keys'
+  }
+  const wake = () => {
+    hint()
+    if (source && inputMode.value === 'keys') host.liveWake()
+  }
   const pending = new Map<VoiceKey, number>()
   const cancel = () => {
     window.clearTimeout(timer)
@@ -279,6 +376,7 @@ export function mountMidi(host: Host) {
       : 'Choose a dial, click Learn CC and turn a control.'
   }
   const redraw = () => {
+    hint()
     routes.innerHTML = Array.from(
       mappings,
       ([id, key]) =>
@@ -287,11 +385,19 @@ export function mountMidi(host: Host) {
   }
   const describe = (id: number) => 'Ch ' + (1 + (id >> 7)) + ' · CC ' + (id % 128)
   function receive(e: MIDIMessageEvent) {
-    if (!source || host.blocked() || document.hidden) return
+    if (!source || document.hidden) return
+    const blocked = host.blocked()
+    // A dialog can open while a note is held. Keep processing releases.
+    if (inputMode.value === 'keys' && keyboard.receive(e.data, blocked)) {
+      if (el.open && !learning && e.data && (e.data[0] & 240) === 144 && e.data[2])
+        received.textContent = 'Note ' + e.data[1] + ' · velocity ' + e.data[2]
+      return
+    }
+    if (blocked) return
     const msg = midiMessage(e.data, host.index())
     if (!msg) return
     if (msg.type === 'beat') {
-      if (!learning && pads.checked && msg.index < host.score().hits.length) {
+      if (!learning && inputMode.value === 'pads' && msg.index < host.score().hits.length) {
         host.choose(msg.index)
         host.hear()
         received.textContent = 'Beat ' + (msg.index + 1)
@@ -300,7 +406,7 @@ export function mountMidi(host: Host) {
     }
     const { id, value } = msg
     if (learning) {
-      const key = target.value as VoiceKey
+      const key = target.value as InkKey
       for (const [input, mapped] of mappings) if (mapped === key) mappings.delete(input)
       mappings.set(id, key)
       cancel()
@@ -309,9 +415,17 @@ export function mountMidi(host: Host) {
       received.textContent = describe(id) + ' → ' + names[key]
       return
     }
-    const key = mappings.get(id)
+    const key = midiTarget(mappings, id)
     if (el.open) received.textContent = describe(id) + ' · ' + value + (key ? ' → ' + names[key] : '')
     if (!key) return
+    if (host.liveCC(key, value / 127)) {
+      if (timer) cancel()
+      return
+    }
+    if (!sharedKey(key)) {
+      received.textContent = 'Enable live control for ' + names[key] + '.'
+      return
+    }
     const current = host.score()
     if ((key === 'surge' || key === 'weave') && current.voice.surge === undefined) {
       received.textContent = 'Enable Continuous to control ' + names[key] + '.'
@@ -323,6 +437,7 @@ export function mountMidi(host: Host) {
     if (!timer) timer = window.setTimeout(flush, 85)
   }
   function closeInput() {
+    silence()
     cancel()
     learnMode(false)
     if (source) {
@@ -333,6 +448,7 @@ export function mountMidi(host: Host) {
     }
     input.value = ''
     learn.disabled = true
+    hint()
     markPorts()
   }
   function closeOutput(panicMode = false) {
@@ -426,6 +542,7 @@ export function mountMidi(host: Host) {
     closeInput()
     if (!port) return
     source = port
+    wake()
     markPorts()
     input.value = port.id
     learn.disabled = false
@@ -453,6 +570,13 @@ export function mountMidi(host: Host) {
     })
   }
   for (const control of [mode, channel, lane, cc]) control.onchange = resetRoute
+  keysOff.onclick = silence
+  inputMode.onchange = () => {
+    silence()
+    cancel()
+    learnMode(false)
+    wake()
+  }
   learn.onclick = () => learnMode(!learning)
   routes.onclick = (e) => {
     const button = (e.target as Element).closest<HTMLElement>('[data-unlearn]')
@@ -467,6 +591,7 @@ export function mountMidi(host: Host) {
   window.addEventListener('pagehide', disconnect)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      silence()
       cancel()
       try {
         stream?.stop()
@@ -475,9 +600,11 @@ export function mountMidi(host: Host) {
       }
     }
   })
+  hint()
   list()
   return {
     el,
+    resetKeys: () => keyboard.reset(),
     open: () => el.showModal(),
     tick: (s: Score, place: number, running: boolean, queued: boolean) => {
       if (!stream) return

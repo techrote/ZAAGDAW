@@ -16,7 +16,11 @@ const bundle = async (name, define = {}) =>
     })
   ).outputFiles[0].text
 const worker = await bundle('worker')
-const main = await bundle('app', { WORKER_SOURCE: JSON.stringify(worker) })
+const worklet = await bundle('liveWorklet')
+const main = await bundle('app', {
+  WORKER_SOURCE: JSON.stringify(worker),
+  LIVE_WORKLET: JSON.stringify(worklet),
+})
 const fonts = [
   ['Space', '@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2', '300 700'],
   ['Plex', '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2', '500'],
@@ -48,7 +52,7 @@ const notices =
     .join('\n\n') + '\n'
 write('THIRD_PARTY.txt', notices)
 const html =
-  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAAGDAW 0.15 · Voice and Drive</title><style>' +
+  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAAGDAW 0.16 · Voice and Drive</title><style>' +
   font +
   text('src/style.css') +
   text('src/chain.css') +
@@ -59,6 +63,8 @@ const html =
   text('src/trackGrid.css') +
   text('src/midi.css') +
   text('src/motion.css') +
+  text('src/cyd.css') +
+  text('src/performance.css') +
   '</style><body><div id="studio"></div><script>' +
   main.replace(/<\/script/gi, '<\\/script') +
   '</script><pre hidden>' +

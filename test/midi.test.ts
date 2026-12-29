@@ -2,7 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create, hit, validate } from '../src/score.ts'
 import { solve } from '../src/harmony.ts'
-import { midiDial, midiMessage, midiNotes, MidiStream } from '../src/midi.ts'
+import {
+  midiDial,
+  midiMessage,
+  midiNotes,
+  MidiKeyboard,
+  MidiStream,
+  midiTarget,
+  type MidiKeyEvent,
+} from '../src/midi.ts'
+import { keys, type InkKey } from '../src/parameters.ts'
 
 function pattern() {
   const s = create()
@@ -56,6 +65,106 @@ test('MIDI learn respects physical dial limits and the discrete pulse ratio', ()
   assert.equal(midiDial('curveMs', 127), 1200)
   assert.equal(midiDial('clickMs', 127), 30)
   assert.equal(midiDial('drive', 127), 1)
+})
+
+function keyboard() {
+  const events: MidiKeyEvent[] = []
+  const input = new MidiKeyboard((event) => events.push(event))
+  const play = (...bytes: number[]) => input.receive(Uint8Array.from(bytes))
+  return { events, input, play }
+}
+
+test('Keyboard plays all pitches and velocities, and pairs repeated strikes by pitch and channel', () => {
+  const { events, play } = keyboard()
+  play(0x90, 0, 111)
+  play(0x9f, 127, 127)
+  play(0x90, 0, 64)
+  play(0x80, 0, 50)
+  assert.deepEqual(events, [
+    { kind: 'on', note: 0, id: 0, velocity: 111 },
+    { kind: 'on', note: 127, id: 2047, velocity: 127 },
+    { kind: 'off', id: 0 },
+    { kind: 'on', note: 0, id: 0, velocity: 64 },
+  ])
+  play(0x90, 0, 0)
+  play(0x90, 0, 0)
+  play(0x8f, 127, 1)
+  assert.deepEqual(events.slice(4), [
+    { kind: 'off', id: 0 },
+    { kind: 'off', id: 2047 },
+  ])
+})
+
+test('Pedal holds a released note until lift or retrigger and leaves other channels untouched', () => {
+  const { events, play } = keyboard()
+  play(0xb1, 64, 127)
+  play(0x91, 62, 100)
+  play(0x81, 62, 64)
+  play(0x90, 62, 98)
+  play(0x80, 62, 0)
+  assert.deepEqual(
+    events.filter((x) => x.kind === 'off'),
+    [{ kind: 'off', id: 62 }],
+  )
+  play(0x91, 62, 64)
+  play(0xb1, 64, 0)
+  assert.deepEqual(events.slice(-2), [
+    { kind: 'off', id: 190 },
+    { kind: 'on', note: 62, id: 190, velocity: 64 },
+  ])
+  play(0xb1, 64, 64)
+  play(0x91, 62, 0)
+  play(0xb1, 64, 63)
+  assert.deepEqual(events.at(-1), { kind: 'off', id: 190 })
+})
+
+test('14-bit bend has a zero centre and reaches two semitones up and down', () => {
+  const { events, play } = keyboard()
+  play(0xe3, 127, 127)
+  play(0xe3, 0, 64)
+  play(0xe3, 0, 0)
+  play(0xb3, 121, 0)
+  assert.deepEqual(
+    events,
+    [2, 0, -2, 0].map((value) => ({ kind: 'bend', value })),
+  )
+  for (const data of [[0x91, 52], [0x90, 60, 190], [0xb3, 1, 32], [0xf8], [0xf0, 2, 3]])
+    assert.equal(play(...data), false)
+})
+
+test('Channel silence, modal note-off and device reset prevent stuck notes', () => {
+  const { events, play, input } = keyboard()
+  play(0x90, 43, 100)
+  play(0x91, 43, 100)
+  play(0xb0, 64, 127)
+  play(0x80, 43, 0)
+  play(0xb0, 123, 0)
+  assert.deepEqual(events.slice(2), [{ kind: 'off', id: 43 }])
+  input.receive(Uint8Array.of(0x91, 51, 100), true)
+  input.receive(Uint8Array.of(0x81, 43, 100), true)
+  assert.deepEqual(events.slice(3), [{ kind: 'off', id: 171 }])
+  play(0x91, 55, 1)
+  play(0xb1, 120, 0)
+  assert.deepEqual(events.at(-1), { kind: 'off', id: 183 })
+  play(0x90, 55, 1)
+  input.reset()
+  play(0x80, 55, 0)
+  assert.equal(events.at(-1)?.kind, 'on')
+})
+
+test('Explicit learned assignments beat the default mod wheel and can target every lane', () => {
+  const routes = new Map<number, InkKey>()
+  assert.equal(midiTarget(routes, 1), 'tilt')
+  assert.equal(midiTarget(routes, 129), 'tilt')
+  assert.equal(midiTarget(routes, 4), undefined)
+  for (const key of keys) {
+    routes.set(1, key)
+    assert.equal(midiTarget(routes, 1), key)
+  }
+  routes.clear()
+  routes.set(37, 'tilt')
+  assert.equal(midiTarget(routes, 1), undefined)
+  assert.equal(midiTarget(routes, 37), 'tilt')
 })
 
 test('MIDI bass extends holds and doubles while the trigger track also plays rolls and replies', () => {

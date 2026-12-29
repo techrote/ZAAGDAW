@@ -2,6 +2,7 @@
 export type BufferView = {
   x: Float32Array
   side?: Float32Array
+  instrument?: boolean
   sr: number
   bpm: number
   gain: number
@@ -53,6 +54,12 @@ export class Player {
   volume = 0.32
   loop = true
   onEnd = () => {}
+  onStart = (_v: BufferView, _offset: number, _when: number) => {}
+  onPause = () => {}
+  get output() {
+    this.unlock()
+    return this.master!
+  }
   get running() {
     return !!this.live
   }
@@ -62,7 +69,7 @@ export class Player {
   }
   unlock() {
     if (!this.ctx) {
-      this.ctx = new AudioContext({ latencyHint: 'playback' })
+      this.ctx = new AudioContext({ latencyHint: 'interactive' })
       this.master = this.ctx.createGain()
       this.master.gain.value = this.volume
       this.master.connect(this.ctx.destination)
@@ -129,6 +136,7 @@ export class Player {
     level.gain.linearRampToValueAtTime(v.gain, when + fade)
     if (this.loop) node.start(when, offset / v.sr)
     else node.start(when, offset / v.sr, (v.end - offset) / v.sr)
+    this.onStart(v, offset, when)
     const playing = { node, level, when, offset, view: v, bar }
     node.onended = () => {
       node.disconnect()
@@ -157,6 +165,7 @@ export class Player {
     p.node.stop(time + fade)
   }
   pause(reset = false) {
+    this.onPause()
     const now = this.refresh()
     this.stopped = reset ? undefined : this.position
     if (this.live) this.silence(this.live, now)

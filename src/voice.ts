@@ -110,9 +110,9 @@ export function defaultVoice(color: Voice['color']): Voice {
 }
 
 const TAU = 2 * Math.PI
-const W = 2048
-const LOW = [4, 6, 8, 12, 17, 24, 35, 50, 72, 103, 148, 215, 308]
-const GROUPS = LOW.length - 1
+export const W = 2048
+export const LOW = [4, 6, 8, 12, 17, 24, 35, 50, 72, 103, 148, 215, 308]
+export const GROUPS = LOW.length - 1
 const tables = new Map<number, Float32Array>()
 const sine = Float32Array.from({ length: W }, (_, i) => Math.sin((i * TAU) / W))
 
@@ -134,7 +134,7 @@ function random(seed: number) {
 
 // Fixed phases keep the sound pitched even at the highest grain setting. The bands
 // share a phase accumulator, so opening the mouth does not retrigger any partials.
-function makeBank(seed: number) {
+export function makeBank(seed: number) {
   const cached = tables.get(seed)
   if (cached) return cached
   const bank = new Float32Array(W * GROUPS)
@@ -162,7 +162,7 @@ function contour(curve: number[], x: number) {
 
 // Sample-moving two-formant spectrum on overlapping weight trajectories. The rolloff
 // is based on the top partial in each band, not its centre. Interpolate per sample.
-function spectrum(out: Float64Array, pitch: number, opening: number, sr: number, v: Voice, amount = 1) {
+export function spectrum(out: Float64Array, pitch: number, opening: number, sr: number, v: Voice, amount = 1) {
   const torn = v.color === 'zaag'
   const f1 = Math.log2(torn ? 260 : 202) + 2.1 * opening
   const f2 = Math.log2(torn ? 1260 : 820) + (torn ? 1.62 : 1.4) * opening

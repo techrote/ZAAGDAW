@@ -1,4 +1,6 @@
 import { installLaneSizing } from './laneSize.ts'
+import { mountCyd } from './cyd.ts'
+import { controlKey, mountPerformance } from './liveDesk.ts'
 import { drawSpan } from './sweep.ts'
 import { editBlock, transfer, transferLane, pasteHit, type DragMode } from './arrangement.ts'
 import { inkPage, isInkKey } from './parameters.ts'
@@ -170,6 +172,7 @@ function paint() {
   by<HTMLInputElement>('volume').value = String(player.volume)
   document.querySelector('[data-do="loop"]')!.classList.toggle('on', player.loop)
   if (active) show(active)
+  live.renderUI()
   visual()
   refresh()
 }
@@ -186,13 +189,17 @@ modal.addEventListener('click', (e) => {
 function refresh() {
   const status = by('status')
   if (!status) return
-  status.textContent = exportBusy
-    ? 'Printing stems…'
-    : pending
-      ? 'Rendering…'
-      : player.queued
-        ? 'Next bar'
-        : elapsed + ' ms · Ready'
+  status.textContent = live.writing
+    ? 'Recording live automation'
+    : live.dirty
+      ? 'Live · finish to print'
+      : exportBusy
+        ? 'Printing stems…'
+        : pending
+          ? 'Rendering…'
+          : player.queued
+            ? 'Next bar'
+            : elapsed + ' ms · Ready'
   const solo = by('solo')
   solo.hidden = ui.monitor === 'mix'
   solo.textContent = 'Solo · ' + (titles[ui.monitor] || ui.monitor) + ' ×'
@@ -210,7 +217,11 @@ function refresh() {
     ? 'Mix playback trim ' + gain.toFixed(2) + ' dB. Exports use B at its original level.'
     : 'Store B in A for comparison'
 }
-player.onEnd = refresh
+player.onEnd = () => {
+  if (live.dirty) live.finish(true, live.lastBeat)
+  live.renderUI()
+  refresh()
+}
 function renderNow(id: number) {
   if (id !== pending) return
   const submitted = structuredClone(s)
@@ -232,7 +243,7 @@ function renderNow(id: number) {
     metrics = data.metrics
     elapsed = data.elapsed
     committed = submitted
-    monitor(true)
+    if (!live.writing) monitor(!live.enabled)
     if (waitPlay) {
       waitPlay = false
       start()
@@ -269,6 +280,7 @@ function remember(prev: Score) {
   future.length = 0
 }
 function apply(next: Score, prev: Score = s, reset = false) {
+  if (live.dirty) live.finish(false)
   validate(next)
   remember(prev)
   if (reset) {
@@ -280,22 +292,26 @@ function apply(next: Score, prev: Score = s, reset = false) {
   }
   ui.alt = false
   s = next
+  live.patch()
   paint()
   queue()
 }
 function edit(fn: (q: Score) => void) {
+  if (live.dirty) live.finish(false)
   const x = structuredClone(s)
   fn(x)
   x.revision++
   apply(x)
 }
 function undo(forward = false) {
+  if (live.dirty) live.finish(false)
   const from = forward ? future : history,
     to = forward ? history : future,
     next = from.pop()
   if (!next) return
   to.push(s)
   s = next
+  live.patch()
   ui.alt = false
   ui.monitor = 'mix'
   clear(true)
@@ -430,7 +446,8 @@ function view(): BufferView | undefined {
   const data = displayed(),
     sc = ui.alt && a ? a.score : committed
   if (!data || !sc) return
-  const x = tap(data),
+  const instrument = live.enabled && !ui.alt && ui.monitor === 'mix' && !ui.blind
+  const x = instrument ? live.backing(sc, data) : tap(data),
     i = ui.i % sc.hits.length
   const size = ui.range === 'scene' ? sc.hits.length : ui.range === 'block' ? 16 : ui.range === 'bar' ? 4 : 1
   const startBeat = i - (i % size)
@@ -438,6 +455,7 @@ function view(): BufferView | undefined {
   const adjust = monitorTrim()
   return {
     x,
+    instrument,
     sr: data.sr,
     bpm: sc.bpm,
     gain: db(adjust),
@@ -454,6 +472,7 @@ function start() {
     return
   }
   player.play(v)
+  live.renderUI()
   refresh()
 }
 function monitor(bar = false) {
@@ -474,7 +493,7 @@ function shot() {
     const [start, end] = interval(ui.i % sc.hits.length, sc)
     // Cue the selected beat in context without stopping loop playback.
     if (player.running) player.play(v, start)
-    else player.one(v.x.slice(start, end), v.sr, v.gain)
+    else player.one((v.instrument ? displayed()!.out : v.x).slice(start, end), v.sr, v.gain)
     refresh()
   }
 }
@@ -604,7 +623,8 @@ function tick() {
   const v = ui.alt && a ? a.score : committed
   if (!v) return
   const place = Math.min(v.hits.length - 1e-7, (((pos + 0.5) / v.sr) * v.bpm) / 60)
-  midi.tick(v, place, player.running, player.queued)
+  live.tick()
+  midi.tick(live.enabled && !ui.alt ? s : v, place, player.running, player.queued)
   const beat = Math.floor(place)
   if (last !== beat || frameCounter % 16 === 0) {
     document
@@ -646,8 +666,8 @@ function tick() {
     el = by<HTMLCanvasElement>('meter'),
     c = el.getContext('2d')!
   const x = buffer && tap(buffer)
-  let max = 0
-  if (x && player.running)
+  let max = live.peak
+  if (x && player.running && !live.enabled)
     for (let k = Math.floor(pos); k < Math.min(pos + 1600, x.length); k += 2)
       max = Math.max(max, Math.abs(x[k]))
   el.width = 232
@@ -705,10 +725,40 @@ function command(cmd: string) {
     paint()
     monitor()
   }
+  if (op.startsWith('live') || op === 'octave') return live.command(op, idx)
+  if (
+    live.dirty &&
+    [
+      'save',
+      'writeScore',
+      'export',
+      'favorite',
+      'library',
+      'open',
+      'capture',
+      'a',
+      'b',
+      'solo',
+      'chain',
+      'sample',
+      'range',
+      'bar',
+      'restart',
+      'shot',
+    ].includes(op)
+  )
+    live.finish()
+  if (live.active && ['a', 'capture', 'chain', 'open'].includes(op)) live.disable()
   switch (op) {
+    case 'cyd':
+      cyd.open()
+      live.renderUI()
+      break
     case 'play':
       if (player.running) {
+        if (live.dirty) live.finish()
         player.pause()
+        live.renderUI()
         refresh()
       } else start()
       break
@@ -716,8 +766,12 @@ function command(cmd: string) {
       player.seek(view()?.start || 0)
       break
     case 'stop':
+      if (live.dirty) live.finish()
+      midi.resetKeys()
+      live.mute()
       waitPlay = waitShot = false
       player.pause(true)
+      live.renderUI()
       refresh()
       break
     case 'loop':
@@ -1213,6 +1267,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement
   run(() => {
+    if (el.id === 'liveStyle') return
     if (el.id === 'pinLane') return command('pinLane:' + el.value)
     if (el.id === 'inkPick' || el.id === 'trackLane') return command('showLane:' + el.value)
     if (el.id === 'bars') edit((q) => resize(q, +el.value))
@@ -1236,6 +1291,12 @@ document.addEventListener('change', (e) => {
       tell(name + ' · Backing levels and sidechains updated')
     }
     const path = el.dataset.key
+    const key = path && controlKey(path)
+    if (key && live.active && el.type === 'range') {
+      if (!sliding.delete(el)) live.control(key, (+el.value - +el.min) / (+el.max - +el.min), 'mouse')
+      live.release(key)
+      return
+    }
     if (path === 'node') return edit((q) => putPoint(q, ui.i, +el.value))
     if (path) {
       if (path.endsWith('.source') && el.value === 'sample' && !s.clip) {
@@ -1261,9 +1322,17 @@ function liveInput(el: HTMLInputElement) {
     dial.querySelector('.lit')!.setAttribute('d', arc(fraction))
   }
 }
+const sliding = new WeakSet<HTMLInputElement>()
 document.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement
-  if (el.type === 'range') liveInput(el)
+  if (el.type === 'range') {
+    liveInput(el)
+    const key = controlKey(el.dataset.key ?? '')
+    if (key && live.active) {
+      sliding.add(el)
+      live.control(key, (+el.value - +el.min) / (+el.max - +el.min), 'mouse')
+    }
+  }
 })
 let clipboard: { hit: Score['hits'][number]; clip: Score['clip'] } | undefined
 let drag: { from: number; block: boolean; key?: InkKey } | undefined
@@ -1359,6 +1428,8 @@ document.addEventListener('pointerdown', (e) => {
   const dial = target.closest<HTMLInputElement>('.dial input')
   const point = target.closest<HTMLElement>('.handle')
   if (!dial && !point) return
+  const performanceKey = dial && live.active ? controlKey(dial.dataset.key!) : undefined
+  if (!performanceKey && live.dirty) live.finish(false)
   e.preventDefault()
   const prev = structuredClone(s)
   const y = e.clientY,
@@ -1378,13 +1449,16 @@ document.addEventListener('pointerdown', (e) => {
       const amount = (y - event.clientY) / (event.shiftKey ? 640 : 150)
       dial.value = String(x + amount * (+dial.max - +dial.min))
       liveInput(dial)
-      setPath(s, dial.dataset.key!, dial.value)
+      if (performanceKey)
+        live.control(performanceKey, (+dial.value - +dial.min) / (+dial.max - +dial.min), 'mouse')
+      else setPath(s, dial.dataset.key!, dial.value)
     }
   }
   const up = (event: PointerEvent) => {
     if (event.pointerId !== pointer) return
     target.removeEventListener('pointermove', move)
     target.removeEventListener('lostpointercapture', up)
+    if (performanceKey) return live.release(performanceKey)
     if (event.type === 'pointercancel') s = prev
     else if (JSON.stringify(s) !== JSON.stringify(prev)) {
       const next = structuredClone(s)
@@ -1398,7 +1472,8 @@ document.addEventListener('pointerdown', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   const el = e.target as HTMLElement
-  if (el.matches('input,select,textarea') || modal.open || arrange.el.open || midi.el.open) return
+  if (el.matches('input,select,textarea') || modal.open || arrange.el.open || midi.el.open || cyd.el.open)
+    return
   const key = e.key.toLowerCase()
   if (el.dataset.point && ['arrowup', 'arrowdown'].includes(key)) {
     e.preventDefault()
@@ -1457,7 +1532,8 @@ document.addEventListener('keydown', (e) => {
 })
 window.addEventListener('resize', visual)
 window.addEventListener('pagehide', () => {
-  if (committed) cache('last', committed)
+  if (live.dirty) cache('last', s)
+  else if (committed) cache('last', committed)
 })
 const tools = {
   score: () => s,
@@ -1493,7 +1569,52 @@ const arrange = mountChain({
   recover: () => recover<Chain | Takebook | null>('chain', spotlight?.[1]() ?? null),
   save: (c) => cache('chain', c),
 })
-const midi = mountMidi({ ...tools, ready, blocked: () => modal.open || arrange.el.open || ui.blind })
+const busy = () => modal.open || arrange.el.open || ui.blind
+const live = mountPerformance({
+  ui,
+  player,
+  score: () => s,
+  start,
+  monitor,
+  paint,
+  tell,
+  update: liveInput,
+  savePins: () => cache('pinned', ui.pinned),
+  stop: () => command('stop'),
+  blocked: () => busy() || cyd.el.open || midi.el.open,
+  commit: (previous, render) => {
+    validate(s)
+    remember(previous)
+    s.revision++
+    cache('last', s)
+    if (render) {
+      live.patch()
+      paint()
+      queue()
+    }
+  },
+})
+const midi = mountMidi({
+  ...tools,
+  ready,
+  blocked: busy,
+  liveKeys: live.key,
+  livePanic: live.mute,
+  liveWake: () => void live.wake(),
+  liveCC: (k, v) => live.control(k, v, 'cc'),
+})
+const cyd = mountCyd({
+  blocked: busy,
+  wake: () => void live.wake(),
+  move: (values, phase) => {
+    if (!live.active && phase !== 'end') void live.wake()
+    for (const [k, v] of Object.entries(values))
+      if (isInkKey(k) && typeof v === 'number') {
+        if (phase === 'end') live.release(k)
+        else live.control(k, v, 'xy')
+      }
+  },
+})
 paint()
 queue()
 tick()

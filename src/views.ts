@@ -1,3 +1,4 @@
+import { liveBar } from './liveBar.ts'
 import { studioBar } from './studio.ts'
 import { inkEditor } from './inkEditor.ts'
 import { palette } from './palette.ts'
@@ -16,7 +17,8 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     btn(command, '', name, 'square ' + cls, label)
   const studio = (ui.page === 'voice' || ui.page === 'drive') && !ui.blind
   const panel = studio
-    ? '<div class="sound-desk">' +
+    ? liveBar() +
+      '<div class="sound-desk">' +
       rack(s, ui, r) +
       '<div class="draw-desk">' +
       studioBar(s, ui) +
@@ -106,7 +108,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     s.sr / 1000 +
     ' KHZ</span><span>R' +
     pad(s.revision) +
-    '</span><span>ZAAGDAW 0.15</span></footer>'
+    '</span><span>ZAAGDAW 0.16</span></footer>'
   )
 }
 export interface Favorite {
