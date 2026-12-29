@@ -1,0 +1,156 @@
+/* The lane browser follows the height of the graph, even on long scores. */
+.ink-lanes {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-inline: 7px;
+  gap: 7px;
+}
+.pick-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+}
+.pick-pair select {
+  width: 100%;
+  min-width: 0;
+  padding-left: 6px;
+  color: var(--tint);
+}
+.pick-pair button {
+  padding-inline: 6px;
+}
+.pick-pair button[aria-pressed='true'] {
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 12%, #111824);
+}
+.lane-browser {
+  contain: size;
+  flex: 1 1 0px;
+  height: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #42536a transparent;
+}
+.lane-browser .ink-list small {
+  text-transform: uppercase;
+  color: #9daec6;
+  font: 10px var(--mono);
+  letter-spacing: 0.06em;
+  padding: 4px 6px;
+}
+.lane-browser .ink-list button {
+  padding-inline: 5px;
+  gap: 5px;
+}
+.lane-browser .ink-list button svg {
+  min-width: 14px;
+  flex-shrink: 1;
+}
+.lane-browser .ink-list button[aria-pressed='true'] {
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 12%, #111824);
+  border-color: color-mix(in srgb, var(--tint) 28%, #111824);
+}
+.lane-browser .ink-list button.ink-local svg,
+.lane-browser .ink-list button[aria-pressed='true'] svg,
+.ink-title h2 .icon,
+.ink-plot {
+  color: var(--tint);
+}
+.lane-browser button.ink-local i,
+.ink-node {
+  border-color: var(--tint);
+  background: var(--tint);
+}
+.ink-editor:is([data-ink-key='curveMs'], [data-ink-key='clickMs']) .ink-frame {
+  padding-left: 58px;
+}
+.ink-editor:is([data-ink-key='curveMs'], [data-ink-key='clickMs']) .ink-y {
+  width: 43px;
+}
+.ink-editor:is([data-ink-key='curveMs'], [data-ink-key='clickMs']) .ink-x {
+  left: 58px;
+}
+.param .param-link {
+  justify-content: flex-start;
+  padding: 0;
+  text-align: left;
+  min-height: 0;
+  background: transparent;
+  border: 0;
+  color: #c6d4e4;
+  font-weight: 500;
+  font-size: 12px;
+  text-decoration: underline dotted #56728a;
+  text-underline-offset: 3px;
+}
+.param .param-link:hover {
+  color: var(--mint);
+  text-decoration-color: currentColor;
+}
+.track-grid .mini-lane.tracing::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: var(--at);
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: #fff;
+  box-shadow: 0 0 4px #c3eeff9e;
+  pointer-events: none;
+}
+.lane-tags button[style] {
+  color: var(--tag);
+  background: color-mix(in srgb, var(--tag) 8%, #111824);
+  border-color: color-mix(in srgb, var(--tag) 28%, #111824);
+}
+.lane-tags .lane-tag .icon {
+  height: 12px;
+  width: 12px;
+}
+.lead-moves .stamp-tile svg {
+  color: #b6adff;
+}
+.support-print {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 12px;
+}
+.support-print span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.support-print button {
+  padding: 5px 8px;
+  font-size: 12px;
+  gap: 4px;
+  min-height: 29px;
+}
+.support-print svg {
+  color: var(--mint);
+}
+@container envelope (max-width:648px) {
+  .lane-browser {
+    height: 88px;
+    flex: none;
+  }
+  .lane-browser .ink-list {
+    margin: 0;
+  }
+  .ink-lanes .pick-pair select {
+    padding-left: 10px;
+  }
+}
+@media (max-width: 530px) {
+  .module-bar .jumps button {
+    padding-inline: 3px;
+  }
+  .module-bar .jumps .midi-open svg.icon {
+    display: none;
+  }
+}

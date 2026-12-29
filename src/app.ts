@@ -1,7 +1,9 @@
 import { drawSpan } from './sweep.ts'
 import { editBlock, transfer, transferLane, pasteHit, type DragMode } from './arrangement.ts'
-import { inkPage } from './studio.ts'
-import { installInk, selectInk, inkPlayhead } from './inkEditor.ts'
+import { inkPage, isInkKey } from './parameters.ts'
+import { midiFile } from './midiFile.ts'
+import { mountMidi } from './midi.ts'
+import { installInk, selectInk, inkPlayhead, activeInk } from './inkEditor.ts'
 import { installPalette } from './palette.ts'
 import type { InkKey } from './lanes.ts'
 import { drawBind, putPoint, removePoint } from './bindEditor.ts'
@@ -48,6 +50,7 @@ const ui: UI = {
   compare: true,
   alt: false,
   character: false,
+  pinned: ['contour', 'drive', 'grit'],
   dragMode: 'copy',
 }
 // Separate caches keep experiments in one launcher out of other takes.
@@ -84,6 +87,9 @@ function cache(k: string, v: unknown) {
     return false
   }
 }
+const pins = recover<unknown>('pinned', null)
+if (Array.isArray(pins))
+  ui.pinned = [...new Set(pins.filter((x): x is InkKey => typeof x === 'string' && isInkKey(x)))]
 let noticeTimer = 0
 function tell(msg: unknown) {
   ;(modal.open ? modal : document.body).append(toast)
@@ -136,7 +142,21 @@ function paint() {
   ui.i = clamp(ui.i, 0, s.hits.length - 1)
   const scroll = document.querySelector('.timeline')?.scrollLeft || 0
   const bankScroll = document.querySelector('.stamp-list')?.scrollTop || 0
+  const priorLanes = document.querySelector<HTMLElement>('.lane-browser')
+  const laneScroll = priorLanes?.scrollTop ?? 0
+  const previousKey = priorLanes?.querySelector('[aria-pressed="true"]')?.getAttribute('data-ink-lane')
   root.innerHTML = shell(s, ui, r, !!a, history.length, future.length)
+  const list = document.querySelector<HTMLElement>('.lane-browser')
+  if (list) {
+    const active = list.querySelector<HTMLElement>('[aria-pressed="true"]')
+    list.scrollTop = laneScroll
+    if (active && previousKey !== active.dataset.inkLane) {
+      const box = list.getBoundingClientRect(),
+        cell = active.getBoundingClientRect()
+      if (cell.top < box.top || cell.bottom > box.bottom)
+        list.scrollTop += cell.top - box.top - (box.height - cell.height) / 2
+    }
+  }
   const paletteList = document.querySelector('.stamp-list')
   if (paletteList) paletteList.scrollTop = bankScroll
   if (initial)
@@ -299,7 +319,10 @@ function locateBeat(showSequence = false) {
   if (timeline) {
     const box = timeline.getBoundingClientRect(),
       cell = el.getBoundingClientRect()
-    if (cell.left < box.left + 76 || cell.right > box.right)
+    if (
+      cell.left < box.left + (row.querySelector('.track-head')?.getBoundingClientRect().width ?? 0) ||
+      cell.right > box.right
+    )
       timeline.scrollLeft += cell.left - box.left - box.width / 2
   }
 }
@@ -570,6 +593,7 @@ const openFile = (sample = false) => {
   }
   input.click()
 }
+let runningLanes: HTMLElement[] = []
 let frameCounter = 0,
   last = -1
 function tick() {
@@ -579,6 +603,7 @@ function tick() {
   const v = ui.alt && a ? a.score : committed
   if (!v) return
   const place = Math.min(v.hits.length - 1e-7, (((pos + 0.5) / v.sr) * v.bpm) / 60)
+  midi.tick(v, place, player.running, player.queued)
   const beat = Math.floor(place)
   if (last !== beat || frameCounter % 16 === 0) {
     document
@@ -591,6 +616,15 @@ function tick() {
     pad(1 + Math.floor(place / 4)) + '.' + (1 + (beat % 4)) + '.' + pad(Math.floor((place - beat) * 96))
   by('playline').style.left = clamp(place / v.hits.length) * 100 + '%'
   inkPlayhead(player.running ? place : -1)
+  // Update only the visible beat's lane cursors. Re-query after a panel repaint.
+  if (!player.running || !runningLanes[0]?.isConnected || Number(runningLanes[0].dataset.motionAt) !== beat) {
+    for (const lane of runningLanes) lane.classList.remove('tracing')
+    runningLanes = player.running
+      ? Array.from(document.querySelectorAll<HTMLElement>('[data-motion-at="' + beat + '"]'))
+      : []
+    for (const lane of runningLanes) lane.classList.add('tracing')
+  }
+  for (const lane of runningLanes) lane.style.setProperty('--at', (100 * (place - beat)).toFixed(2) + '%')
   const playingBlock = player.running ? Math.floor(beat / 16) : -1
   if (frameCounter % 6 === 0)
     document
@@ -706,8 +740,37 @@ function command(cmd: string) {
       document.querySelector(op === 'editBeat' ? '.draw-desk' : '.' + arg)?.scrollIntoView({ block: 'start' })
       break
     }
+    case 'midi':
+      midi.open()
+      break
+    case 'pinDrawn':
+      ui.pinned = [...new Set([...ui.pinned, ...Object.keys(s.hits[ui.i].lanes ?? {}).filter(isInkKey)])]
+      cache('pinned', ui.pinned)
+      paint()
+      break
+    case 'keepLane':
+    case 'pinLane': {
+      if (!isInkKey(arg)) return
+      const unpin = ui.pinned.includes(arg)
+      ui.pinned = unpin ? ui.pinned.filter((key) => key !== arg) : [...ui.pinned, arg]
+      cache('pinned', ui.pinned)
+      if (
+        !unpin ||
+        (op === 'pinLane' &&
+          ui.pinned.length &&
+          (ui.page === 'drive' || ui.page === 'voice') &&
+          activeInk(ui.page) === arg)
+      ) {
+        const next = unpin ? ui.pinned[0] : arg
+        ui.page = inkPage(next)
+        selectInk(next)
+      }
+      paint()
+      break
+    }
     case 'showLane':
     case 'editLane':
+      if (modal.open) clear(true)
       ui.page = inkPage(arg as InkKey)
       selectInk(arg as InkKey)
       paint()
@@ -748,6 +811,12 @@ function command(cmd: string) {
       else window.scrollTo(0, 0)
       break
     case 'motionBeat':
+      if (b && isInkKey(b)) {
+        ui.page = inkPage(b)
+        selectInk(b)
+      }
+      choose(idx)
+      break
     case 'event':
       choose(idx)
       break
@@ -841,6 +910,27 @@ function command(cmd: string) {
       cache('favorites', library)
       show('library')
       break
+    case 'midiFile':
+      download(midiFile(s), s.name + ' - R' + s.revision + '.mid', 'audio/midi')
+      clear(true)
+      break
+    case 'stemWav': {
+      if (!ready() || !r) throw Error('Wait for rendering to finish')
+      const lane = arg as Lane
+      const title = s.name + ' - R' + s.revision + ' - ' + titles[lane]
+      download(
+        encodeWav(r.stems[lane], s.sr, {
+          title,
+          artist: 'ZAAGDAW',
+          album: s.name,
+          track: Object.keys(titles).indexOf(lane) + 1,
+          preset: s.voice.color,
+        }),
+        title + '.wav',
+        'audio/wav',
+      )
+      break
+    }
     case 'wav':
     case 'hitWav':
     case 'zip':
@@ -1122,7 +1212,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement
   run(() => {
-    if (el.id === 'trackLane') return command('showLane:' + el.value)
+    if (el.id === 'pinLane') return command('pinLane:' + el.value)
+    if (el.id === 'inkPick' || el.id === 'trackLane') return command('showLane:' + el.value)
     if (el.id === 'bars') edit((q) => resize(q, +el.value))
     if (el.id === 'patch05' && el.value) {
       const name = el.value
@@ -1292,7 +1383,7 @@ document.addEventListener('pointerdown', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   const el = e.target as HTMLElement
-  if (el.matches('input,select,textarea') || modal.open || arrange.el.open) return
+  if (el.matches('input,select,textarea') || modal.open || arrange.el.open || midi.el.open) return
   const key = e.key.toLowerCase()
   if (el.dataset.point && ['arrowup', 'arrowdown'].includes(key)) {
     e.preventDefault()
@@ -1386,6 +1477,7 @@ const arrange = mountChain({
   recover: () => recover<Chain | Takebook | null>('chain', spotlight?.[1]() ?? null),
   save: (c) => cache('chain', c),
 })
+const midi = mountMidi({ ...tools, ready, blocked: () => modal.open || arrange.el.open || ui.blind })
 paint()
 queue()
 tick()

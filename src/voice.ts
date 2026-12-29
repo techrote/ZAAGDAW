@@ -1,5 +1,6 @@
 import { beater, recess } from './punch.ts'
-import { driveInk, inkSamples, type InkSpan } from './lanes.ts'
+import { driveInk, inkSamples, voiceSamples, type InkSpan } from './lanes.ts'
+import { voiceMotion, localBind } from './voiceMotion.ts'
 import { surgeVoice, type LeadStep } from './surge.ts'
 import { driveDelta, type Drive } from './grind.ts'
 import { Resonance } from './resonance.ts'
@@ -193,13 +194,16 @@ export function synthesize(v: Voice, p: Strike): Hit {
     throw new RangeError('Invalid kick contour, pitch, sample rate or duration')
   }
   if (v.surge !== undefined) return surgeVoice(v, p)
-  const binding = bindPhases(n, v.bind, p.bindCurve)
+  const motion = voiceMotion(v, p)
+  const bindCurve = localBind(v, p)
+  const binding = bindPhases(n, v.bind, bindCurve)
   const front = new Float32Array(n),
     body = new Float32Array(n),
     upper = new Float32Array(n)
   const bus = new Float32Array(n)
-  const depth = v.formant ?? 1
-  if (!(depth >= 0 && depth <= 1)) throw new RangeError('Invalid formant depth')
+  const baseDepth = v.formant ?? 1
+  const varyDepth = motion?.active.has('formant')
+  if (!(baseDepth >= 0 && baseDepth <= 1)) throw new RangeError('Invalid formant depth')
   const original = p.gestures?.filter(
     ({ gesture, ink }) =>
       ink?.lanes.resonance ||
@@ -210,19 +214,27 @@ export function synthesize(v: Voice, p: Strike): Hit {
       gesture.grit.some((x) => x !== 0.5),
   )
   const spans =
-    depth === 1
+    baseDepth === 1 || varyDepth
       ? original
       : original?.map((span) => ({
           ...span,
-          gesture: { ...span.gesture, resonance: span.gesture.resonance.map((y) => 0.5 + depth * (y - 0.5)) },
+          gesture: {
+            ...span.gesture,
+            resonance: span.gesture.resonance.map((y) => 0.5 + baseDepth * (y - 0.5)),
+          },
         }))
   const gestureSource = spans?.length ? new Float32Array(n) : null
-  const contactSource = v.strike ? new Float32Array(Math.min(n, Math.round(0.092 * sr))) : null
+  const contactFrames = Math.min(n, Math.round(0.092 * sr))
+  const strikeCurve = voiceSamples(p.ink, 'strike', contactFrames, v.strike)
+  const contactSource = (strikeCurve ? strikeCurve.some((x) => x > 0) : v.strike)
+    ? new Float32Array(contactFrames)
+    : null
   const bends = upperBends(p.gestures, n, sr, contactSource?.length ?? 0)
-  const shove = v.shove ? new Float32Array(Math.min(n, Math.round(0.1 * sr))) : null
+  const shove =
+    v.shove || motion?.active.has('shove') ? new Float32Array(Math.min(n, Math.round(0.1 * sr))) : null
   const thump = Math.max(1, Math.round(134 / hz))
   const bank = makeBank(seed)
-  const cluster = v.focus ? new Resonance() : null
+  const cluster = v.focus || motion?.active.has('focus') ? new Resonance() : null
   // Isolated from the front RNG. Aperiodic motion is restricted to the
   // second bank so movement does not blur the pitched centre.
   const drift = random(seed ^ 0x3bd18b67)
@@ -233,10 +245,12 @@ export function synthesize(v: Voice, p: Strike): Hit {
   const rng = random(seed ^ 0x195b3712)
   const torn = v.color === 'zaag'
   const moving = v.mode === 'weights' || v.mode === 'retune'
-  const fray = v.fray ? new Fray(sr, n, torn, original) : null
-  const tract = v.throat ? new Throat(torn) : undefined
+  const frayCurve = voiceSamples(p.ink, 'fray', n, v.fray)
+  const fray = v.fray || frayCurve ? new Fray(sr, n, torn, original) : null
+  const tract = v.throat || motion?.active.has('throat') ? new Throat(torn) : undefined
   const retune = v.mode === 'retune' && p.chordHz.length > 0
-  const colorHz = v.follow * hz + (1 - v.follow) * 46.25
+  const rootFollow = motion?.at(0).follow ?? v.follow
+  const colorHz = rootFollow * hz + (1 - rootFollow) * 46.25
   // Resolve the chord against the unshifted anchor. A semitone change
   // moves the entire upper bank without reselecting chord octaves.
   const offset = p.upperPitch ?? 0
@@ -250,19 +264,24 @@ export function synthesize(v: Voice, p: Strike): Hit {
   })
   const normalized = 1 / Math.max(n - 1, 1)
   const contourRate = v.curveMs ? 1000 / (v.curveMs * sr) : normalized
+  // Integrate duration changes so they stretch the remaining motion.
+  // Changing a rate midway through a hold must not jump the clock.
+  const varyContourRate = motion?.active.has('curveMs')
+  let contourShift = 0
+  const levelCurve =
+    v.mode === 'level' && (varyContourRate || motion?.active.has('motion')) ? new Float64Array(n) : undefined
   // A drawn opening owns just its beat. On other beats continue the
   // original strike-wide contour without resetting its clock.
   const local = inkSamples(p.ink, 'contour', n, -1)
   const openingAt = (i: number) =>
-    local && local[i] >= 0 ? local[i] : contour(v.curve, Math.min(1, i * contourRate))
-  const clickLength = (v.clickMs * sr) / 1000
+    local && local[i] >= 0 ? local[i] : contour(v.curve, clamp(i * contourRate + contourShift))
   const backFade = Math.min(n * 0.16, sr * 0.007)
   const gains = new Float64Array(GROUPS),
     delta = new Float64Array(GROUPS)
   // The front and Fray hear the full bank. Reweight the same partials
   // for the adjustable grind, leaving their phases and pitch untouched.
   const voiced =
-    depth === 1
+    baseDepth === 1 && !varyDepth
       ? null
       : {
           gains: new Float64Array(GROUPS),
@@ -272,8 +291,15 @@ export function synthesize(v: Voice, p: Strike): Hit {
   const duration = Math.max(1, Math.min(sr * 0.066, n - 1))
   const pocket = Math.min(sr * 0.029, n * 0.25)
   const bloom = Math.min(sr * 0.032, n * 0.22)
-  const pulseDepth = v.flutter
-  const duty = Math.cos(Math.PI * (0.07 + 0.86 * v.duty))
+  const fixedDuty = Math.cos(Math.PI * (0.07 + 0.86 * v.duty))
+  const varyDuty = motion?.active.has('duty')
+  const varyRate = motion?.active.has('rate')
+  const varyPulse = motion?.active.has('pulseRatio')
+  const varyFollow = motion?.active.has('follow')
+  // Track deviations from the nominal clock. This preserves the original
+  // phase arithmetic up to the first active frame on a later held beat.
+  let pulseShift = 0,
+    fastShift = 0
   let loPhase = 0,
     hiPhase = 0,
     smack = 0,
@@ -288,34 +314,44 @@ export function synthesize(v: Voice, p: Strike): Hit {
   let twin = 0
   const block = 24
   for (let i = 0; i < n; i++) {
+    const live = motion?.at(i) ?? v
+    const depth = live.formant ?? 1
+    const clickLength = (live.clickMs * sr) / 1000
     const t = i / sr
     const pos = i * normalized
-    const shape = (openingAt(i) - 0.5) * v.motion
+    const shape = (openingAt(i) - 0.5) * live.motion
+    if (levelCurve) levelCurve[i] = shape
+    if (varyContourRate) {
+      const ms = live.curveMs
+      contourShift += (ms ? 1000 / (sr * Math.max(1, ms)) : normalized) - contourRate
+    }
     const originalOpening = moving ? shape + 0.5 : 0.5
     const opening = moving ? shape * depth + 0.5 : 0.5
     const step = i / beatFrames
     const phase = step % 1
     // A distinct leading scrape gives way to a hollow while the low fills
     // in. The rise is longer than the cut, including inside a tied strike.
-    const tongue = (step * v.pulseRatio) % 1
+    const tongue = (step * v.pulseRatio + pulseShift) % 1
+    if (varyPulse) pulseShift += (live.pulseRatio - v.pulseRatio) / beatFrames
     const close = smooth((tongue - 0.04) / 0.26)
     const reopen = smooth((tongue - 0.36) / 0.51)
     const push = 1 - close + reopen
-    const originalMouth = clamp(originalOpening + (torn ? 0.28 : 0.24) * v.pump * (0.5 - push))
+    const originalMouth = clamp(originalOpening + (torn ? 0.28 : 0.24) * live.pump * (0.5 - push))
     const mouth = depth === 1 ? originalMouth : 0.5 + depth * (originalMouth - 0.5)
-    const vowel = clamp(0.5 + (mouth - 0.5) * 1.22 + v.flow * v.pump * 0.42 * (0.5 - push) * depth)
-    const sweep = v.sweep * attack(t)
-    const slide = v.mode === 'slide' ? Math.pow(2, shape * 1.35) : 1
+    const vowel = clamp(0.5 + (mouth - 0.5) * 1.22 + live.flow * live.pump * 0.42 * (0.5 - push) * depth)
+    const sweep = live.sweep * attack(t)
+    const slide = live.mode === 'slide' ? Math.pow(2, shape * 1.35) : 1
     const freq = (hz + sweep) * slide
-    const topHz = (colorHz * ratio * (bends ? bends[i] : 1) + sweep * v.follow) * slide
+    const root = varyFollow ? live.follow * hz + (1 - live.follow) * 46.25 : colorHz
+    const topHz = (root * ratio * (bends ? bends[i] : 1) + sweep * live.follow) * slide
     const revoice = retune ? Math.pow(2, shape * 0.62) : 1
     if (i % block === 0) {
       const limit = retune
         ? Math.max(1, tuning[0] * revoice, tuning[1] / revoice, tuning[2] * Math.sqrt(revoice))
         : 1
-      spectrum(delta, topHz * limit, originalMouth, sr, v)
+      spectrum(delta, topHz * limit, originalMouth, sr, live)
       if (voiced) {
-        spectrum(voiced.delta, topHz * limit, mouth, sr, v, depth)
+        spectrum(voiced.delta, topHz * limit, mouth, sr, live, depth)
         for (let j = 0; j < GROUPS; j++) voiced.delta[j] = (voiced.delta[j] - voiced.gains[j]) / block
       }
       cluster?.update(topHz, mouth, torn, sr, block)
@@ -380,11 +416,11 @@ export function synthesize(v: Voice, p: Strike): Hit {
       // third harmonic moving in the opposite direction to the main vowel.
       const carrier = 6 * TAU * hiPhase
       const rasp = Math.sin(carrier) + (0.85 - 0.52 * opening) * Math.sin(3 * carrier + 0.37)
-      raw = 0.9 * raw + (0.97 - 0.19 * v.grain) * rasp * smooth((sr * 0.45 - 18 * topHz) / (sr * 0.12))
+      raw = 0.9 * raw + (0.97 - 0.19 * live.grain) * rasp * smooth((sr * 0.45 - 18 * topHz) / (sr * 0.12))
     }
     // Drift a second bank through the first. Wide groups comb in and out
     // at different speeds while a pair of low partials ties them to the hit.
-    if (v.tear > 0) {
+    if (live.tear > 0) {
       const x = twin * W,
         k = x | 0,
         next = (k + 1) & (W - 1)
@@ -400,27 +436,27 @@ export function synthesize(v: Voice, p: Strike): Hit {
       const edge = Math.sin(TAU * hiPhase * 3 + 0.36) + 0.66 * Math.sin(TAU * hiPhase * 5 + 0.5)
       const teeth = Math.sin(TAU * twin * 7 + 0.21) + 0.55 * Math.sin(TAU * twin * 14 + 1.4)
       diffuse = doubled
-      raw += v.tear * (0.88 * doubled + 1.35 * (1 - mouth * 0.65) * edge + (0.55 + 0.67 * mouth) * teeth)
+      raw += live.tear * (0.88 * doubled + 1.35 * (1 - mouth * 0.65) * edge + (0.55 + 0.67 * mouth) * teeth)
       if (cluster) wander += speed * (drift() * 2 - 1 - wander)
-      const deviation = Math.max(-0.08, Math.min(0.08, v.focus * 0.24 * wander))
+      const deviation = Math.max(-0.08, Math.min(0.08, live.focus * 0.24 * wander))
       twin =
         (twin +
           (topHz *
-            (1 + v.tear * (0.009 + 0.018 * originalOpening + 0.006 * Math.sin(TAU * 7.9 * t) + deviation))) /
+            (1 + live.tear * (0.009 + 0.018 * originalOpening + 0.006 * Math.sin(TAU * 7.9 * t) + deviation))) /
             sr) %
         1
     }
     if (cluster) {
       const formant = cluster.next(hiPhase)
       const tooth = Math.sin(TAU * hiPhase * (torn ? 17 : 13) + 0.34)
-      const rasp = (torn ? 0.72 : 0.47) * formant + (0.74 + 0.19 * push * v.pump) * tooth
-      const spread = (torn ? 0.84 : 1.02) * v.tear * diffuse
-      const focus = v.focus * depth
+      const rasp = (torn ? 0.72 : 0.47) * formant + (0.74 + 0.19 * push * live.pump) * tooth
+      const spread = (torn ? 0.84 : 1.02) * live.tear * diffuse
+      const focus = live.focus * depth
       raw = (1 - focus) * raw + focus * (rasp + (0.79 + 0.25 * mouth) * texture + spread)
     }
     if (tract) {
-      const voice = tract.next(hiPhase, v.tear ? twin : hiPhase, texture, vowel, v.flow * (1 - push))
-      raw += v.throat * depth * (voice - 0.79 * raw)
+      const voice = tract.next(hiPhase, live.tear ? twin : hiPhase, texture, vowel, live.flow * (1 - push))
+      raw += live.throat * depth * (voice - 0.79 * raw)
     }
     if (contactSource && i < contactSource.length) contactSource[i] = source + 0.53 * spreadSource
     const angle = TAU * loPhase
@@ -431,7 +467,7 @@ export function synthesize(v: Voice, p: Strike): Hit {
       const ring = angle * thump
       const knock = Math.sin(ring) + 0.34 * Math.sin(2 * ring + 0.27) + 0.21 * Math.sin(3 * ring)
       const level = smooth((t - 0.015) / 0.009) * smooth((0.1 - t) / 0.069)
-      shove[i] = v.shove * level * smooth((n - 1 - i) / backFade) * 0.82 * knock
+      shove[i] = live.shove * level * smooth((n - 1 - i) / backFade) * 0.82 * knock
     }
     const bass = Math.sin(angle)
     const third = bass * (3 - 4 * bass * bass)
@@ -440,91 +476,105 @@ export function synthesize(v: Voice, p: Strike): Hit {
     const weight = 0.638 * bass + (torn ? 0.139 : 0.174) * third + 0.067 * fifth
     const pocketDip = 0.25 * smooth(i / pocket) * (1 - smooth((i - pocket) / bloom))
     body[i] = weight * smooth(t * 820) * (1.03 + 0.14 * Math.exp(-t * 26) - pocketDip - 0.09 * pos) * end
-    if (v.mass) {
+    if (live.mass) {
       const floor = 0.995 * bass + 0.238 * third + 0.111 * fifth + 0.052 * Math.sin(7 * angle)
       const transfer = smooth(t / 0.023)
       const dense = floor * transfer * (1.03 - 0.105 * Math.cos(TAU * (phase + 0.14)) - 0.035 * pos) * end
-      body[i] += v.mass * (dense - body[i])
+      body[i] += live.mass * (dense - body[i])
     }
 
     if (i < duration || i < clickLength) {
       const punch = Math.sin(smack) + 0.47 * Math.sin(2 * smack + 0.25) + 0.31 * Math.sin(5 * smack)
       const snap = rng() * 2 - 1
-      const tick = v.click * 0.86 * (snap - 0.72 * oldClick) * smooth(1 - i / clickLength)
+      const tick = live.click * 0.86 * (snap - 0.72 * oldClick) * smooth(1 - i / clickLength)
       oldClick = snap
       front[i] =
         (Math.tanh(punch * 1.9) * 0.69 * Math.exp(-t * 54) * smooth(3 * (1 - i / duration)) + tick) *
         smooth(i / (sr * 0.00023)) *
         end
-      if (v.smack) {
+      if (live.smack) {
         const attack = smooth(t / 0.00033) * Math.exp(-t * 102) * smooth(1 - i / duration) * end
         const edge =
           0.48 * Math.sin(contact) + 0.33 * Math.sin(2.13 * contact + 0.1) + 0.26 * Math.sin(3.27 * contact)
         const swing = 0.48 * Math.sin(2.01 * smack) + 0.22 * Math.sin(5 * smack)
-        front[i] += v.smack * attack * (edge + swing + 0.3 * punch)
-        front[i] += v.smack * (1.32 * Math.tanh(front[i] / 1.32) - front[i])
+        front[i] += live.smack * attack * (edge + swing + 0.3 * punch)
+        front[i] += live.smack * (1.32 * Math.tanh(front[i] / 1.32) - front[i])
         contact += (TAU * (410 + 1340 * Math.exp(-t * 155) + 2050 * Math.exp(-t * 995))) / sr
       }
-      smack += (TAU * (103 + 149 * Math.exp(-t * 134) + (420 + 1600 * v.sweep) * Math.exp(-t * 1080))) / sr
+      smack += (TAU * (103 + 149 * Math.exp(-t * 134) + (420 + 1600 * live.sweep) * Math.exp(-t * 1080))) / sr
     }
 
     // TPT state-variable filter. Moving notch splits the rasp. The optional narrow
     // parallel band is kept independent of the broad moving-EQ comparison.
-    const center = v.mode === 'eq' ? shape * depth + 0.5 : opening
+    const center = live.mode === 'eq' ? shape * depth + 0.5 : opening
     const g = Math.tan((Math.PI * (345 * Math.pow(7, center))) / sr)
-    const q = v.mode === 'eq' ? 0.99 : 0.57
+    const q = live.mode === 'eq' ? 0.99 : 0.57
     const b = (band + g * (raw - low)) / (1 + g * (g + q))
     const lp = low + g * b
     band = 2 * b - band
     low = 2 * lp - low
-    raw = v.mode === 'eq' ? 0.31 * raw + 1.95 * b : raw - v.split * 0.57 * b
-    if (v.whistle) {
+    raw = live.mode === 'eq' ? 0.31 * raw + 1.95 * b : raw - live.split * 0.57 * b
+    if (live.whistle) {
       const w = Math.tan((Math.PI * (770 + 2800 * opening)) / sr)
       const bp = (narrow + w * (raw - under)) / (1 + w * (w + 0.085))
       under += 2 * w * bp
       narrow = 2 * bp - narrow
-      raw += v.whistle * (0.83 * bp - 0.72 * raw)
+      raw += live.whistle * (0.83 * bp - 0.72 * raw)
     }
-    const wave = Math.cos(TAU * ((i * v.rate) / beatFrames + v.phase))
+    const duty = varyDuty ? Math.cos(Math.PI * (0.07 + 0.86 * live.duty)) : fixedDuty
+    const wave = Math.cos(TAU * ((i * v.rate) / beatFrames + fastShift + live.phase))
+    if (varyRate) fastShift += (live.rate - v.rate) / beatFrames
     const gate = smooth(0.5 + (wave - duty) * (torn ? 0.72 : 1.3))
     // Tap the two pitched banks before the slower pump and the beat chops.
-    fray?.write(i, source, spreadSource, hiPhase, v.tear ? twin : hiPhase, topHz, originalMouth, push)
+    fray?.write(i, source, spreadSource, hiPhase, live.tear ? twin : hiPhase, topHz, originalMouth, push)
     // Move pressure from the volume pulse into the formant sweep. The
     // fast gate still closes independently for explicit flutter accents.
-    const pressure = v.pump * ((torn ? 1.36 : 1.16) * push - 0.98)
-    const amp = (1 - pulseDepth * (1 - gate)) * (1 + pressure + v.flow * v.pump * (0.62 - 0.83 * push))
+    const pressure = live.pump * ((torn ? 1.36 : 1.16) * push - 0.98)
+    const amp = (1 - live.flutter * (1 - gate)) * (1 + pressure + live.flow * live.pump * (0.62 - 0.83 * push))
     const envelope =
-      smooth((i - (0.64 - 0.53 * v.pump) * pocket) / (bloom * (1 - 0.42 * v.pump))) *
+      smooth((i - (0.64 - 0.53 * live.pump) * pocket) / (bloom * (1 - 0.42 * live.pump))) *
       (0.99 + 0.05 * Math.cos(TAU * pos))
     const peakTime = Math.min(n * 0.58, sr * 0.165)
-    const rise = peakTime + v.pump * (Math.min(n * 0.58, beatFrames * 1.16) - peakTime)
-    const swell = 1 + v.bloom * (1.46 * smooth(i / rise) - 0.68)
+    const rise = peakTime + live.pump * (Math.min(n * 0.58, beatFrames * 1.16) - peakTime)
+    const swell = 1 + live.bloom * (1.46 * smooth(i / rise) - 0.68)
     upper[i] =
-      (torn ? 0.194 : 0.191) * raw * amp * envelope * end * swell * (1 + v.focus * (torn ? 0.15 : 0.38))
+      (torn ? 0.194 : 0.191) * raw * amp * envelope * end * swell * (1 + live.focus * (torn ? 0.15 : 0.38))
     if (gestureSource)
       gestureSource[i] = 0.19 * raspCarrier(hiPhase, topHz, sr, t) * amp * envelope * end * swell
     loPhase = (loPhase + freq / sr) % 1
     hiPhase = (hiPhase + topHz / sr) % 1
   }
 
-  if (v.impact) impact(front, sr, v.color, v.impact)
+  const impactCurve = voiceSamples(p.ink, 'impact', Math.min(n, Math.round(sr * 0.045)), v.impact)
+  if (v.impact || impactCurve) impact(front, sr, v.color, v.impact, impactCurve)
   if (shove) for (let i = 0; i < shove.length; i++) front[i] += shove[i]
-  if (contactSource) strike(front, contactSource, v.strike, sr, torn)
-  if (v.punch) beater(front, sr, torn, v.punch)
+  if (contactSource) strike(front, contactSource, v.strike, sr, torn, strikeCurve)
+  const punchCurve = voiceSamples(
+    p.ink,
+    'punch',
+    Math.min(n, Math.max(Math.round(beatFrames * 0.78), Math.round(sr * 0.059))),
+    v.punch ?? 0,
+  )
+  if (v.punch || punchCurve) beater(front, sr, torn, v.punch ?? 0, punchCurve)
+  const depthCurve = gestureSource ? voiceSamples(p.ink, 'formant', n, baseDepth) : undefined
   const joint = v.routing === 'joint'
   // The independent drive uses a zero-phase filter. Edit after that stage
   // to keep its filter tails from bleeding across the gesture boundaries.
   // Joint drive must instead receive the complete performed upper.
-  if (joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr, depth)
-  if (joint) fray?.mix(upper, v.fray, backFade)
-  if (joint && binding) bind(upper, binding, sr, torn, v.bind, p.bindCurve)
-  if (joint && v.punch) recess(upper, sr, beatFrames, v.punch)
+  if (joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr, baseDepth, depthCurve)
+  if (joint) fray?.mix(upper, v.fray, backFade, frayCurve)
+  if (joint && binding) bind(upper, binding, sr, torn, v.bind, bindCurve)
+  if (joint && (v.punch || punchCurve)) recess(upper, sr, beatFrames, v.punch ?? 0, punchCurve)
   const curves = driveInk(p.ink, n, v)
   if (v.routing !== 'dry' && (v.mix || curves?.mix)) {
     if (joint) for (let i = 0; i < n; i++) bus[i] = front[i] + body[i] + upper[i]
     // Use the internal oscillator, before the sequencer's independent
     // body gate. A hollow hit can still have the same ripped surface.
-    const key = !joint && v.coupling ? body.map((x) => x * v.coupling * 0.58) : undefined
+    const coupling = !joint ? voiceSamples(p.ink, 'coupling', n, v.coupling) : undefined
+    const key =
+      !joint && (v.coupling || coupling)
+        ? body.map((x, i) => x * (coupling?.[i] ?? v.coupling) * 0.58)
+        : undefined
     const fx = driveDelta(joint ? bus : upper, v, sr, key, curves)
     for (let i = 0; i < n; i++) {
       const trim = smooth(i / (sr * 0.0008)) * smooth((n - 1 - i) / backFade)
@@ -532,17 +582,17 @@ export function synthesize(v: Voice, p: Strike): Hit {
       else upper[i] += fx[i] * trim
     }
   }
-  if (!joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr, depth)
-  if (!joint) fray?.mix(upper, v.fray, backFade)
-  if (!joint && binding) bind(upper, binding, sr, torn, v.bind, p.bindCurve)
+  if (!joint && spans && gestureSource) playGestures(upper, gestureSource, spans, sr, baseDepth, depthCurve)
+  if (!joint) fray?.mix(upper, v.fray, backFade, frayCurve)
+  if (!joint && binding) bind(upper, binding, sr, torn, v.bind, bindCurve)
   // Level is a listening control. Keep filtering and shaping exactly as in a
   // flat pass, then apply a playback envelope instead of modulating the drive.
   if (v.mode === 'level') {
     for (let i = 0; i < n; i++) {
-      const scale = 1 + 0.91 * (openingAt(i) - 0.5) * v.motion
+      const scale = levelCurve ? 1 + 0.91 * levelCurve[i] : 1 + 0.91 * (openingAt(i) - 0.5) * v.motion
       upper[i] *= scale
     }
   }
-  if (!joint && v.punch) recess(upper, sr, beatFrames, v.punch)
+  if (!joint && (v.punch || punchCurve)) recess(upper, sr, beatFrames, v.punch ?? 0, punchCurve)
   return { front, body, upper, bus }
 }

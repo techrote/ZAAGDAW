@@ -1,9 +1,11 @@
 import { pageSize } from './arrangement.ts'
 import { btn, esc, icon, opts, pad, param, select, t } from './design.ts'
 import { activeInk } from './inkEditor.ts'
+import type { InkKey } from './lanes.ts'
+import { groups, keys, names } from './parameters.ts'
 import type { UI } from './panels.ts'
 import { actions, maxBars, type Hit, type Score } from './score.ts'
-import { automationStrip, dragTools, names, stepTag } from './studio.ts'
+import { automationStrip, dragTools, laneTone, stepTag } from './studio.ts'
 
 const lengths = [1, 2, ...Array.from({ length: maxBars / 4 }, (_, i) => 4 * (i + 1))]
 const sizes = Object.fromEntries(lengths.map((n) => [n, n + (n === 1 ? ' bar' : ' bars')]))
@@ -62,8 +64,14 @@ function row(s: Score, ui: UI, index: number) {
   const cells = hits
     .map((h, j) => beat(h, offset + j, ui.i === offset + j, s.fill.land === offset + j))
     .join('')
-  const strip = automationStrip(s, ui, hits, index)
-  const lane = strip && (ui.page === 'voice' || ui.page === 'drive') ? names[activeInk(ui.page)] : ''
+  const active = ui.page === 'voice' || ui.page === 'drive' ? activeInk(ui.page) : undefined
+  // Keep pinned lanes in place as the selection changes. A transient lane
+  // follows the large editor only when its parameter isn't already pinned.
+  const strips = active
+    ? [...new Set([...ui.pinned, active])]
+        .map((key) => automationStrip(s, ui, hits, index, key, active))
+        .join('')
+    : ''
   return `<div class="track-row${selected ? ' chosen' : ''}" data-row="${index}" style="--count:${hits.length}">
     <div class="track-head">
       <button class="row-grip" data-do="row:${index}" data-block="${index}" draggable="${draggable}" ${t('Select ' + range + (draggable ? ' or drag onto another row number with chords and beat envelopes' : ''))}>
@@ -73,13 +81,12 @@ function row(s: Score, ui: UI, index: number) {
         ${s.hits.length < maxBars * 4 ? btn('block:duplicate:' + index, '', 'Copy', '', 'Duplicate ' + range + ' below') : ''}
         ${many ? btn('block:remove:' + index, '', 'Trash2', '', 'Delete ' + range) : ''}
       </div>
-      ${lane ? `<span class="row-lane" title="Drag across ${lane} envelopes. Hold Shift for a straight line.">${lane}</span>` : ''}
     </div>
     <div class="track-body">
       <div class="barrow">${bars}</div>
       <div class="steps">${cells}</div>
-      ${strip}
     </div>
+    ${strips}
   </div>`
 }
 
@@ -120,15 +127,31 @@ function inspector(s: Score, i: number) {
   </div>`
 }
 
+function laneMenu(ui: UI) {
+  if (ui.page !== 'voice' && ui.page !== 'drive') return ''
+  const key = activeInk(ui.page)
+  const menu = (available: InkKey[], selected?: InkKey) =>
+    Object.entries(groups)
+      .map(([section, items]) => {
+        const list = items.filter((k) => available.includes(k))
+        if (!list.length) return ''
+        const labels = Object.fromEntries(list.map((k) => [k, names[k]]))
+        return `<optgroup label="${section}">${opts(labels, selected)}</optgroup>`
+      })
+      .join('')
+  const unpinned = keys.filter((k) => !ui.pinned.includes(k))
+  return `<div class="track-lane" style="--lane-tone:${laneTone(key)}">
+    ${icon('Activity', 14)}
+    <select id="trackLane" aria-label="Current envelope" title="Choose the envelope to draw across rows">${menu(keys, key)}</select>
+    <label class="add-lane">${icon('Plus', 13)}Lane
+      <select id="pinLane" ${t('Pin another editable lane under every row')} ${unpinned.length ? '' : 'disabled'}>
+        <option value="" selected disabled>Add lane</option>${menu(unpinned)}
+      </select>
+    </label>
+  </div>`
+}
+
 function toolbar(s: Score, ui: UI) {
-  const lane =
-    ui.page === 'voice' || ui.page === 'drive'
-      ? '<label class="track-lane">' +
-        icon('Activity', 14) +
-        '<select id="trackLane" aria-label="Envelope under the beats" title="Choose the envelope to draw across rows">' +
-        opts(names, activeInk(ui.page)) +
-        '</select></label>'
-      : ''
   const controls = Object.entries(ranges)
     .map(([key, label]) => btn('range:' + key, label, undefined, ui.range === key ? 'on' : ''))
     .join('')
@@ -138,7 +161,7 @@ function toolbar(s: Score, ui: UI) {
       <select id="bars" aria-label="Scene length" title="Repeat or trim to fit">${opts(sizes, s.hits.length / 4)}</select>
       ${s.hits.length < maxBars * 4 ? btn('block:add', '4 bars', 'Plus', '', 'Add an empty row of four bars') : ''}
     </div>
-    ${lane}
+    ${laneMenu(ui)}
     ${dragTools(ui)}
     <div class="row-range"><span>Play</span><div class="segments">${controls}</div></div>
     ${btn('trick:surprise', 'Swerve', 'Shuffle', '', 'Change the variation window')}

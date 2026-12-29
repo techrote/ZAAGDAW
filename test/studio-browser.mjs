@@ -106,7 +106,7 @@ try {
   await step(4).dragTo(step(5))
   assert.equal((await save()).hits[5].action, 'rest')
   await p.click('[data-ink-lane="grit"]')
-  const strip = p.locator('[data-motion]')
+  const strip = p.locator('[data-motion="grit"]')
   await strip.scrollIntoViewIfNeeded()
   const b = await strip.boundingBox()
   await p.keyboard.down('Shift')
@@ -124,7 +124,7 @@ try {
   // Draw a single ramp from the end of row one into the duplicate.
   await p.selectOption('#trackLane', 'fold')
   await click('locate')
-  const lane = (i) => p.locator('[data-motion-at="' + i + '"]')
+  const lane = (i) => p.locator('[data-motion="fold"] [data-motion-at="' + i + '"]')
   const start = await lane(14).boundingBox(),
     end = await lane(17).boundingBox()
   await p.keyboard.down('Shift')
@@ -154,6 +154,9 @@ try {
   assert.equal(arranged.hits[16].action, 'rest')
   assert.deepEqual(arranged.hits[32].lanes, copy.hits[16].lanes)
   await click('moveMode:copy')
+  // Expose both rows before starting the native drag. Scrolling the window
+  // between mousedown and dragstart can cancel the browser's drag.
+  await click('locate')
   await step(2).dragTo(step(19))
   assert.deepEqual((await save()).hits[19].lanes, arranged.hits[2].lanes)
   await click('block:remove:1')
@@ -177,6 +180,7 @@ try {
   assert.equal((await save()).hits[52].lanes.drive.fade, 39)
   await click('undo')
   await click('locate')
+  await next(55).evaluate((el) => el.scrollIntoView({ block: 'end' }))
   await p.locator('[data-block="2"]').dragTo(next(55))
   const appended = await save()
   assert.deepEqual(appended.hits[48].lanes, arranged.hits[32].lanes)
@@ -200,7 +204,8 @@ try {
   await p.selectOption('#bars', '64')
   await p.waitForFunction(() => document.querySelectorAll('[data-block]').length === 16)
   assert.equal(await p.locator('.step:visible').count(), 256)
-  assert.equal(await p.locator('.motion-row').count(), 16)
+  assert.equal(await p.locator('[data-motion="contour"]').count(), 16)
+  assert.ok((await p.locator('.motion-row').count()) >= 16 * 3)
   assert.equal(await p.locator('.append-row').count(), 0)
   await step(240).click()
   assert.ok(await p.locator('.step.selected[data-event="240"]').isVisible())

@@ -1,3 +1,4 @@
+import { isInkKey } from './parameters.ts'
 import {
   AudioWaveform,
   Activity,
@@ -240,10 +241,24 @@ export function knob(path: string, name: string, val: number, lo = 0, hi = 1, st
   )
 }
 export function param(path: string, label: string, value: number, min = 0, max = 1, step = 0.01, unit = '%') {
+  const key = path.startsWith('voice.')
+    ? path.slice(6)
+    : path === 'node'
+      ? 'bind'
+      : path === 'aux.chorus'
+        ? 'chorus'
+        : path === 'aux.harmony'
+          ? 'harmoniser'
+          : path === 'aux.rate'
+            ? 'chorusRate'
+            : ''
+  const field = isInkKey(key)
+    ? '<div class="param">' +
+      btn('editLane:' + key, label, undefined, 'param-link', 'Draw ' + label + ' on this beat')
+    : '<label class="param"><span>' + label + '</span>'
   return (
-    '<label class="param"><span>' +
-    label +
-    '</span><output title="Click to type a value">' +
+    field +
+    '<output title="Click to type a value">' +
     showValue(value, unit) +
     '</output><input type="range" aria-label="' +
     label +
@@ -261,7 +276,8 @@ export function param(path: string, label: string, value: number, min = 0, max =
     step +
     '" style="--x:' +
     (100 * (value - min)) / (max - min) +
-    '%"></label>'
+    '%">' +
+    (isInkKey(key) ? '</div>' : '</label>')
   )
 }
 export function select(path: string, label: string, labels: Record<string, string> | string[], value: unknown) {

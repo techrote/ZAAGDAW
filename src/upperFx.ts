@@ -1,7 +1,33 @@
+import { physical } from './parameters.ts'
+
 // A parallel return tapped from each upper hit. The source is already in
 // memory, but both effects use only its past. No latency is added to dry lanes.
 export const defaultAux = () => ({ chorus: 0, harmony: 0, interval: 7, rate: 1.6 })
 export type Aux = ReturnType<typeof defaultAux>
+export type AuxInk = {
+  chorus?: Float32Array
+  harmony?: Float32Array
+  phase?: Float32Array
+}
+
+// Reuse the private rate buffer as phase corrections to the legacy clock.
+// Integrating before slicing keeps both taps turning through mute, Double
+// and Upper roll. A negative value inherits the exact patch setting.
+export function chorusPhase(rate: Float32Array | undefined, sr: number, base: number) {
+  if (!rate) return
+  let phase = 0
+  for (let i = 0; i < rate.length; i++) {
+    const speed = rate[i]
+    rate[i] = phase
+    if (speed >= 0) phase += ((physical('chorusRate', speed) - base) * 2 * Math.PI) / sr
+  }
+  return rate
+}
+
+function send(curve: Float32Array | undefined, i: number, base: number) {
+  const amount = curve?.[i] ?? -1
+  return amount < 0 ? base : amount
+}
 
 // Fourth-order Butterworth. Limit bandwidth before speeding up the read
 // head, and remove low leakage after transposition.
@@ -89,33 +115,37 @@ export function pitchWindow(x: Float32Array, sr: number) {
 
 // Two complementary Hann windows hide each pitch head's delay reset.
 // A separate pair of shallow, slowly drifting taps makes a mono chorus.
-export function auxReturn(x: Float32Array, sr: number, at: number, fx: Aux) {
+export function auxReturn(x: Float32Array, sr: number, at: number, fx: Aux, ink?: AuxInk, offset = 0) {
   const y = new Float32Array(x.length)
   const tau = 2 * Math.PI
   const ratio = 2 ** (fx.interval / 12)
   const base = 0.0018 * sr
+  const harmonise = fx.harmony || ink?.harmony
   let band = x
-  if (fx.harmony && ratio > 1) {
+  if (harmonise && ratio > 1) {
     band = x.slice()
     filter(band, (sr * 0.395) / ratio, sr, false)
   }
-  const span = fx.harmony ? pitchWindow(band, sr) : 1
+  const span = harmonise ? pitchWindow(band, sr) : 1
   for (let i = 0; i < x.length; i++) {
     let value = 0
-    if (fx.chorus) {
-      const phase = (tau * fx.rate * (at + i)) / sr
+    const frame = offset + i
+    const chorus = send(ink?.chorus, frame, fx.chorus)
+    const harmony = send(ink?.harmony, frame, fx.harmony)
+    if (chorus) {
+      const phase = (tau * fx.rate * (at + i)) / sr + (ink?.phase?.[frame] ?? 0)
       const a = read(x, i - sr * (0.009 + 0.0017 * Math.cos(phase)))
       const b = read(x, i - sr * (0.016 + 0.0021 * Math.sin(phase * 0.793 + 1.18)))
-      value += fx.chorus * (0.71 * a + 0.63 * b)
+      value += chorus * (0.71 * a + 0.63 * b)
     }
-    if (fx.harmony) {
+    if (harmony) {
       const u = (i * (1 - ratio)) / span
       const phase = u - Math.floor(u),
         other = phase < 0.5 ? phase + 0.5 : phase - 0.5
       const gain = 0.5 - 0.5 * Math.cos(tau * phase)
       const a = read(band, i - base - span * phase)
       const b = read(band, i - base - span * other)
-      value += fx.harmony * 1.18 * (gain * a + (1 - gain) * b)
+      value += harmony * 1.18 * (gain * a + (1 - gain) * b)
     }
     y[i] = value
   }

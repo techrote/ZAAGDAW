@@ -83,7 +83,7 @@ export class Fray {
     this.level[i] *= (0.76 + 0.41 * push) * (0.84 + 0.33 * mouth) * (0.96 + 0.31 * ridge)
   }
 
-  mix(upper: Float32Array, amount: number, release: number) {
+  mix(upper: Float32Array, amount: number, release: number, curve?: Float32Array) {
     const y = shape(
       this.source,
       { routing: 'upper', oversample: 2, mix: 1, drive: 0.56, fold: 0.19, bias: 0.55, emphasis: 0.5, air: 0.5 },
@@ -108,7 +108,7 @@ export class Fray {
       const drive = high * this.level[i] * (this.torn ? 1.73 : 1.43)
       const pressure = 0.45 + 0.55 * ease((i / this.sr - 0.035) / 0.028)
       energy += average * (drive * drive - energy)
-      if (edge > 0) upper[i] += (amount * edge * pressure * drive) / Math.sqrt(1 + 14 * energy)
+      if (edge > 0) upper[i] += ((curve?.[i] ?? amount) * edge * pressure * drive) / Math.sqrt(1 + 14 * energy)
     }
   }
 }

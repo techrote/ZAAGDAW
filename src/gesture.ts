@@ -97,6 +97,7 @@ export function playGestures(
   spans: GestureSpan[],
   sr: number,
   depth = 1,
+  depthCurve?: Float32Array,
 ) {
   const soft = Math.tan((Math.PI * 920) / sr)
   // Visit the last beat first so each lead-in reads the original audio.
@@ -119,8 +120,8 @@ export function playGestures(
       const offset = Math.max(0, i - start)
       const pos = (3 * offset) / (span - 1)
       const reson = ink?.lanes.resonance
-        ? depth * (inkAt(ink, 'resonance', i) * 2 - 1)
-        : point(gesture.resonance, pos) * 2 - 1
+        ? (depthCurve?.[i] ?? depth) * (inkAt(ink, 'resonance', i) * 2 - 1)
+        : (depthCurve?.[i] ?? 1) * (point(gesture.resonance, pos) * 2 - 1)
       const grit = (ink?.lanes.grit ? inkAt(ink, 'grit', i) : point(gesture.grit, pos)) * 2 - 1
       const articulation = ink?.lanes.articulation
         ? inkAt(ink, 'articulation', i)

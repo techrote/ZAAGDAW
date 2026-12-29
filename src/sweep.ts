@@ -1,6 +1,7 @@
 import { clamp } from './design.ts'
-import { inkPoints, inkBase, inkValue, inkDuration, inkPrevious, type InkKey } from './lanes.ts'
-import { lanePath } from './studio.ts'
+import { inkPoints, inkBase, type InkKey } from './lanes.ts'
+import { dialRange, displayValue } from './parameters.ts'
+import { motionPath } from './studio.ts'
 import type { Score } from './score.ts'
 
 // Time is measured in beats. Both sides of a shared edge sample the same
@@ -37,11 +38,11 @@ export function drawSpan(
 ) {
   if (!e.isPrimary || e.button !== 0) return
   const key = row.dataset.motion as InkKey
-  // A Shift ramp can end on any visible row. Ordinary strokes stay on their
-  // starting row so an overshoot above the curve still means maximum.
-  const rows = e.shiftKey
-    ? Array.from((row.closest('.timeline') ?? row).querySelectorAll<HTMLElement>('[data-motion]'))
-    : []
+  // A Shift ramp can reach the same parameter on any other row. Nearby
+  // lanes cannot steal the stroke, even when the pointer crosses one.
+  const grid = row.closest('.timeline') ?? row
+  const scroll = grid.scrollLeft
+  const rows = e.shiftKey ? Array.from(grid.querySelectorAll<HTMLElement>('[data-motion="' + key + '"]')) : []
   const regions = (rows.length ? rows : [row]).map((el) => {
     const cells = Array.from(el.querySelectorAll<HTMLElement>('[data-motion-at]'))
     return {
@@ -53,14 +54,17 @@ export function drawSpan(
   const top = window.scrollY,
     left = window.scrollX
   const sample = (ev: PointerEvent) => {
-    const x = ev.pageX - left,
+    const x = ev.pageX - left + grid.scrollLeft - scroll,
       y = ev.pageY - top
     const distance = (r: DOMRect) => Math.abs(y - (r.top + r.bottom) / 2)
-    const { boxes, start } = regions.reduce((a, b) => (distance(a.boxes[0]) <= distance(b.boxes[0]) ? a : b))
+    const { boxes, start, cells } = regions.reduce((a, b) =>
+      distance(a.boxes[0]) <= distance(b.boxes[0]) ? a : b,
+    )
     const j = boxes.findIndex((r) => x <= r.right)
     const pos = j === -1 ? boxes.length - 1 : j
     const box = boxes[pos]
     return {
+      cell: cells[pos],
       x: start + pos + clamp((x - box.left) / box.width, 0, 0.999999),
       y: clamp((box.bottom - y - 4) / Math.max(1, box.height - 8)),
     }
@@ -72,11 +76,17 @@ export function drawSpan(
     dragged = false
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-motion-at]')!
   target.setPointerCapture(e.pointerId)
+  let preview: HTMLElement | undefined
   const move = (ev: PointerEvent) => {
     if (ev.pointerId !== e.pointerId) return
     if (!dragged && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 3) return
     dragged = true
     const next = sample(ev)
+    if (preview && next.cell !== preview) delete preview.dataset.motionValue
+    preview = next.cell
+    preview.dataset.motionValue = preview.classList.contains('protected')
+      ? 'Skipped'
+      : displayValue(key, next.y) + dialRange(key)[2]
     const lo = Math.floor(Math.min(first.x, prev.x, next.x))
     const hi = Math.floor(Math.max(first.x, prev.x, next.x)) + 1
     if (e.shiftKey) {
@@ -93,19 +103,15 @@ export function drawSpan(
           lane = draft.hits[i].lanes?.[key]
         const line = cell.querySelector('path')
         if (!line) return
-        const from = inkPrevious(draft, i, key),
-          duration = inkDuration(draft, i)
-        const pts = lane
-          ? Array.from({ length: 64 }, (_, k) => inkValue(lane, k / 63, duration, from))
-          : inkBase(draft, i, key)
         cell.classList.toggle('drawn', !!lane)
-        line.setAttribute('d', lanePath(pts))
+        line.setAttribute('d', motionPath(draft, i, key))
       })
     }
   }
   const done = (ev: PointerEvent) => {
     if (ev.pointerId !== e.pointerId) return
     target.onpointermove = target.onpointerup = target.onpointercancel = target.onlostpointercapture = null
+    if (preview) delete preview.dataset.motionValue
     if (!row.isConnected) return
     if (ev.type !== 'pointerup') return refresh()
     move(ev)

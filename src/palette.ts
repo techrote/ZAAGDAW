@@ -1,5 +1,6 @@
 import { actions, create, curveFor, hit, validate, type Action, type Hit, type Score } from './score.ts'
 import { esc, icon, pad, t } from './design.ts'
+import { names } from './parameters.ts'
 import type { InkKey } from './lanes.ts'
 import { beatLabels } from './trackGrid.ts'
 import { editBlock } from './arrangement.ts'
@@ -96,6 +97,34 @@ const shapes: [string, InkKey, number[]][] = [
   ['Bark', 'contour', [0.25, 0.97, 0.62, 0.31, 0.25, 0.2]],
   ['Answer', 'contour', [0.26, 0.78, 0.24, 0.36, 0.92, 0.82, 0.32]],
 ]
+// Overlay only the named layers. A combination never replaces the destination
+// rhythm, source, body level or any unrelated drawings.
+function stack(name: string, curves: Partial<Record<InkKey, number[]>>): Stamp {
+  const lanes = Object.fromEntries(Object.entries(curves).map(([k, points]) => [k, { points, fade: 9 }]))
+  return { name, beat: { ...hit(0), lanes } }
+}
+const combinations = [
+  stack('Zaag arc', {
+    tilt: [0.45, 0.78, 0.6, 0.52, 0.69, 0.9, 0.63, 0.42],
+    split: [0.3, 0.45, 0.78, 0.62, 0.39, 0.31, 0.45, 0.62],
+    pitch: [0.5, 0.51, 0.49, 0.48, 0.55, 0.61, 0.57, 0.5],
+  }),
+  stack('Krach roll', {
+    flutter: [0.18, 0.32, 0.42, 0.57, 0.86, 0.93, 0.43],
+    rate: [0.1, 0.12, 0.23, 0.35, 0.5, 0.81, 0.28],
+    grain: [0.63, 0.41, 0.5, 0.7, 0.59, 0.93, 0.58],
+  }),
+  stack('Piep curl', {
+    whistle: [0, 0, 0, 0.036, 0.16, 0.3, 0.12, 0.06, 0],
+    resonance: [0.46, 0.47, 0.56, 0.71, 0.52, 0.44],
+    air: [0.5, 0.49, 0.38, 0.31, 0.39, 0.46],
+  }),
+  stack('Split tail', {
+    chorus: [0, 0, 0.07, 0.34, 0.63, 0.48, 0.18],
+    harmoniser: [0, 0, 0, 0.02, 0.26, 0.43, 0.3],
+    grit: [0.65, 0.71, 0.52, 0.35, 0.28, 0.39, 0.51],
+  }),
+]
 const templates: Record<Mode, Stamp[]> = {
   beat: (
     [
@@ -118,10 +147,13 @@ const templates: Record<Mode, Stamp[]> = {
     name: beatLabels[action],
     beat: hit(0, action),
   })),
-  motion: shapes.map(([name, key, points]) => ({
-    name,
-    beat: { ...hit(0), lanes: { [key]: { points, fade: 8 } } },
-  })),
+  motion: [
+    ...shapes.map(([name, key, points]) => ({
+      name,
+      beat: { ...hit(0), lanes: { [key]: { points, fade: 8 } } },
+    })),
+    ...combinations,
+  ],
 }
 let saved: Stamp[] = []
 let draft = ''
@@ -158,8 +190,7 @@ function preview(s: Score, h: Hit) {
 }
 
 function details(h: Hit) {
-  const names: Partial<Record<InkKey, string>> = { contour: 'opening', mix: 'wet mix' }
-  const keys = (Object.keys(h.lanes ?? {}) as InkKey[]).map((key) => names[key] ?? key)
+  const keys = (Object.keys(h.lanes ?? {}) as InkKey[]).map((key) => names[key])
   const parts = [h.curve && !h.lanes?.contour && 'opening', h.gesture && 'gesture', ...keys]
   return parts.filter(Boolean).join(' · ')
 }
@@ -180,8 +211,11 @@ function tile(s: Score, stamp: Stamp, id: string, mode: Mode) {
 
 export function palette(s: Score, i: number): string {
   const label = pad(i + 1)
-  const stock = (mode: Mode) =>
-    templates[mode].map((x, j) => tile(s, x, (mode === 'beat' ? 'g' : 'm') + j, mode)).join('')
+  const stock = (mode: Mode, first = 0, last = templates[mode].length) =>
+    templates[mode]
+      .slice(first, last)
+      .map((x, j) => tile(s, x, (mode === 'beat' ? 'g' : 'm') + (j + first), mode))
+      .join('')
   const mine = saved
     .map(
       (x, j) => `<div class="stamp-user">
@@ -214,10 +248,12 @@ export function palette(s: Score, i: number): string {
     <div class="stamp-list">
       ${removed ? '<button type="button" data-palette-op="restore">' + icon('Undo2', 14) + ' Undo removal</button>' : ''}
       ${mine ? '<h3>Saved <span>' + saved.length + ' in browser</span></h3><div class="stamp-saved">' + mine + '</div>' : ''}
+      <h3>Lead moves <span>3 lanes each</span></h3>
+      <div class="stamp-grid lead-moves">${stock('motion', shapes.length)}</div>
       <h3>Beats <span>Replace step</span></h3>
       <div class="stamp-grid">${stock('beat')}</div>
       <h3>Envelopes <span>Overlay lane</span></h3>
-      <div class="stamp-grid">${stock('motion')}</div>
+      <div class="stamp-grid">${stock('motion', 0, shapes.length)}</div>
     </div>
   </section>`
 }

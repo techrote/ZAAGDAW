@@ -111,7 +111,7 @@ function reedAt(
   const random = noise(seed)
   const throat = formant(410, 1090, 0.52, sr)
   const nose = formant(1130, 2250, 0.38, sr)
-  const step = (hz * 0.5) / sr
+  const step = hz / sr
   const attack = Math.min(0.24 * n, sr * 0.0034)
   const release = Math.min(0.3 * n, sr * (0.006 + 0.014 * decay))
   const catchTime = Math.min(0.48 * n, sr * (0.018 + 0.032 * spread))
@@ -162,7 +162,7 @@ function pluckAt(
   if (size < 3) return
   const brass = s.timbre === 'brass',
     whistle = s.timbre === 'whistle'
-  const pitch = (hz * (whistle ? 2 : brass ? 0.5 : 1)) / sr
+  const pitch = hz / sr
   const offset = s.spread * 0.008
   const slow = Math.exp(-1 / (sr * (0.028 + 0.095 * s.decay)))
   const fast = Math.exp(-1 / (sr * 0.013))
@@ -214,33 +214,45 @@ function pluckAt(
   }
 }
 
-function answer(
-  buf: Float32Array,
-  e: Pulse,
-  start: number,
-  duration: number,
-  chord: Voicing,
-  sr: number,
-  seed: number,
-  s: Support,
-) {
+// One schedule for both the synthesized answer and its MIDI part. The lead-in
+// starts on the previous cue but sings the destination chord's scale.
+export function* replyEvents(s: Support, chords: Voicing[], events: Pulse[], frames: number, seed: number) {
+  if (!s.pluck) return
   const echo = s.phrase === 'echo'
   const offbeat = s.phrase === 'offbeat'
-  const degrees = echo ? e.curve.map((v) => Math.round(v * 7)) : s.motif
-  const velocity = Math.max(0.7, e.velocity)
+  const register = s.timbre === 'pluck' ? 1 : s.timbre === 'whistle' ? 2 : 0.5
   const timing = [0, 3, 5, 8, 12] // two quick exchanges and a longer fourth syllable
-  for (let i = 0; i < 4; i++) {
-    if (offbeat && i !== e.beat) continue
-    const degree = degrees[i]
-    const down = i === 0 ? degrees[1] < degree : degrees[i - 1] > degree
-    const scale = down ? chord.falling : chord.rising
-    const hz = scale?.[degree] ?? chord.hz[degree % 3] * 2 ** Math.floor(degree / 3)
-    const on = Math.round(duration * (offbeat ? 0.5 : timing[i] / 12))
-    const stop = Math.round(duration * (offbeat ? 1 : timing[i + 1] / 12))
-    const length = Math.round((stop - on) * (0.59 + 0.41 * s.decay))
-    const gain = velocity * s.pluck * (i === 0 || i === 3 ? 1 : 0.82)
-    if (s.timbre === 'reed') reedAt(buf, start + on, length, hz, gain, sr, s, seed + i * 1871, i, degree)
-    else pluckAt(buf, start + on, length, hz, gain, sr, s, seed + i * 1871)
+  for (const [idx, e] of events.entries()) {
+    if (!offbeat && !e.reply) continue
+    const span = Math.min(frames, events[idx + 1]?.start ?? frames) - e.start
+    if (span <= 0) continue
+    const cue = s.phrase === 'lead' ? events[idx - 1] : e
+    if (!cue) continue
+    const duration = cue === e ? span : e.start - cue.start
+    const chord = chords[e.bar]
+    const degrees = echo ? e.curve.map((v) => Math.round(v * 7)) : s.motif
+    const velocity = Math.max(0.7, e.velocity)
+    const tag = seed ^ Math.imul(0x632be59b, idx + 1)
+    for (let i = 0; i < 4; i++) {
+      if (offbeat && i !== e.beat) continue
+      const degree = degrees[i]
+      const down = i === 0 ? degrees[1] < degree : degrees[i - 1] > degree
+      const scale = down ? chord.falling : chord.rising
+      const hz = scale?.[degree] ?? chord.hz[degree % 3] * 2 ** Math.floor(degree / 3)
+      const on = Math.round(duration * (offbeat ? 0.5 : timing[i] / 12))
+      const stop = Math.round(duration * (offbeat ? 1 : timing[i + 1] / 12))
+      const length = Math.round((stop - on) * (0.59 + 0.41 * s.decay))
+      const gain = velocity * s.pluck * (i === 0 || i === 3 ? 1 : 0.82)
+      yield {
+        start: cue.start + on,
+        length,
+        hz: hz * register,
+        gain,
+        seed: tag + i * 1871,
+        syllable: i,
+        degree,
+      }
+    }
   }
 }
 
@@ -321,13 +333,11 @@ export function renderSupport(
       if (e.beat === 3 && e.bar % 2 === 0)
         tickAt(tick, start + Math.round(span * 0.75), 0.57 * s.tick, sampleRate, tag + 11, s.decay)
     }
-    if (s.pluck === 0) continue
-    // Removing the last reply must not introduce new cues elsewhere.
-    if (s.phrase !== 'offbeat' && !e.reply) continue
-    const cue = s.phrase === 'lead' ? events[idx - 1] : e
-    if (!cue) continue
-    const duration = cue === e ? span : start - cue.start
-    answer(pluck, e, cue.start, duration, chord, sampleRate, tag, s)
+  }
+  for (const note of replyEvents(s, chords, events, frames, seed)) {
+    const { start, length, hz, gain, seed: tag, syllable, degree } = note
+    if (s.timbre === 'reed') reedAt(pluck, start, length, hz, gain, sampleRate, s, tag, syllable, degree)
+    else pluckAt(pluck, start, length, hz, gain, sampleRate, s, tag)
   }
   return { pluck, pad, sub, tick }
 }

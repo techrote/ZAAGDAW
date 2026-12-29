@@ -3,6 +3,7 @@
   --track-mint: #65edca;
   --row-pad: 12px;
   --track-gap: 4px;
+  --track-label: 114px;
   container: sequence / inline-size;
   padding: 0;
   border-radius: 8px;
@@ -136,9 +137,10 @@
 }
 .track-row {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: var(--track-label) minmax(0, 1fr);
   min-width: calc(78px + var(--bar-count) * 180px);
   padding-right: var(--row-pad);
+  padding-bottom: 7px;
   border-bottom: 1px solid #303a48;
   background: #101620;
 }
@@ -149,20 +151,23 @@
   border: 0;
   border-radius: 0 0 8px 8px;
 }
-.track-head {
+.track-head,
+.motion-head {
   position: sticky;
   left: 0;
   z-index: 2;
-  padding: 9px 7px 9px 5px;
+  padding: 5px 7px 0 5px;
+  background: inherit;
+  border-left: 2px solid transparent;
+}
+.track-head {
   display: flex;
   gap: 5px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: inherit;
-  border-left: 2px solid transparent;
 }
-.track-row.chosen .track-head {
+.track-row.chosen :is(.track-head, .motion-head) {
   border-left-color: var(--onset);
 }
 .track-head .row-grip {
@@ -218,14 +223,58 @@
 .track-head .row-actions [data-do^='block:remove']:hover {
   color: #ff9388;
 }
-.row-lane {
-  color: #9ab9bb;
-  font-size: 10px;
-  line-height: 23px;
-  letter-spacing: -0.02em;
+.motion-head {
+  display: flex;
+  padding-top: 4px;
+  align-items: stretch;
+}
+.motion-head button {
+  background: #17202d;
+  color: var(--lane-tone);
+  border: 0;
+  min-height: 24px;
+  padding: 0;
+  line-height: 1.1;
+}
+.motion-head .motion-name {
+  justify-content: flex-start;
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 2px 3px 2px 6px;
+  border-radius: 4px 0 0 4px;
+}
+.motion-name[aria-pressed='true'] {
+  box-shadow: inset 2px 0 var(--lane-tone);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--lane-tone) 16%, #0d1521);
+}
+.motion-head .motion-pin {
+  width: 22px;
+  flex: none;
+  border-radius: 0 4px 4px 0;
+  color: #8b9cb4;
+}
+.motion-pin[aria-pressed='true'] {
+  color: var(--lane-tone);
+}
+.motion-pin[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.motion-head button:hover {
+  background: #2a3b50;
+  color: white;
+}
+.motion-head button:focus-visible {
+  outline-offset: -2px;
 }
 .track-body {
-  padding: 5px 0 9px;
+  padding: 5px 0 0;
 }
 .track-grid .barrow {
   display: grid;
@@ -311,23 +360,70 @@
 }
 .track-grid .motion-row {
   touch-action: none;
+  user-select: none;
+  align-items: stretch;
+  color: var(--lane-tone);
 }
 .track-grid .mini-lane {
-  background: #0d121b;
-  border-color: #263347;
+  position: relative;
+  background: #0d141f;
+  border: 1px solid #202d3f;
   cursor: crosshair;
-  min-height: 25px;
+  min-height: 27px;
+  padding: 0;
 }
 .track-grid .mini-lane svg {
-  height: 22px;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+}
+.track-grid .mini-lane path {
+  stroke: color-mix(in srgb, var(--lane-tone) 55%, #495870);
+  stroke-width: 1.3px;
+}
+.track-grid .mini-lane.protected {
+  background: repeating-linear-gradient(120deg, #0f1622 0 5px, #16202d 5px 6px);
+  cursor: pointer;
 }
 .track-grid .mini-lane.drawn {
-  background: #112c2b;
-  border-color: #284942;
+  background: color-mix(in srgb, var(--lane-tone) 11%, #09111b);
+  border-color: color-mix(in srgb, var(--lane-tone) 27%, #152030);
+}
+.track-grid .mini-lane.drawn path {
+  stroke: var(--lane-tone);
+  stroke-width: 1.7px;
+}
+.track-grid .mini-lane.local:not(.drawn) path {
+  stroke: color-mix(in srgb, var(--lane-tone) 75%, #8197aa);
+}
+.track-grid .mini-lane.current {
+  border-color: #996e47;
 }
 .track-grid .mini-lane:hover,
-.track-grid .mini-lane.current {
-  border-color: var(--onset);
+.track-grid .motion-row[data-active='true'] .mini-lane.current {
+  border-color: var(--lane-tone);
+}
+.track-grid .mini-lane:active {
+  transform: none;
+}
+.track-grid .mini-lane[data-motion-value]::after {
+  content: attr(data-motion-value);
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  bottom: calc(100% + 3px);
+  right: 0;
+  background: var(--lane-tone);
+  color: #0a1520;
+  font: 11px var(--mono);
+  padding: 3px 5px;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px #080f1ccc;
+}
+.track-grid .mini-lane:first-child::after {
+  left: 0;
+  right: auto;
 }
 .track-grid :is(.step, .row-grip):active {
   cursor: grabbing;
@@ -422,7 +518,7 @@
 
 .append-row {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: var(--track-label) minmax(0, 1fr);
   min-width: 800px;
   align-items: center;
   padding: 8px var(--row-pad) 10px 0;
@@ -477,20 +573,57 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  color: var(--mint);
+  color: var(--lane-tone);
 }
-.track-lane select {
+.track-lane #trackLane {
   font-size: 12px;
   min-height: 29px;
   padding: 4px;
-  color: var(--mint);
-  background: #10232b;
-  border-color: #2f5056;
+  color: var(--lane-tone);
+  background: #0d1724;
+  border-color: color-mix(in srgb, var(--lane-tone) 32%, #182537);
+  width: 110px;
+}
+.track-lane optgroup,
+.track-lane option {
+  color: #dce6f4;
+  background: #141d29;
+}
+.add-lane {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 7px;
+  min-height: 29px;
+  background: #233144;
+  border: 1px solid #364861;
+  color: #d7e5f7;
+  border-radius: 5px;
+  font-weight: 600;
+  font-size: 12px;
+}
+.add-lane:hover,
+.add-lane:focus-within {
+  background: #293f57;
+  border-color: var(--mint);
+}
+.add-lane:has(select:disabled) {
+  opacity: 0.45;
+}
+.track-lane .add-lane select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
 }
 .track-tools .drag-modes {
   margin: 0;
 }
-@container sequence (max-width:1000px) and (min-width:800px) {
+@container sequence (max-width:1050px) and (min-width:800px) {
   .track-tools {
     gap: 4px;
   }
@@ -498,20 +631,20 @@
   .track-tools .segments button {
     padding-inline: 5px;
   }
-  .track-tools .track-lane svg,
+  .track-tools .track-lane > svg,
   .track-tools [data-do='trick:surprise'] svg,
   .track-tools .drag-modes > span {
     display: none;
   }
-  .track-tools .track-lane select {
+  .track-tools .track-lane #trackLane {
     max-width: 95px;
   }
 }
 @container sequence (max-width:560px) {
-  .track-lane select {
+  .track-lane #trackLane {
     max-width: 85px;
   }
-  .track-lane svg {
+  .track-lane > svg {
     display: none;
   }
   .track-tools .drag-modes > span {

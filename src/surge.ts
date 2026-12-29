@@ -1,3 +1,4 @@
+import { voiceMotion, localBind } from './voiceMotion.ts'
 import { driveDelta } from './grind.ts'
 import { driveInk, inkAt, type InkSpan } from './lanes.ts'
 import type { Voice, Strike, Hit } from './voice.ts'
@@ -36,12 +37,18 @@ function saw(p: number, d: number) {
 export function surgeVoice(v: Voice, p: Strike): Hit {
   const { frames: n, sampleRate: sr, hz, beatFrames } = p
   const zaag = v.color === 'zaag'
-  const amount = v.surge!
+  const motion = voiceMotion(v, p)
+  const varyRate = motion?.active.has('rate')
+  const varyPulse = motion?.active.has('pulseRatio')
+  const varyWeave = motion?.active.has('weave')
+  let pulseShift = 0,
+    fastShift = 0
   const front = new Float32Array(n),
     body = new Float32Array(n),
     upper = new Float32Array(n),
     bus = new Float32Array(n)
-  const phase = bindPhases(n, v.bind, p.bindCurve)
+  const bindCurve = localBind(v, p)
+  const phase = bindPhases(n, v.bind, bindCurve)
   const notes: LeadStep[] = p.lead ?? [
     { start: 0, end: n, note: p.upperPitch ?? 0, repeats: 2, chord: p.chordHz },
   ]
@@ -52,7 +59,6 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
   const steer = 1 - Math.exp(-1 / (sr * 0.0025))
   // Open sends the full rip to Upper with just a DC blocker, no second bass.
   const cut = 1 - Math.exp((-tau * (v.low === 'open' ? 9 : 140)) / sr)
-  const weave = v.weave ?? 0
   const attack = 1 - Math.exp(-1 / (sr * 0.006))
   const release = 1 - Math.exp(-1 / (sr * 0.053))
   let power = 0
@@ -87,6 +93,9 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
       : (step.gesture?.pitch?.[0] ?? 0))
   let pitch = startPitch(notes[0])
   for (let i = 0; i < n; i++) {
+    const live = motion?.at(i) ?? v
+    const amount = live.surge!
+    const weave = live.weave ?? 0
     if (index + 1 < notes.length && i >= notes[index + 1].start) index++
     const step = notes[index],
       g = step.gesture ?? none
@@ -110,12 +119,16 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
     // while the rotating upper stack broadens, catches and closes.
     const clock = wrap(beat + 0.11)
     const crest = ramp(clock / 0.106) * (1 - ramp((clock - 0.132) / 0.275))
-    const swing = 0.5 + 0.5 * Math.cos(tau * (beat * v.pulseRatio - 0.04))
+    // Integrate variable rates so a change on a held beat never restarts
+    // the upper pulse or resets the anchored low oscillator.
+    const swing = 0.5 + 0.5 * Math.cos(tau * (beat * v.pulseRatio + pulseShift - 0.04))
+    if (varyPulse) pulseShift += (live.pulseRatio - v.pulseRatio) / beatFrames
     const arc = 0.5 + 0.5 * Math.cos(tau * (beat * 0.5 - 0.085))
     const cutback = ramp((clock - 0.77) / 0.15) * (1 - ramp((clock - 0.92) / 0.08))
     const flicker = 0.5 + 0.5 * Math.cos(tau * flutter)
-    const fast = 0.5 + 0.5 * Math.cos(tau * (beat * v.rate + v.phase))
-    const flit = chop * (flicker - 0.5) + v.flutter * (fast - 0.5)
+    const fast = 0.5 + 0.5 * Math.cos(tau * (beat * v.rate + fastShift + live.phase))
+    if (varyRate) fastShift += (live.rate - v.rate) / beatFrames
+    const flit = chop * (flicker - 0.5) + live.flutter * (fast - 0.5)
     const lift =
       amount *
         (zaag
@@ -124,29 +137,29 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
       weave * amount * (0.36 * crest - 0.37 * cutback)
     const curve = ink?.lanes.contour
       ? inkAt(ink, 'contour', i)
-      : trace(v.curve, 0.5 - 0.5 * Math.cos(tau * beat * 0.5))
-    const shine = ramp(0.09 + 0.46 * open + 0.34 * lift + 0.51 * flit + 0.25 * v.motion * (curve - 0.5))
+      : trace(live.curve, 0.5 - 0.5 * Math.cos(tau * beat * 0.5))
+    const shine = ramp(0.09 + 0.46 * open + 0.34 * lift + 0.51 * flit + 0.25 * live.motion * (curve - 0.5))
     const fade = ramp(i / (0.006 * sr)) * ramp((n - i - 1) / (0.006 * sr))
     const angle = tau * anchor
     const sub = Math.sin(angle)
-    if (!v.low || v.low === 'classic') {
-      const root = Math.tanh((1.35 + v.mass * 0.88) * sub)
+    if (!live.low || live.low === 'classic') {
+      const root = Math.tanh((1.35 + live.mass * 0.88) * sub)
       const throat = Math.sin(3 * angle + 0.32 * sub) + 0.52 * Math.sin(5 * angle + 0.57 * sub)
       body[i] =
         fade *
-        (0.85 + 0.28 * v.mass) *
+        (0.85 + 0.28 * live.mass) *
         (0.76 + amount * (0.09 * arc + 0.13 * swing + 0.13 * crest - 0.17 * cutback)) *
         (root + 0.105 * throat)
     }
 
-    const note = (hz * v.follow + 46.25 * (1 - v.follow)) * 2 ** (pitch / 12)
+    const note = (hz * live.follow + 46.25 * (1 - live.follow)) * 2 ** (pitch / 12)
     const d = note / sr
     const turn = tau * core
     const bend = (0.015 + 0.037 * grit + 0.025 * shine) * Math.sin(angle + 0.28 * Math.sin(2 * turn))
     let stack = 0
     for (let k = 0; k < unison.length; k++) {
       const detune = unison[k]
-      const width = (0.003 + (0.009 + 0.024 * shine) * v.tear) * depth
+      const width = (0.003 + (0.009 + 0.024 * shine) * live.tear) * depth
       const inc =
         d *
         (k === 1 || k === 5 ? 4 : k === 3 ? 1 : 2) *
@@ -154,7 +167,7 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
       const raw = offset[k]
       const edge = wrap(raw + bend * (0.4 + detune) + 0.02 * Math.sin(turn * 2 + 0.72 * k))
       const opposite = wrap(edge + 0.48 + 0.27 * (shine - 0.5) + detune * 0.045)
-      stack += saw(edge, inc) - (0.28 + v.split * 0.59) * saw(opposite, inc)
+      stack += saw(edge, inc) - (0.28 + live.split * 0.59) * saw(opposite, inc)
       offset[k] = wrap(raw + inc)
     }
     const lock = Math.sin(2 * turn + 0.69 * sub) + 0.66 * Math.sin(3 * turn + 0.33 * sub)
@@ -174,7 +187,7 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
       0.16 * ridge +
       0.14 * howl +
       0.9 * rasp +
-      ring * ((0.7 + 0.55 * shine) * lit + v.fray * 0.46 * upperEdge)
+      ring * ((0.7 + 0.55 * shine) * lit + live.fray * 0.46 * upperEdge)
     const crush = saw(wrap(anchor + 0.028 * sub + 0.028 * Math.sin(3 * angle + 0.54 * shine)), hz / sr)
     const jaw = Math.sin(6 * angle + 0.46 * sub + (0.25 + shine) * Math.sin(angle * 2))
     const bite = ramp(0.1 + 0.51 * shine + 0.47 * flit + 0.25 * open)
@@ -209,7 +222,7 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
         (zaag ? 0.32 : 1.12) * crush
       raw += weave * (reed - raw)
     }
-    const knee = 0.65 + v.focus * 1.66
+    const knee = 0.65 + live.focus * 1.66
     const q = 0.22 + 0.37 * (1 - shine)
     const g1 = Math.tan((Math.PI * (zaag ? 540 : 197) * 2 ** (1.27 * shine + 0.42 * flit)) / sr)
     const bp = (mid + g1 * (raw - lower)) / (1 + g1 * (g1 + q))
@@ -219,44 +232,47 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
     const loaded =
       raw +
       (0.44 + 0.54 * shine) * knee * bp * (1 - 0.92 * weave) +
-      ((zaag ? 0.35 : 1.36) + 1.1 * v.coupling) * sub * (1.3 - lift + weave * (lift - 0.91))
+      ((zaag ? 0.35 : 1.36) + 1.1 * live.coupling) * sub * (1.3 - lift + weave * (lift - 0.91))
     const rip = Math.tanh(loaded * (2.55 + grit * 2.86 + lift * 1.3))
     lo += cut * (rip - lo)
     const high = rip - lo
     edgeLow += edgeRate * (high - edgeLow)
-    const teeth = Math.tanh((high - edgeLow) * (0.94 + v.fray * 2.8 + grit))
+    const teeth = Math.tanh((high - edgeLow) * (0.94 + live.fray * 2.8 + grit))
     tilt += edgeRate * (teeth - tilt)
-    const bright = high * 0.68 + (teeth - tilt) * (0.36 + v.tilt * 0.72 + 0.6 * shine)
+    const bright = high * 0.68 + (teeth - tilt) * (0.36 + live.tilt * 0.72 + 0.6 * shine)
     // A very short vowel, taken from the same signal. A damped peak
     // travels through a small band of the midrange. No sine is mixed in.
-    const flash = v.whistle * (step.accent ?? 1) * ramp(x / 0.035) * (1 - ramp((x - 0.14) / 0.26))
+    const flash = live.whistle * (step.accent ?? 1) * ramp(x / 0.035) * (1 - ramp((x - 0.14) / 0.26))
     const g2 = Math.tan((Math.PI * (680 + 310 * open + 145 * shine - 171 * ramp(x / 0.4))) / sr)
     const bell = (ringBand + g2 * (bright - ringLow)) / (1 + g2 * (g2 + 0.094))
     const base = ringLow + g2 * bell
     ringLow = 2 * base - ringLow
     ringBand = 2 * bell - ringBand
-    const grain = 0.62 + v.grain * (0.24 + 0.29 * grit)
+    const grain = 0.62 + live.grain * (0.24 + 0.29 * grit)
     const env =
       Math.max(
         0.085,
         (zaag ? 0.6 : 0.71) +
-          0.27 * v.flow +
-          v.pump * (lift - (zaag ? 0.28 : 0.37)) +
+          0.27 * live.flow +
+          live.pump * (lift - (zaag ? 0.28 : 0.37)) +
           (zaag ? 0.53 : 0.94) * flit,
       ) *
       (0.84 + 0.21 * grit)
     const fused = Math.tanh((1.22 + grit * 1.06) * (bright + flash * 3.9 * bell))
     topLow += topRate * (fused - topLow)
     upper[i] = fade * env * grain * (0.79 * topLow + 0.3 * bright + 0.086 * raw)
-    if (weave || v.low === 'follow') {
+    if (weave || varyWeave || live.low === 'follow') {
       const diff = upper[i] * upper[i] - power
       power += diff * (diff > 0 ? attack : release)
     }
-    if (v.low === 'follow') {
+    if (live.low === 'follow') {
       // No beat trigger. Even a very thin lead retains a floor under it.
       const gate = ramp((Math.sqrt(power) - 0.28) / 0.96)
       body[i] =
-        fade * (0.9 + 0.32 * v.mass) * (0.77 + 0.27 * gate) * (sub + 0.083 * Math.sin(2 * angle + 0.34 * sub))
+        fade *
+        (0.9 + 0.32 * live.mass) *
+        (0.77 + 0.27 * gate) *
+        (sub + 0.083 * Math.sin(2 * angle + 0.34 * sub))
     }
     anchor = wrap(anchor + hz / sr)
     core = wrap(core + d)
@@ -274,6 +290,6 @@ export function surgeVoice(v: Voice, p: Strike): Hit {
       else upper[i] += wet
     }
   }
-  if (phase) bind(upper, phase, sr, zaag, v.bind, p.bindCurve)
+  if (phase) bind(upper, phase, sr, zaag, v.bind, bindCurve)
   return { front, body, upper, bus }
 }

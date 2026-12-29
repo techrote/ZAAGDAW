@@ -1,4 +1,5 @@
 import { btn, icon, knob, opts, param, select } from './design.ts'
+import { isInkKey } from './parameters.ts'
 import type { Render } from './engine.ts'
 import type { UI } from './panels.ts'
 import type { Score } from './score.ts'
@@ -30,7 +31,7 @@ export function rack(s: Score, ui: UI, r?: Render) {
       key === 'rate'
         ? knob('voice.rate', name, v.rate, 1, 12, 1, '×')
         : knob('voice.' + key, name, v[key] as number)
-    if (key !== 'drive' && key !== 'fold' && key !== 'bias' && key !== 'mix') return control
+    if (!isInkKey(key)) return control
     const local = !!h.lanes?.[key]
     const link = btn(
       'editLane:' + key,

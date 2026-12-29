@@ -2,7 +2,7 @@ import { airTrack, beatHat } from './air.ts'
 import { driveInk, inkSamples, inkSpan, type InkSpan, type DriveInk } from './lanes.ts'
 import { neutralGesture } from './gesture.ts'
 import { tailSpace } from './punch.ts'
-import { auxReturn } from './upperFx.ts'
+import { auxReturn, chorusPhase } from './upperFx.ts'
 import { bindSamples, type BindPoint } from './automation.ts'
 import { defaultVoice, synthesize, type Voice } from './voice.ts'
 import { driveDelta, pressureDelta } from './grind.ts'
@@ -195,11 +195,12 @@ function busDelta(
   pressure: number,
   drive?: DriveInk,
   mix?: Float32Array,
+  press?: Float32Array,
 ) {
   const joint = v.routing === 'joint'
   const n = x.length
   const key =
-    joint && n <= sr * 2
+    joint && !press && n <= sr * 2
       ? JSON.stringify([
           sr,
           n,
@@ -223,15 +224,17 @@ function busDelta(
         equalSamples(entry.drive?.mix, mix) &&
         equalSamples(entry.drive?.bias, drive?.bias) &&
         equalSamples(entry.drive?.drive, drive?.drive) &&
+        equalSamples(entry.drive?.emphasis, drive?.emphasis) &&
+        equalSamples(entry.drive?.air, drive?.air) &&
         equalSamples(entry.drive?.fold, drive?.fold),
     )
     if (cached) return cached.delta
   }
   const delta = joint ? driveDelta(x, v, sr, undefined, drive) : new Float32Array(n)
   const input = key && pressure ? x.slice() : x
-  if (pressure) {
+  if (pressure || press) {
     if (joint) for (let j = 0; j < n; j++) x[j] += delta[j]
-    const packed = pressureDelta(x, pressure, v.color === 'zaag' ? 1.19 : 0.98, v.oversample, mix)
+    const packed = pressureDelta(x, pressure, v.color === 'zaag' ? 1.19 : 0.98, v.oversample, mix, press)
     for (let j = 0; j < n; j++) delta[j] += packed[j]
   }
   for (let j = 0; j < n; j++) delta[j] *= Math.min(1, j / (sr * 0.001), (n - 1 - j) / (sr * 0.004))
@@ -331,7 +334,19 @@ export function render(s: Score) {
       const start = j === i ? 0 : at(j * ticks) - e.start
       const end = j === i + held ? count : at((j + 1) * ticks) - e.start
       const ink = inkSpan(s, j, start, end)
-      if (ink) (drawn ??= []).push(ink)
+      if (ink) {
+        // An explicitly suppressed attack stays off. Diction still scales the local throat.
+        if ((!h.attack && ink.lanes.punch) || (ink.lanes.throat && h.diction !== 1)) {
+          ink.lanes = { ...ink.lanes }
+          if (!h.attack) delete ink.lanes.punch
+          if (ink.lanes.throat) {
+            const t = ink.lanes.throat
+            ink.lanes.throat = { ...t, points: t.points.map((x) => x * h.diction) }
+            ink.previous.throat = ink.previous.throat! * h.diction
+          }
+        }
+        ;(drawn ??= []).push(ink)
+      }
       if (
         end > start &&
         (gesture || ink?.lanes.grit || ink?.lanes.resonance || ink?.lanes.articulation || ink?.lanes.pitch)
@@ -339,15 +354,42 @@ export function render(s: Score) {
         gestures.push({ start, end, gesture: gesture ?? neutralGesture(), repeats: rate, ink })
     }
     const drive = joint ? driveInk(drawn, count, v) : undefined
+    const press = v.routing === 'dry' ? undefined : inkSamples(drawn, 'pressure', count, v.pressure)
+    const space = inkSamples(drawn, 'space', count, v.space ?? 0)
     const mix = joint
       ? drive?.mix
-      : v.pressure && v.routing !== 'dry'
+      : (v.pressure || press) && v.routing !== 'dry'
         ? inkSamples(drawn, 'mix', count, v.mix)
         : undefined
     const pressure = v.routing === 'dry' ? 0 : v.pressure * (mix ? 1 : Math.min(1, v.mix * 2))
-    const kickBus = joint || pressure ? new Float32Array(count) : null
+    if (press && !mix) {
+      const scale = Math.min(1, v.mix * 2)
+      for (let j = 0; j < count; j++) press[j] *= scale
+    }
+    const kickBus = joint || pressure || press ? new Float32Array(count) : null
     const low = inkSamples(drawn, 'body', count, 1),
       high = inkSamples(drawn, 'upper', count, 1)
+    // FX follow the full strike clock, including held beats and rolls.
+    const aux = drawn && {
+      chorus: inkSamples(drawn, 'chorus', count, -1),
+      harmony: inkSamples(drawn, 'harmoniser', count, -1),
+      phase: chorusPhase(inkSamples(drawn, 'chorusRate', count, -1), sr, s.aux.rate),
+    }
+    if (aux?.chorus || aux?.harmony || aux?.phase) {
+      // An FX-only edit must reuse dry oscillators. In particular a roll
+      // must not reslice a different point in the sequence Bind curve.
+      drawn = drawn?.flatMap((span) => {
+        if (!span.lanes.chorus && !span.lanes.harmoniser && !span.lanes.chorusRate) return [span]
+        const lanes = { ...span.lanes }
+        const previous = { ...span.previous }
+        for (const key of ['chorus', 'harmoniser', 'chorusRate'] as const) {
+          delete lanes[key]
+          delete previous[key]
+        }
+        return Object.keys(lanes).length ? [{ ...span, lanes, previous }] : []
+      })
+      if (!drawn?.length) drawn = undefined
+    }
     const make = (len: number, onset = e.start) => {
       // Retriggers reset oscillator phase but keep reading the same drawing.
       const shift = drawn ? onset - e.start : 0
@@ -364,7 +406,7 @@ export function render(s: Score) {
           hz,
           chordHz: ch.hz,
           upperPitch: h.upperPitch,
-          ink: joint && !local?.some((span) => span.lanes.contour) ? undefined : local,
+          ink: local,
           lead:
             v.surge === undefined
               ? undefined
@@ -409,14 +451,15 @@ export function render(s: Score) {
         const offset = start - e.start
         for (let j = 0; j < Math.min(len, from.length); j++) from[j] *= level[offset + j]
       }
-      if (name === 'upper' && len && (s.aux.chorus || s.aux.harmony)) {
-        let wet: Float32Array = auxReturn(from.subarray(0, len), sr, start, s.aux)
+      const release = name === 'upper' ? space?.subarray(start - e.start) : undefined
+      if (name === 'upper' && len && (s.aux.chorus || s.aux.harmony || aux?.chorus || aux?.harmony)) {
+        let wet: Float32Array = auxReturn(from.subarray(0, len), sr, start, s.aux, aux, start - e.start)
         if (held) wet = chopHolds(wet, start, len, s, i + 1, held)
-        if (v.space) wet = tailSpace(wet, len, sr, v.space)
+        if (v.space || release) wet = tailSpace(wet, len, sr, v.space ?? 0, release)
         copyInto(dry.aux, wet, start, len, e.velocity * scale, fade, wrap)
       }
       if (name === 'upper' && held) from = chopHolds(from, start, len, s, i + 1, held)
-      if (name === 'upper' && v.space) from = tailSpace(from, len, sr, v.space)
+      if (name === 'upper' && (v.space || release)) from = tailSpace(from, len, sr, v.space ?? 0, release)
       copyInto(dry[name], from, start, len, e.velocity * scale, fade, wrap)
       if (kickBus) copyInto(kickBus, from, start - e.start, len, e.velocity * scale, fade)
     }
@@ -448,7 +491,7 @@ export function render(s: Score) {
       }
     }
     if (kickBus) {
-      const delta = busDelta(kickBus, v, sr, pressure, drive, mix)
+      const delta = busDelta(kickBus, v, sr, pressure, drive, mix, press)
       copyInto(
         dry.bus,
         delta,

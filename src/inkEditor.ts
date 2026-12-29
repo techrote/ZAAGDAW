@@ -1,3 +1,13 @@
+import {
+  isAuxKey,
+  groups,
+  names as labels,
+  keys as allKeys,
+  inkPage as pageOf,
+  displayValue as numeric,
+  dialRange,
+} from './parameters.ts'
+import { laneTone } from './studio.ts'
 import { clamp, icon, pad, t } from './design.ts'
 import { actions, type Score } from './score.ts'
 import { defaultVoice } from './voice.ts'
@@ -14,25 +24,7 @@ type Host = {
   tell: (msg: string) => void
 }
 
-const labels: Record<InkKey, string> = {
-  contour: 'Opening',
-  resonance: 'Resonance',
-  grit: 'Grit',
-  articulation: 'Articulation',
-  pitch: 'Pitch',
-  upper: 'Upper level',
-  body: 'Body level',
-  drive: 'Drive',
-  fold: 'Fold',
-  bias: 'Bias',
-  mix: 'Wet mix',
-}
-const keys: Record<Page, InkKey[]> = {
-  voice: ['contour', 'resonance', 'grit', 'articulation', 'pitch', 'upper', 'body'],
-  drive: ['drive', 'fold', 'bias', 'mix'],
-}
 const current: Record<Page, InkKey> = { voice: 'contour', drive: 'drive' }
-const pageOf = (key: InkKey) => (keys.drive.includes(key) ? 'drive' : 'voice')
 export function selectInk(key: InkKey) {
   current[pageOf(key)] = key
 }
@@ -49,8 +41,7 @@ type Tool = keyof typeof hints
 let tool: Tool = 'draw'
 let clipboard: InkLane | undefined
 let cursor = 0
-const numeric = (k: InkKey, v: number) => Math.round((k === 'pitch' ? 14 * v - 7 : 100 * v) * 10) / 10
-const value = (k: InkKey, v: number) => numeric(k, v) + (k === 'pitch' ? ' st' : '%')
+const value = (k: InkKey, v: number) => numeric(k, v) + dialRange(k)[2]
 const ms = (v: number) => Math.round(v) + ' ms'
 const percent = (x: number) => (100 * x).toFixed(3)
 const dot = (x: number, y: number) => percent(x) + ',' + percent(1 - y)
@@ -107,7 +98,10 @@ function state(s: Score, i: number, key: InkKey) {
       if (['plain', 'cut', 'double', 'front', 'open', 'close'].includes(origin.action)) return 'Action contour'
       return origin.source === 'patch' ? 'Shared contour' : 'Hit preset'
     }
-    if (pageOf(key) === 'drive') return origin.source === 'patch' ? 'Shared knob' : 'Hit preset'
+    if (isAuxKey(key)) return 'Upper FX'
+    if (key === 'bind' && s.bind && origin.source === 'patch') return 'Sequence Bind'
+    if (!['resonance', 'grit', 'articulation', 'pitch', 'upper', 'body'].includes(key))
+      return origin.source === 'patch' ? 'Shared knob' : 'Hit preset'
     if (key === 'upper' || key === 'body') return 'Full level'
     return base.length === 4 ? '4-point gesture' : 'Neutral'
   }
@@ -115,8 +109,41 @@ function state(s: Score, i: number, key: InkKey) {
   if (origin.action === 'rest' || origin.action === 'hold' || !origin.velocity)
     warning = 'Silent beat. Stored curves play with a synth hit.'
   else if (origin.source === 'sample') warning = 'Sample playback bypasses the envelope.'
-  else if (key === 'contour' && !voice.motion) warning = 'Raise Depth in Voice to hear the opening.'
-  else if (pageOf(key) === 'drive') {
+  else if (voice.surge === undefined && (key === 'surge' || key === 'weave'))
+    warning = 'This lane plays on a Continuous voice.'
+  else if (
+    voice.surge !== undefined &&
+    [
+      'sweep',
+      'smack',
+      'shove',
+      'punch',
+      'strike',
+      'impact',
+      'click',
+      'clickMs',
+      'bloom',
+      'formant',
+      'throat',
+      'duty',
+      'curveMs',
+    ].includes(key)
+  )
+    warning = 'This lane plays on a struck voice.'
+  else if (key === 'contour' && !voice.motion && !h.lanes?.motion)
+    warning = 'Raise Depth in Voice to hear the opening.'
+  else if (
+    key === 'coupling' &&
+    voice.surge === undefined &&
+    voice.routing !== 'upper' &&
+    voice.routing !== 'band'
+  )
+    warning = 'Choose Upper or Band to couple the body.'
+  else if (isAuxKey(key)) {
+    if (!s.levels.aux) warning = 'Raise the Upper FX return in Mixer.'
+    else if (key === 'chorusRate' && !s.aux.chorus && !h.lanes?.chorus)
+      warning = 'Raise Chorus to hear its rate.'
+  } else if (pageOf(key) === 'drive' && !(key === 'coupling' && voice.surge !== undefined)) {
     if (voice.routing === 'dry') warning = 'Drive bypassed. Enable a wet route to hear this.'
     else if (key !== 'mix' && !voice.mix && !h.lanes?.mix) warning = 'Raise Wet mix to hear this curve.'
   } else if (
@@ -173,29 +200,49 @@ function chart(v: View, lane: InkLane, fixed?: number[]) {
   ${nodes.map((j) => `<i class="ink-node" style="top:${percent(1 - p[j])}%;left:${percent(j / (p.length - 1))}%"></i>`).join('')}`
 }
 
-function laneButtons(s: Score, i: number, selected: InkKey) {
-  return (['voice', 'drive'] as const)
+function laneButtons(s: Score, i: number, selected: InkKey, pinned: InkKey[]) {
+  const used = new Set<InkKey>()
+  const picker = Object.entries(groups)
     .map(
-      (page) => `<div class="ink-list">
-    <small>${page.toUpperCase()}${page === 'voice' ? '<span class="drag-lane-hint">Drag to beat</span>' : ''}</small>
-    ${keys[page]
+      ([name, keys]) =>
+        `<optgroup label="${name}">${keys.map((key) => `<option value="${key}" ${key === selected ? 'selected' : ''}>${labels[key]}</option>`).join('')}</optgroup>`,
+    )
+    .join('')
+  function section(label: string, group: readonly InkKey[]) {
+    const keys = group.filter((key) => !used.has(key))
+    if (!keys.length) return ''
+    return `<div class="ink-list">
+    <small>${label}</small>
+    ${keys
       .map((key) => {
+        used.add(key)
         const v = state(s, i, key),
           lane = editable(v)
         const plot = Array.from({ length: 30 }, (_, j) => inkValue(lane, j / 29, v.duration, v.previous))
-        return `<button draggable="true" data-ink-lane="${key}" aria-pressed="${key === selected}" class="${v.drawn ? 'ink-local' : ''}"
+        return `<button draggable="true" style="--tint:${laneTone(key)}" data-ink-lane="${key}" aria-pressed="${key === selected}" class="${v.drawn ? 'ink-local' : ''}"
         ${t(labels[key] + ' · ' + (v.drawn ? 'Drag this lane onto a step' : v.tag + ' · Drag to copy as an envelope'))}>
         <i></i>${labels[key]}
         <svg width="37" height="14" viewBox="0 -8 100 116" preserveAspectRatio="none" aria-hidden="true">${line(plot, 'ink-spark')}</svg>
       </button>`
       })
       .join('')}
-  </div>`,
-    )
-    .join('')
+  </div>`
+  }
+  return `<div class="pick-pair"><select id="inkPick" aria-label="Draw automation">${picker}</select>
+    <button data-do="keepLane:${selected}" aria-pressed="${pinned.includes(selected)}" aria-label="Pin lane under each row" title="${pinned.includes(selected) ? 'Unpin lane' : 'Keep under every row'}">${icon('Pin', 15)}</button></div>
+    <div class="lane-browser">${section('Pinned', pinned)}${section(
+      'Drawn here',
+      allKeys.filter((key) => s.hits[i].lanes?.[key]),
+    )}${Object.entries(groups)
+      .map(([name, keys]) => section(name, keys))
+      .join('')}</div>`
 }
 
 const shapes = {
+  rip: 'Zaag rip',
+  skip: 'Krach skip',
+  pocket: 'Hollow turn',
+  flick: 'Piep flick',
   rise: 'Rise',
   fall: 'Fall',
   arch: 'Arch',
@@ -207,7 +254,56 @@ const shapes = {
 }
 function shape(name: string, p: number[]) {
   const phase = (j: number) => j / (p.length - 1)
+  // Normalized positions keep these accents in time at any tempo or lane resolution.
+  function curve(steps: number[][]) {
+    return p.map((_, j) => {
+      const x = phase(j)
+      const b = steps.findIndex(([t], i) => i > 0 && x <= t)
+      const [t, a] = steps[b - 1],
+        [stop, z] = steps[b]
+      const u = (x - t) / (stop - t)
+      return a + (z - a) * u * u * (3 - 2 * u)
+    })
+  }
   switch (name) {
+    case 'rip':
+      return curve([
+        [0, 0.4],
+        [0.07, 0.94],
+        [0.22, 0.58],
+        [0.68, 0.96],
+        [0.86, 0.68],
+        [1, 0.19],
+      ])
+    case 'skip':
+      return curve([
+        [0, 0.88],
+        [0.33, 0.18],
+        [0.43, 0.81],
+        [0.53, 0.32],
+        [0.6, 0.88],
+        [0.7, 0.29],
+        [0.76, 0.94],
+        [1, 0.23],
+      ])
+    case 'pocket':
+      return curve([
+        [0, 0.53],
+        [0.29, 0.84],
+        [0.38, 0.12],
+        [0.64, 0.08],
+        [0.78, 0.93],
+        [1, 0.51],
+      ])
+    case 'flick':
+      return curve([
+        [0, 0],
+        [0.57, 0.018],
+        [0.68, 0.33],
+        [0.76, 0.16],
+        [0.88, 0],
+        [1, 0],
+      ])
     case 'rise':
       return p.map((_, j) => phase(j))
     case 'fall':
@@ -246,20 +342,20 @@ function toolbar() {
   </div>`
 }
 
-export function inkEditor(s: Score, i: number, page: Page): string {
+export function inkEditor(s: Score, i: number, page: Page, pinned: InkKey[] = []): string {
   const key = activeInk(page),
     v = state(s, i, key),
     lane = editable(v),
     p = lane.points
-  const pitch = key === 'pitch'
+  const [lo, hi, unit] = dialRange(key)
   const hit = s.hits[i]
   const start = i + (hit.action === 'hold' ? 0 : hit.offset / 96)
   const field = (end: boolean) =>
-    `<label>${end ? 'End' : 'Start'}<span><input type="number" aria-label="${end ? 'End' : 'Start'} value" data-ink-end="${end ? 1 : 0}" value="${numeric(key, end ? p.at(-1)! : p[0])}" min="${pitch ? -7 : 0}" max="${pitch ? 7 : 100}" step="0.1">${pitch ? 'st' : '%'}</span></label>`
+    `<label>${end ? 'End' : 'Start'}<span><input type="number" aria-label="${end ? 'End' : 'Start'} value" data-ink-end="${end ? 1 : 0}" value="${numeric(key, end ? p.at(-1)! : p[0])}" min="${lo}" max="${hi}" step="0.1">${unit.trim()}</span></label>`
   const desc = v.drawn ? 'Drawn here' : v.tag
-  return `<section class="ink-editor" data-ink-key="${key}" data-ink-index="${i}" aria-label="Beat automation">
+  return `<section class="ink-editor" style="--tint:${laneTone(key)}" data-ink-key="${key}" data-ink-index="${i}" aria-label="Beat automation">
     <div class="ink-layout">
-      <div class="ink-lanes">${laneButtons(s, i, key)}</div>
+      <div class="ink-lanes">${laneButtons(s, i, key, pinned)}</div>
       <div class="ink-work">
         <div class="ink-title"><h2>${icon('Activity', 17)} ${labels[key]}</h2>
           <span class="ink-chip ${v.drawn ? 'ink-local' : ''}">${desc}</span>
@@ -268,8 +364,8 @@ export function inkEditor(s: Score, i: number, page: Page): string {
         </div>
         ${toolbar()}
         <div class="ink-frame" title="The waveform shows the rendered mix beneath this envelope.">
-          <div class="ink-y">${[1, 0.5, 0].map((x) => `<span>${numeric(key, x)}${pitch ? ' st' : '%'}</span>`).join('')}</div>
-          <div class="ink-plot" data-ink-plot data-tool="${tool}" tabindex="0" role="slider" aria-label="${labels[key]} envelope, beat ${i + 1}. Left and right move in time. Up and down edit." aria-valuemin="${pitch ? -7 : 0}" aria-valuemax="${pitch ? 7 : 100}" aria-valuenow="${numeric(key, p[0])}">
+          <div class="ink-y">${[1, 0.5, 0].map((x) => `<span>${numeric(key, x)}${unit}</span>`).join('')}</div>
+          <div class="ink-plot" data-ink-plot data-tool="${tool}" tabindex="0" role="slider" aria-label="${labels[key]} envelope, beat ${i + 1}. Left and right move in time. Up and down edit." aria-valuemin="${lo}" aria-valuemax="${hi}" aria-valuenow="${numeric(key, p[0])}">
             <canvas id="beatWave" aria-hidden="true"></canvas><div data-ink-curve>${chart(v, lane)}</div>
             <div class="ink-cursor" hidden><i></i></div>
             <b id="inkPlayhead" hidden data-start="${start}" data-span="${(v.duration * s.bpm) / 60000}"></b>
@@ -286,7 +382,7 @@ export function inkEditor(s: Score, i: number, page: Page): string {
           </label>
           <div class="ink-prev">${v.inheritsPrevious ? 'Previous end' : 'Initial value'}<span>${value(key, v.previous)}</span></div>
         </div>
-        <p class="ink-note ${v.warning ? 'ink-warn' : ''}">${v.warning || (lane.fade ? 'Mint shows the fade into your drawing. The dashed line shows the target.' : v.drawn ? 'This beat uses your drawing. Clear the lane to restore the dotted curve.' : 'Draw to override this value on the selected beat only.')}</p>
+        <p class="ink-note ${v.warning ? 'ink-warn' : ''}">${v.warning || (lane.fade ? 'The solid curve fades into your drawing. The dashed line shows the target.' : v.drawn ? 'This beat uses your drawing. Clear the lane to restore the dotted curve.' : 'Draw to override this value on the selected beat only.')}</p>
         <div class="ink-actions">
           <button data-ink-action="copy" title="Copy the current envelope and handover">${icon('Copy', 13)} Copy</button>
           <button data-ink-action="paste" ${clipboard ? '' : 'disabled'} title="Paste into this lane">Paste</button>
@@ -497,7 +593,8 @@ export function installInk(host: Host) {
       lane.fade = Number(input.value)
     } else {
       if (!Number.isFinite(input.valueAsNumber)) return host.refresh()
-      const next = clamp(v.key === 'pitch' ? input.valueAsNumber / 14 + 0.5 : input.valueAsNumber / 100)
+      const [lo, hi] = dialRange(v.key)
+      const next = clamp((input.valueAsNumber - lo) / (hi - lo))
       const j = el.dataset.inkEnd === '0' ? 0 : lane.points.length - 1
       const k = handles(lane.points).at(j === 0 ? 1 : -2)!
       segment(lane.points, k, lane.points[k], j, next)
@@ -527,7 +624,10 @@ export function installInk(host: Host) {
         last = lane.points.length - 1
       cursor = clamp(cursor, 0, last)
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        const step = v.key === 'pitch' ? 1 / 14 : 0.01
+        const [lo, hi] = dialRange(v.key)
+        const step =
+          (v.key === 'chorusRate' ? 0.01 : v.key === 'pulseRatio' ? 0.05 : v.key === 'rate' ? 0.1 : 1) /
+          (hi - lo)
         lane.points[cursor] = clamp(
           lane.points[cursor] + step * (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 5 : 1),
         )

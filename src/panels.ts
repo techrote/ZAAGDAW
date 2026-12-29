@@ -60,6 +60,7 @@ export type UI = {
   monitor: string
   part: number
   range: 'scene' | 'block' | 'bar' | 'hit'
+  pinned: import('./lanes.ts').InkKey[]
   dragMode: DragMode
   blind: boolean
   trial: string
@@ -342,6 +343,18 @@ export function panels(s: Score, ui: UI, r?: Render) {
               .map((x) => b('solo:' + x, lanesList[x], ui.monitor === x))
               .join('') +
             b('solo:mix', 'Mix', ui.monitor === 'mix') +
+            '</div><div class="support-print"><span>Stem WAV</span>' +
+            ['pluck', 'pad', 'sub', 'tick']
+              .map((key) =>
+                btn(
+                  'stemWav:' + key,
+                  lanesList[key],
+                  'Download',
+                  '',
+                  'Download this part after sidechain processing, before the mixer fader',
+                ),
+              )
+              .join('') +
             '</div>',
         ) +
         card(

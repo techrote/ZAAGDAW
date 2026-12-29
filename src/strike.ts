@@ -7,7 +7,14 @@ function ramp(x: number) {
 // The same pitched, drifting material as the following vowel excites
 // a short, falling resonance in the attack. It lives on Front so wet
 // attack rolls retrigger it, and leaving the attack off removes it.
-export function strike(front: Float32Array, source: Float32Array, amount: number, sr: number, zaag: boolean) {
+export function strike(
+  front: Float32Array,
+  source: Float32Array,
+  amount: number,
+  sr: number,
+  zaag: boolean,
+  curve?: Float32Array,
+) {
   const n = source.length
   let low = 0,
     mid = 0,
@@ -32,6 +39,6 @@ export function strike(front: Float32Array, source: Float32Array, amount: number
     // Give the body the centre once its first few cycles have opened.
     const thin = ramp((t - 0.012) / 0.015) * ramp((0.086 - t) / 0.042)
     const eased = 0.97 * Math.tanh((x * (1 - 0.56 * thin) + skin) * 1.21)
-    front[i] = x + amount * ramp((n - 1 - i) / (0.007 * sr)) * (eased - x)
+    front[i] = x + (curve?.[i] ?? amount) * ramp((n - 1 - i) / (0.007 * sr)) * (eased - x)
   }
 }

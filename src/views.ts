@@ -20,7 +20,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
       rack(s, ui, r) +
       '<div class="draw-desk">' +
       studioBar(s, ui) +
-      inkEditor(s, ui.i, ui.page === 'drive' ? 'drive' : 'voice') +
+      inkEditor(s, ui.i, ui.page === 'drive' ? 'drive' : 'voice', ui.pinned) +
       panels(s, { ...ui, page: 'drive' }, r) +
       '</div></div>'
     : panels(s, ui, r)
@@ -89,6 +89,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
         btn('jump:contour', 'Contour', 'Activity', 'quiet', 'Four-point contours and gestures') +
         btn('jump:bindLane', 'Bind', 'Blend', 'quiet', 'Draw Bind over the scene') +
         btn('jump:stamp-palette', 'Palette', 'Copy', 'quiet', 'Saved and reusable beats')) +
+    btn('midi', 'MIDI', 'Piano', 'quiet midi-open', 'Live MIDI input and output') +
     i('help', 'CircleHelp', 'Help & shortcuts') +
     '</div></div></div>' +
     '<main class="desk"><div id="panel">' +
@@ -105,7 +106,7 @@ export function shell(s: Score, ui: UI, r: Render | undefined, a: boolean, undo:
     s.sr / 1000 +
     ' KHZ</span><span>R' +
     pad(s.revision) +
-    '</span><span>ZAAGDAW 0.14</span></footer>'
+    '</span><span>ZAAGDAW 0.15</span></footer>'
   )
 }
 export interface Favorite {
@@ -284,13 +285,14 @@ export function dialog(s: Score, ui: UI, id: string, list: Favorite[], metrics?:
         btn('wav', 'Scene WAV', 'Download', 'white') +
         btn('hitWav', 'Hit WAV', 'Download') +
         btn('zip', 'Stem pack', 'Download', 'accent') +
+        btn('midiFile', 'MIDI file', 'Piano', '', 'Scene notes · Bass, Hits, Chords and Reply') +
         '</div>' +
         '<p>The pack contains the editable score, rendered WAVs, stem levels, recipe changes and meter readings. Solo, A/B and monitor volume are playback controls. Exports always use the current B mix. A loaded sample travels with the project.</p>'
       break
     case 'help':
       heading = 'Find the pocket'
       body =
-        '<p>Select a beat. Voice and Drive share one rack. Draw above the waveform to change that beat alone, or drag across the small curves below the steps to draw a longer phrase. The dotted line is the underlying value. Click Contour for the four-point shape, or Bind for an automation lane across the full sequence. Double-click a beat to hear it alone.</p><p>Drag a beat or four-bar block using Copy, Overwrite or Swap. Alt copies and Shift moves, leaving rests at the source. Ctrl+C and Ctrl+V copy a beat across sections. Blocks carry chords and local automation. Bind stays on the arrangement clock.</p><p>Drag dials up or down. Shift slows the motion. Select a step to inspect it, then use its gear for offsets and rolls. Pin your favourites before changing the variation window.</p><p>Capture A with the copy button. Edit B and switch between the two versions at the same point in the phrase. Compare offers controlled starting sessions. Changes during playback enter at a bar boundary.</p><p><b>Space</b> play / pause &nbsp; <b>Esc</b> stop &nbsp; <b>H</b> play hit &nbsp; <b>L</b> loop<br><b>← →</b> select &nbsp; <b>A B</b> compare &nbsp; <b>Ctrl Z / Y</b> history</p><p>Rendering runs on this machine. The last session is cached in this browser when space allows. Save JSON for a durable copy.</p>'
+        '<p>Select a beat and click a Voice or Drive control name to draw its envelope. Pin it to keep the lane under every row. Add lane stacks another parameter. Unpinning keeps the drawings. Shift-drag a line across beats or rows. Draw above the waveform to change that beat alone, or drag across the small curves below the steps to draw a longer phrase. The dotted line is the underlying value. Click Contour for the four-point shape, or Bind for an automation lane across the full sequence. Double-click a beat to hear it alone.</p><p>Drag a beat or four-bar block using Copy, Overwrite or Swap. Alt copies and Shift moves, leaving rests at the source. Ctrl+C and Ctrl+V copy a beat across sections. Blocks carry chords and local automation. Bind stays on the arrangement clock.</p><p>Drag dials up or down. Shift slows the motion. Select a step to inspect it, then use its gear for offsets and rolls. Pin your favourites before changing the variation window.</p><p>Capture A with the copy button. Edit B and switch between the two versions at the same point in the phrase. Compare offers controlled starting sessions. Changes during playback enter at a bar boundary.</p><p><b>Space</b> play / pause &nbsp; <b>Esc</b> stop &nbsp; <b>H</b> play hit &nbsp; <b>L</b> loop<br><b>← →</b> select &nbsp; <b>A B</b> compare &nbsp; <b>Ctrl Z / Y</b> history</p><p>Rendering runs on this machine. The last session is cached in this browser when space allows. Save JSON for a durable copy.</p>'
       break
   }
   if (!heading) return ''

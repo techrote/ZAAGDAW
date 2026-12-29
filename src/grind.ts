@@ -67,6 +67,7 @@ export function pressureDelta(
   limit: number,
   factor: number,
   mix?: Float32Array,
+  pressure?: Float32Array,
 ) {
   const taps = kernel(16)
   let hi = factor === 1 ? x.slice() : x
@@ -75,7 +76,8 @@ export function pressureDelta(
     room = limit - knee
   for (let i = 0; i < hi.length; i++) {
     const a = Math.abs(hi[i]) - knee
-    const depth = mix ? amount * Math.min(1, 2 * control(mix, i / factor)) : amount
+    const depthAtFrame = pressure ? control(pressure, i / factor) : amount
+    const depth = mix ? depthAtFrame * Math.min(1, 2 * control(mix, i / factor)) : depthAtFrame
     hi[i] = a > 0 ? Math.sign(hi[i]) * depth * (room * Math.tanh(a / room) - a) : 0
   }
   for (let r = factor; r > 1; r /= 2) hi = changeRate(hi, false, taps)
@@ -149,14 +151,15 @@ function filter(x: Float32Array, hz: number, sr: number, high: boolean) {
   }
 }
 
-function shelf(x: Float32Array, amount: number, hz: number, sr: number) {
-  if (amount === 0.5) return
+function shelf(x: Float32Array, amount: number, hz: number, sr: number, curve?: Float32Array) {
+  if (!curve && amount === 0.5) return
   const gain = Math.pow(10, (amount - 0.5) * 0.98) - 1
   const alpha = 1 - Math.exp((-2 * Math.PI * hz) / sr)
   let low = 0
   for (let i = 0; i < x.length; i++) {
     low += alpha * (x[i] - low)
-    x[i] += gain * (x[i] - low)
+    const g = curve ? Math.pow(10, (curve[i] - 0.5) * 0.98) - 1 : gain
+    x[i] += g * (x[i] - low)
   }
 }
 
@@ -174,7 +177,7 @@ export function driveDelta(x: Float32Array, v: Drive, sr: number, carrier?: Floa
   const selected = local ? x.slice() : x
   if (local) bandpass(selected, sr)
   const input = selected.slice()
-  shelf(input, v.emphasis, 1250, sr)
+  shelf(input, v.emphasis, 1250, sr, ink?.emphasis)
   // F(x + k) - F(k) leaves the cross-products without printing the
   // distorted body into the top. Both passes use identical FIR stages.
   if (carrier) for (let i = 0; i < input.length; i++) input[i] += carrier[i]
@@ -183,7 +186,7 @@ export function driveDelta(x: Float32Array, v: Drive, sr: number, carrier?: Floa
     const floor = shape(carrier, v, v.oversample, 24, ink)
     for (let i = 0; i < y.length; i++) y[i] -= floor[i]
   }
-  shelf(y, v.air, 3500, sr)
+  shelf(y, v.air, 3500, sr, ink?.air)
   for (let i = 0; i < x.length; i++) y[i] = (ink?.mix?.[i] ?? v.mix) * (y[i] - selected[i])
   // Re-confine intermodulation products after processing, without refiltering the dry path.
   if (local) bandpass(y, sr)

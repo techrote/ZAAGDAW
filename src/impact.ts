@@ -24,8 +24,14 @@ function knock(t: number) {
 }
 
 /** Blend a second striker into one isolated front before sequencing or drive. */
-export function impact(front: Float32Array, sr: number, color: 'zaag' | 'krach', amount: number): void {
-  if (!amount) return
+export function impact(
+  front: Float32Array,
+  sr: number,
+  color: 'zaag' | 'krach',
+  amount: number,
+  curve?: Float32Array,
+): void {
+  if (!amount && !curve) return
   const crack = color === 'zaag'
   const n = Math.min(front.length, Math.round(sr * (crack ? 0.017 : 0.045)))
   const fade = sr * (crack ? 0.006 : 0.015)
@@ -37,7 +43,7 @@ export function impact(front: Float32Array, sr: number, color: 'zaag' | 'krach',
       ? splinter(t, 1) - 0.93 * splinter(t - 0.0033, 0.81) + 0.79 * splinter(t - 0.0082, 1.19)
       : 1.63 * knock(t)
     const wet = 1.45 * Math.tanh(((crack ? 1.08 : 0.47) * dry + strike) / 1.45)
-    const addition = amount * ramp((n - 1 - i) / fade) * (wet - dry)
+    const addition = (curve?.[i] ?? amount) * ramp((n - 1 - i) / fade) * (wet - dry)
     front[i] = dry + addition
     dc += addition
   }

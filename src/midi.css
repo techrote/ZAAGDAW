@@ -1,0 +1,151 @@
+body.midi-active .module-bar .jumps .midi-open {
+  background: #193632;
+  color: var(--mint);
+  box-shadow: inset 0 -2px var(--mint);
+}
+#midiPanel {
+  width: min(720px, 95vw);
+  background: #101720;
+  border-color: var(--line);
+  padding: 18px;
+}
+.midi-title,
+.midi-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.midi-title h2 {
+  margin-right: auto;
+}
+.midi-title h2 svg {
+  color: var(--mint);
+}
+#midiPanel button {
+  min-height: 31px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+#midiPanel #midiConnect,
+#midiPanel #midiLearn {
+  color: var(--mint);
+  border-color: #305955;
+  background: #173230;
+}
+#midiPanel #midiLearn.on {
+  color: #10232a;
+  background: var(--mint);
+}
+#midiPanel :is(button, input, select):disabled {
+  opacity: 0.53;
+  cursor: default;
+}
+#midiPanel p,
+#midiPanel label,
+#midiPanel output {
+  font-size: 12px;
+  line-height: 1.5;
+}
+#midiPanel label {
+  font-weight: 600;
+  color: var(--ink);
+}
+#midiPanel .row {
+  gap: 6px;
+}
+#midiPanel select,
+#midiPanel input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  color: var(--ink);
+  font-size: 13px;
+  background: #0a1018;
+  padding: 5px 8px;
+  border-color: #33435a;
+  text-overflow: ellipsis;
+}
+#midiState {
+  margin-top: 6px;
+}
+.midi-patch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.midi-patch fieldset {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 13px 13px;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #151e2b;
+}
+.midi-patch legend {
+  color: var(--mint);
+  font-weight: 600;
+  font-size: 15px;
+  padding-inline: 5px;
+}
+#midiOut legend {
+  color: var(--accent);
+}
+.midi-pair {
+  align-items: end;
+}
+.midi-pair label:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.midi-pair label:last-child {
+  width: 80px;
+}
+#midiReceived {
+  color: var(--mint);
+  font: 12px var(--mono);
+}
+#midiPanel #midiPanic {
+  margin-top: auto;
+  color: #ffbc87;
+  border-color: #695043;
+  background: #30251f;
+  white-space: normal;
+}
+#midiPanel #midiPanic:enabled:hover {
+  background: #432c24;
+}
+#midiRoutes {
+  display: grid;
+  gap: 4px;
+}
+#midiRoutes:empty {
+  display: none;
+}
+#midiRoutes button {
+  justify-content: space-between;
+}
+#midiRoutes button span {
+  font: 11px var(--mono);
+  color: var(--mint);
+}
+#midiIn input[type='checkbox'] {
+  accent-color: var(--mint);
+}
+@media (max-width: 635px) {
+  .midi-patch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #midiPanel {
+    padding: 12px;
+  }
+  #midiPanel .midi-title button {
+    padding-inline: 6px;
+  }
+  .midi-title h2 {
+    font-size: 15px;
+  }
+}

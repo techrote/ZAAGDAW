@@ -2,20 +2,9 @@ import { curveFor, type Score } from './score.ts'
 import { defaultVoice } from './voice.ts'
 import type { Drive } from './grind.ts'
 
-const keys = [
-  'contour',
-  'resonance',
-  'grit',
-  'articulation',
-  'pitch',
-  'drive',
-  'mix',
-  'fold',
-  'bias',
-  'upper',
-  'body',
-] as const
-export type InkKey = (typeof keys)[number]
+import { keys, normalized, physical, type InkKey } from './parameters.ts'
+import { depthAt } from './automation.ts'
+export type { InkKey } from './parameters.ts'
 export type InkLane = { points: number[]; fade: number }
 export type HitLanes = Partial<Record<InkKey, InkLane>>
 
@@ -103,11 +92,21 @@ function patch(s: Score, index: number) {
 }
 
 function basePoint(s: Score, index: number, key: InkKey) {
+  if (key === 'chorus') return s.aux.chorus
+  if (key === 'chorusRate') return normalized(key, s.aux.rate)
+  if (key === 'harmoniser') return s.aux.harmony
   if (key === 'body' || key === 'upper') return 1
   if (key === 'pitch' || key === 'resonance' || key === 'grit') return 0.5
   if (key === 'articulation') return 0
   const v = patch(s, index)
-  return key === 'contour' ? curveFor(v, head(s, index))[0] : v[key]
+  const h = head(s, index)
+  if (key === 'contour') return curveFor(v, h)[0]
+  if (key === 'bind' && s.bind && h.source === 'patch') return depthAt(s.bind, index)
+  if (key === 'flutter' && h.action === 'flutter') return Math.max(0.84, v.flutter)
+  if (key === 'split' && h.action === 'hollow') return Math.max(0.55, v.split)
+  if (key === 'whistle' && h.action === 'reply' && v.surge === undefined) return Math.max(0.32, v.whistle)
+  if (key === 'punch' && !h.attack) return 0
+  return normalized(key, v[key] ?? 0)
 }
 
 export function inkBase(s: Score, index: number, key: InkKey): number[] {
@@ -131,6 +130,12 @@ export function inkBase(s: Score, index: number, key: InkKey): number[] {
       const t = time * 3 - k
       return curve[k] + (curve[k + 1] - curve[k]) * t * t * (3 - 2 * t)
     })
+  }
+  if (key === 'bind' && s.bind && head(s, index).source === 'patch') {
+    const { left, right } = windowAt(s, index)
+    const start = index + (s.hits[index].action === 'hold' ? 0 : s.hits[index].offset / 96)
+    const stop = start + ((right - left) * s.bpm) / (s.sr * 60)
+    return Array.from({ length: 64 }, (_, j) => depthAt(s.bind!, start + ((stop - start) * j) / 63))
   }
   const g = s.hits[index].gesture
   if (g && key === 'pitch' && g.pitch) return g.pitch.map((x) => 0.5 + x / 14)
@@ -208,11 +213,19 @@ export function inkSamples(spans: InkSpan[] | undefined, key: InkKey, n: number,
   return values
 }
 
-export type DriveInk = Partial<Record<'mix' | 'drive' | 'fold' | 'bias', Float32Array>>
+export function voiceSamples(spans: InkSpan[] | undefined, key: InkKey, n: number, base: number) {
+  const values = inkSamples(spans, key, n, normalized(key, base))
+  if (values && (physical(key, 0) !== 0 || physical(key, 1) !== 1)) {
+    for (let j = 0; j < n; j++) values[j] = physical(key, values[j])
+  }
+  return values
+}
+
+export type DriveInk = Partial<Record<'mix' | 'drive' | 'fold' | 'bias' | 'emphasis' | 'air', Float32Array>>
 export function driveInk(spans: InkSpan[] | undefined, n: number, v: Drive): DriveInk | undefined {
   if (!spans || v.routing === 'dry') return
   const curves: DriveInk = {}
-  for (const key of ['drive', 'fold', 'bias', 'mix'] as const) {
+  for (const key of ['drive', 'fold', 'bias', 'mix', 'emphasis', 'air'] as const) {
     const x = inkSamples(spans, key, n, v[key])
     if (x) curves[key] = x
   }

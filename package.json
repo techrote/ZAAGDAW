@@ -1,6 +1,6 @@
 {
   "name": "zaagdaw",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,7 +21,8 @@
     "ui:surge": "node test/surge-browser.mjs",
     "ui:attack": "node test/attack-browser.mjs",
     "ui:stereo": "node test/width-browser.mjs && node test/pitch-browser.mjs",
-    "ui:performance": "node test/crosscurrent-browser.mjs && node test/takes-browser.mjs"
+    "ui:performance": "node test/crosscurrent-browser.mjs && node test/takes-browser.mjs",
+    "ui:automation": "node test/automation-browser.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/space-grotesk": "^6.0.1",
