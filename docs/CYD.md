@@ -12,6 +12,22 @@ Lift to commit one stroke. The existing handover time stays in place. Close the 
 
 ![A two-peak Split curve drawn on the first beat in Rubber Choir](pad-draw.png)
 
+## Load effects over USB on CYD-R3
+
+Use the one-time [firmware installation](#build-and-upload) for R3 if the board still runs R1 or R2. Subsequent scene loads and recalls work while the gesture and transport streams are running. Some USB serial bridges reset when a port first opens.
+
+1. Choose **XY / USB → WebRACK v1**, allow messages and **Connect CYD**. Press **Afterglow** to load [eight editable blends](../examples/Afterglow.fx.json). Click a numbered slot to play it. **Undo bank** restores the previous set until the next store.
+2. Click a library thumbnail. The pad auditions the change in a separate RAM slot marked with a star. **A** and **B** choose which layer to edit. Pick a second look under B. **Mix** runs from A alone to B alone. Speed, Scale and Bend affect only the selected layer. Try combining **Rain script** with **Lumenopolis**.
+3. Set a five-colour palette or use **Keep colors** when trying new A layers. B shares the palette. The scene name and the slot's tooltip identify the combination. Previews are stills of the individual effects at their factory settings.
+4. Pick an empty slot to store the current patch. To replace a filled slot, press **Store** and click its number, or Shift-click. Changing the sound controls or writing automation never replaces an FX slot. **Pad FX** returns to the original onboard choices.
+5. **Export** saves the eight slots in a separate `.fx.json` file. Store a preview first if you want to keep it. **Import** validates the whole bank before replacing anything. With browser storage available, the editor remembers the local bank and stages it on reconnect.
+
+The board holds eight patches and one preview **in RAM**. After disconnecting, allow 3.5 seconds for the board to resume ZXY. Tap BOOT to step through saved slots and the original effects. Turning off the power clears RAM. A browser can only recall the patches in its own saved or imported bank. Use Export to move it between computers or local HTML copies.
+
+![Offline controller with the FX browser, numbered slots and palette](cyd-library.png)
+
+Fields covers interference, flames, glyphs, particles and organic patterns. Prism covers projected wire shapes, geometric ribbons and harmonic curves. Worlds covers skylines, seas, storms, gates, terrain and moving creatures. Each contains twelve touch-responsive routines with three presets apiece. These are pad adaptations, including approximations of the donor's simulations and volumetric scenes. The original scene IDs are searchable. The [December CYD-VISI0NS atlas](https://github.com/techrote/CYD-VISI0NS/tree/cbb630b118cbea45c24cf95589c8a60cc28c2f00/docs/fx-atlas/release-2026-12) supplies their source references.
+
 ## Play edge to edge on CYD-R2
 
 Every pixel of the calibrated screen plays, including the percentages and status text. The ring marks the transmitted position. Lift and drag again to start a fresh trail. In **Draw beat**, the stroke stays visible until the next stroke or a mode change. Percentages show the outgoing position in the pad range. The editor shows the mapped value.
@@ -68,7 +84,7 @@ With PlatformIO Core installed, build from the repository root.
 pio run --project-dir firmware/CydPad
 ```
 
-R2 reads the same calibration as R1. An application-only update on the standard R1 layout at `0x10000` preserves the calibration partition.
+R2 and R3 read the same calibration as R1. An application-only update on the standard R1 layout at `0x10000` preserves the calibration partition.
 
 **Uploading replaces the existing firmware.** Back up any firmware and stored settings you need. Confirm the target and replace COM7 with the board’s port before running the upload.
 
@@ -94,6 +110,20 @@ The editor uses each extension only when listed by the manifest. Either may be a
 - `zaagdaw/feedback` accepts integer fields `phase` (0–255 across one beat), `level` (0–255), `flags` (play 1, Write 2, Draw 4, Live 8) and `fx` (0 local, 1 Loom, 2 Aurora, 3 Vault). Replies report `fps` and `samples` per second. Changed frames are sent at most once per 67 ms. A stale beat fades out after 450 ms.
 - `zaagdaw/appearance` accepts `rotation` (0–3 quarter turns), `invert` (boolean) and `colors` (five `#rrggbb` strings or an empty list for native palettes). The pad validates the complete set before accepting it with `{"applied":true}`. The editor coalesces updates over 84 ms. Neither extension writes flash.
 
+### Scene contract
+
+R3 adapts [CYD-VISI0NS live scene selection](https://github.com/techrote/CYD-VISI0NS/blob/cbb630b118cbea45c24cf95589c8a60cc28c2f00/include/visions/command.h) to WebRACK. The donor's [serial OTA slots](https://github.com/techrote/CYD-VISI0NS/blob/cbb630b118cbea45c24cf95589c8a60cc28c2f00/src/platform/esp32/serial_ota.h) switch complete firmware images and restart the board. ZAAGDAW sends compact data to the resident renderer. Adding a new rendering routine requires a firmware build. Sharing new combinations of the existing routines requires only a bank file.
+
+Only send `zaagdaw/scenes` after successful negotiation and a matching extension. A full packet uses the following payload.
+
+```json
+{"slot":1,"play":true,"a":[25,0,88,56,42],"b":[6,2,110,40,50],"mix":26,"colors":["#a0ffff","#16c9da","#05081a","#da2c81","#ffc6ed"]}
+```
+
+Each layer lists routine 1–36, variant 0–2, speed 1–200, scale 1–100 and bend 0–100. Mix ranges from 0 to 100. A validated patch replaces the selected slot at a frame boundary. Set `play` to false to stage another slot. `{"slot":1}` recalls a loaded slot. Slot 9 is the preview, slot 0 releases the bank. `{"slot":1,"clear":true}` empties slot 1. Replies include slot, active index, the eight-bit occupation mask and uptime in milliseconds. The editor checks acknowledgements and coalesces edits. Rejected scene commands leave touch and beat reporting available.
+
+The native [thumbnail tool](../firmware/CydPad/test/gallery.cpp) accepts the compiled firmware headers. With its executable built, run `node scripts/cydGallery.ts path/to/gallery.exe` before `npm run build`. The resulting image sheet is embedded in the offline editor.
+
 ### Recheck a board
 
 Close the editor connection. Install pyserial and substitute the calibrated board's port below. The check runs a synthetic pulse, rotates through the four orientations and restores landscape and native colours. Move across the readouts and release to include touch events in the results.
@@ -102,7 +132,9 @@ Close the editor connection. Install pyserial and substitute the calibrated boar
 python firmware/CydPad/check.py --port COM7 --seconds 32 --cycle --turn
 ```
 
-On the development CYD, 448 feedback requests in 32 seconds returned 22–25 completed LCD frames per second and 98 input polls per second after warm-up. These are firmware counters. The earlier full-screen swipe trial captured 305 held samples and four releases. The four-orientation timing run had no physical swipes. The desktop test in [preview.cpp](../firmware/CydPad/test/preview.cpp) exercises the corners, rotated coordinates and stroke interpolation. The [USB test](../firmware/CydPad/test/usb/test.cpp) uses ArduinoJson with a simulated serial stream and clock. Run `npm run ui:cyd` for the offline browser test.
+On a freshly booted R3 with an empty bank, add `--bank` to exercise all eight slots and check continuous uptime. The check clears its temporary slots on exit. The 50-second R3 trial returned 700 feedback acknowledgements, 17–24 FPS and 98 touch polls per second. A separate live test drove the physical pad from the offline editor through a serial bridge. While recalling Afterglow slots it received 662 held samples and 48 releases, with Drive and Flutter written on 16 beats each. The 108 individual auditions on the same board kept the full bank intact, with 19–25 FPS, 99–100 input polls per second and increasing uptime throughout. These measurements cover the serial path and renderer counters. They do not measure optical latency.
+
+On the R2 development CYD, 448 feedback requests in 32 seconds returned 22–25 completed LCD frames per second and 98 input polls per second after warm-up. These are firmware counters. The earlier full-screen swipe trial captured 305 held samples and four releases. The four-orientation timing run had no physical swipes. The desktop test in [preview.cpp](../firmware/CydPad/test/preview.cpp) exercises the corners, rotated coordinates and stroke interpolation. The [USB test](../firmware/CydPad/test/usb/test.cpp) uses ArduinoJson with a simulated serial stream and clock. Run `npm run ui:cyd` for the offline browser test.
 
 ### Rendering references
 

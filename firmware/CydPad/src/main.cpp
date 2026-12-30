@@ -205,6 +205,12 @@ void sample(uint32_t now){
   state.fine=fine;state.linked=usb.linked();
   state.level=usb.level;state.phase=usb.phase;
   state.fx=usb.fx?usb.fx:choice;
+  state.slot=usb.bank.active;
+  state.scene=usb.bank.slots[state.slot];
+  if(state.slot){
+    state.look.custom=true;
+    memcpy(state.look.colors,state.scene.colors,sizeof state.look.colors);
+  }
   strcpy(state.horizontal,usb.xTitle());strcpy(state.vertical,usb.yTitle());
   xQueueOverwrite(picture,&state);
   uint32_t elapsed=now-statsStart;
@@ -218,7 +224,8 @@ void sample(uint32_t now){
 
 void boot(uint32_t now){
   if(pendingTap && now-pendingTap>360 && !bootStart){
-    if(!usb.fx)choice=choice%3+1;
+    if(!usb.linked())usb.bank.advance(choice);
+    else if(!usb.fx && !usb.bank.active)choice=choice%3+1;
     pendingTap=0;
   }
   if(digitalRead(BOOT)==LOW){
@@ -275,7 +282,7 @@ void setup(){
   picture=xQueueCreate(1,sizeof(pad::State));
   screen=xSemaphoreCreateMutex();
   statsStart=millis();
-  xTaskCreatePinnedToCore(display,"pad-lcd",6144,nullptr,1,nullptr,0);
+  xTaskCreatePinnedToCore(display,"pad-lcd",8192,nullptr,1,nullptr,0);
 }
 
 void loop(){

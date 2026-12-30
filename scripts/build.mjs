@@ -52,7 +52,7 @@ const notices =
     .join('\n\n') + '\n'
 write('THIRD_PARTY.txt', notices)
 const html =
-  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAAGDAW 0.18 · CYD</title><style>' +
+  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZAAGDAW 0.19 · CYD</title><style>' +
   font +
   text('src/style.css') +
   text('src/chain.css') +
@@ -64,6 +64,7 @@ const html =
   text('src/midi.css') +
   text('src/motion.css') +
   text('src/cyd.css') +
+  text('src/cydLibrary.css').replace('CYD_SHEET', read('src/cydLibrary.webp').toString('base64')) +
   text('src/motionPanel.css') +
   text('src/performance.css') +
   '</style><body><div id="studio"></div><script>' +

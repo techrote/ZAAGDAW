@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "look.hpp"
+#include "scene.hpp"
 
 // Subset of techrote/WebRACK d4dc0aa control v1. A valid hello is the only
 // way into two-way operation. Axis names are transient display data.
@@ -29,6 +30,50 @@ class UsbPad {
   void pointJson(char* text,size_t size){
     snprintf(text,size,"{\"x\":%.5f,\"y\":%.5f,\"down\":%s}",x,y,down?"true":"false");
   }
+  static bool colors(JsonArray stops,uint32_t* out){
+    if(stops.size()!=5)return false;
+    int i=0;
+    for(auto value:stops){
+      const char* hex=value;
+      if(!hex || hex[0]!='#' || strlen(hex)!=7 || strspn(hex+1,"0123456789abcdefABCDEF")!=6)return false;
+      out[i++]=strtoul(hex+1,nullptr,16);
+    }
+    return true;
+  }
+  static bool layer(JsonArray data,pad::Layer& out){
+    if(data.size()!=5)return false;
+    for(auto v:data)if(!v.is<uint8_t>())return false;
+    out.id=data[0];out.variant=data[1];out.speed=data[2];out.scale=data[3];out.bend=data[4];
+    return out.id>=1 && out.id<=36 && out.variant<=2 && out.speed>=1 && out.speed<=200 &&
+           out.scale>=1 && out.scale<=100 && out.bend<=100;
+  }
+  bool scene(JsonObject data){
+    if(!data["slot"].is<uint8_t>())return false;
+    uint8_t slot=data["slot"];
+    if(slot>9)return false;
+    if(data.size()==1){
+      if(slot && !bank.slots[slot].a.id)return false;
+      bank.active=slot;
+      return true;
+    }
+    if(!slot)return false;
+    if(data.size()==2 && data["clear"].is<bool>() && data["clear"].as<bool>()){
+      if(bank.active==slot)bank.active=0;
+      bank.slots[slot]=pad::Scene{};
+      return true;
+    }
+    pad::Scene next;
+    if(data.size()!=6 || !data["play"].is<bool>() || !data["mix"].is<uint8_t>() ||
+       !layer(data["a"].as<JsonArray>(),next.a) || !layer(data["b"].as<JsonArray>(),next.b) ||
+       !colors(data["colors"].as<JsonArray>(),next.colors))return false;
+    next.mix=data["mix"];
+    if(next.mix>100)return false;
+    // Commit only after every field passes. The display only receives
+    // completed copies at a touch tick, and changes effect between frames.
+    bank.slots[slot]=next;
+    if(data["play"].as<bool>())bank.active=slot;
+    return true;
+  }
   bool appearance(JsonObject data){
     if(data.size()!=3 || !data["rotation"].is<uint8_t>() || data["rotation"].as<unsigned>()>3 ||
        !data["invert"].is<bool>() || !data["colors"].is<JsonArray>())return false;
@@ -38,12 +83,7 @@ class UsbPad {
     next.rotation=data["rotation"];
     next.invert=data["invert"];
     next.custom=stops.size()==5;
-    int i=0;
-    for(auto value:stops){
-      const char* hex=value;
-      if(!hex || hex[0]!='#' || strlen(hex)!=7 || strspn(hex+1,"0123456789abcdefABCDEF")!=6)return false;
-      next.colors[i++]=strtoul(hex+1,nullptr,16);
-    }
+    if(next.custom && !colors(stops,next.colors))return false;
     look=next;
     return true;
   }
@@ -68,7 +108,7 @@ class UsbPad {
     previousId=id;
     received=millis();
     if (!strcmp(type,"manifest/get")){
-      reply(id,R"({"version":1,"deviceId":"zaagdaw-xy","name":"ZAAGDAW XY","firmware":"CYD-R2","extensions":["zaagdaw/feedback","zaagdaw/appearance"],"protocol":{"id":"webrack-control","version":1},"ports":[{"id":"xy","kind":"event","direction":"output","channels":2}],"parameters":[],"transports":["serial-control"],"capabilities":{"notes":false,"presets":false,"state":false,"telemetry":true}})");
+      reply(id,R"({"version":1,"deviceId":"zaagdaw-xy","name":"ZAAGDAW XY","firmware":"CYD-R3","extensions":["zaagdaw/feedback","zaagdaw/appearance","zaagdaw/scenes"],"protocol":{"id":"webrack-control","version":1},"ports":[{"id":"xy","kind":"event","direction":"output","channels":2}],"parameters":[],"transports":["serial-control"],"capabilities":{"notes":false,"presets":false,"state":false,"telemetry":true}})");
     } else if (!strcmp(type,"telemetry/get")){
       char output[80];
       pointJson(output,sizeof output);
@@ -80,6 +120,12 @@ class UsbPad {
       strcpy(ylabel,b);
       char output[128];
       serializeJson(payload,output);
+      reply(id,output);
+    } else if (!strcmp(type,"zaagdaw/scenes")){
+      if(!scene(payload))return reject(id);
+      char output[90];
+      snprintf(output,sizeof output,R"({"slot":%u,"active":%u,"mask":%u,"uptime":%u})",
+               payload["slot"].as<unsigned>(),unsigned(bank.active),unsigned(bank.mask()),unsigned(millis()));
       reply(id,output);
     } else if (!strcmp(type,"zaagdaw/appearance")){
       if(!appearance(payload))return reject(id);
@@ -102,6 +148,7 @@ class UsbPad {
   }
 public:
   pad::Look look;
+  pad::Bank bank;
   uint16_t fps=0, samples=0;
   uint8_t phase=0, level=0, flags=0, fx=0;
   bool linked() const {return negotiated;}

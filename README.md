@@ -6,6 +6,10 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 [Playing guide](docs/WORKBENCH.md) · [Listening decisions](docs/RESULTS.md) · [Voice and distortion measurements](docs/VOICE.md)
 
+## Live CYD library · 0.19
+
+Open **XY / USB → WebRACK v1** and connect a CYD-R3. Click **Afterglow** to load an eight-slot set while the song plays. Choose any of 108 looks in **Fields**, **Prism** or **Worlds**, then click **B** and choose a second one to blend. The preview has its own RAM slot. [Library guide](docs/CYD.md#load-effects-over-usb-on-cyd-r3) · [Afterglow bank](examples/Afterglow.fx.json)
+
 ## Full-screen CYD · 0.18
 
 The [CYD-R2 firmware](firmware/CydPad) turns the entire touchscreen into a pad. Swipe straight through the values. Tap BOOT to cycle **Loom**, **Aurora** and **Vault**, double-tap to rotate, or hold for one second for Fine. Open **XY / USB → WebRACK v1** to edit five-colour gradients, follow the beat and meter, and see your stroke when drawing a beat. [Setup, previews and controls](docs/CYD.md#play-edge-to-edge-on-cyd-r2)

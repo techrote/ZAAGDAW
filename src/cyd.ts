@@ -1,4 +1,6 @@
 import { readCydV1, type CydAppearance, type CydFeedback } from './cydV1.ts'
+import { mountCydLibrary } from './cydLibrary.ts'
+import type { CydDeck } from './cydScenes.ts'
 import { mountCydPalette } from './cydPalette.ts'
 import { clamp, icon } from './design.ts'
 import { dialRange, displayValue, groups, keys, names, type InkKey } from './parameters.ts'
@@ -66,6 +68,7 @@ type V1 = {
   labels: () => [string, string]
   feedback?: () => CydFeedback
   appearance?: () => CydAppearance
+  bank?: CydDeck
 }
 export async function readCyd(port: Port, signal: AbortSignal, accept: (point: Point) => void, v1?: V1) {
   if (signal.aborted) return
@@ -78,7 +81,8 @@ export async function readCyd(port: Port, signal: AbortSignal, accept: (point: P
   }
   try {
     if (signal.aborted) return
-    if (v1) return await readCydV1(port, signal, accept, v1.ready, v1.labels, v1.feedback, v1.appearance)
+    if (v1)
+      return await readCydV1(port, signal, accept, v1.ready, v1.labels, v1.feedback, v1.appearance, v1.bank)
     if (!port.readable) throw Error('No readable serial stream')
     const reader = port.readable.getReader()
     const cancel = () => void reader.cancel().catch(() => {})
@@ -179,7 +183,7 @@ export function mountCyd(host: Host) {
         <label id="cydPermission" hidden><input id="cydAllow" type="checkbox"> Allow messages to ZAAGDAW firmware</label>
       </div>
       <p id="cydStatus" role="status"></p>
-      </div><aside id="cydVisual" aria-label="CYD display settings" hidden></aside></div>`
+      </div><aside id="cydLibrary" aria-label="Live USB effects" hidden></aside><aside id="cydVisual" aria-label="CYD display settings" hidden></aside></div>`
   document.body.append(el)
   const get = <T extends HTMLElement = HTMLElement>(suffix: string) => el.querySelector<T>('#cyd' + suffix)!
   const pad = get('Pad'),
@@ -447,6 +451,7 @@ export function mountCyd(host: Host) {
 
   const mode = get<HTMLSelectElement>('Mode'),
     display = mountCydPalette(get('Visual')),
+    bank = mountCydLibrary(get('Library'), display),
     feedback = host.feedback,
     allow = get<HTMLInputElement>('Allow'),
     permission = get('Permission')
@@ -454,13 +459,13 @@ export function mountCyd(host: Host) {
   mode.onchange = () => {
     allow.checked = false
     permission.hidden = mode.value !== 'v1'
-    get('Visual').hidden = permission.hidden || !feedback
+    get('Library').hidden = get('Visual').hidden = permission.hidden || !feedback
     el.classList.toggle('cyd-wired', !get('Visual').hidden)
     connect.disabled = !serial || !permission.hidden
     message(
       permission.hidden
         ? resting
-        : 'WebRACK v1 sends axis names. R2 also receives beat, level, performance and display settings.',
+        : 'WebRACK sends axis labels, beat, level and display settings. R3 also loads the FX bank into RAM.',
     )
   }
   allow.onchange = () => {
@@ -514,6 +519,7 @@ export function mountCyd(host: Host) {
               },
               feedback: feedback && (() => feedback(drawing, display.effect())),
               appearance: display.read,
+              bank,
             }
           : undefined,
       )

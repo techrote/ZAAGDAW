@@ -10,6 +10,8 @@ struct Dot {uint16_t x,y; uint32_t when;};
 // A brief tap between two frames still gets a halo and a trace.
 struct State {
   Look look;
+  Scene scene;
+  uint8_t slot=0;
   char horizontal[21]="X", vertical[21]="Y";
   int x=160,y=119,fx=1,flags=0,level=0,phase=0;
   bool held=false,fine=false,linked=false;
@@ -43,7 +45,7 @@ class Surface {
   bool paper=false;
   State v;
   int energy=0,level=0;
-  char percent[2][6];
+  char percent[2][6],effectName[8];
   static inline uint16_t half(uint16_t a,uint16_t b){
     return uint16_t((a&b)+(((a^b)&0xf7deu)>>1));
   }
@@ -81,7 +83,7 @@ class Surface {
     if(y>=HEIGHT-27){
       int top=HEIGHT-19;
       label(row,y,10,top,v.linked?"V1":"ZXY",1,soft);
-      label(row,y,35,top,v.fx==1?"LOOM":(v.fx==2?"AURORA":"VAULT"),1,soft);
+      label(row,y,35,top,effectName,1,soft);
       if(v.fine)label(row,y,78,top,narrow?"1/4":"FINE 1/4",1,peach);
       if(v.flags&4)label(row,y,narrow?103:150,top,"DRAW",1,mint);
       if(v.flags&8)label(row,y,narrow?136:191,top,"LIVE",1,soft);
@@ -146,7 +148,10 @@ public:
     level=v.level>level?v.level:(level*3+v.level)/4;
     snprintf(percent[0],sizeof percent[0],"%d%%",(v.x*100+WIDTH/2-1)/(WIDTH-1));
     snprintf(percent[1],sizeof percent[1],"%d%%",((HEIGHT-1-v.y)*100+HEIGHT/2-1)/(HEIGHT-1));
-    fields.paint(v.stamp,v.fx,v.x,v.y,energy,level,v.phase,v.flags&1,v.look);
+    if(v.slot)snprintf(effectName,sizeof effectName,"%c %02u.%u",v.slot==9?'*':('0'+v.slot),
+        unsigned(v.scene.a.id),unsigned(v.scene.a.variant+1));
+    else strcpy(effectName,v.fx==1?"LOOM":(v.fx==2?"AURORA":"VAULT"));
+    fields.paint(v.stamp,v.fx,v.x,v.y,energy,level,v.phase,v.flags&1,v.look,v.scene);
   }
   void row(uint16_t* out,int y){
     fields.row(out,y);

@@ -1,4 +1,6 @@
 import type { Port } from './cyd.ts'
+import { slotSync, type CydDeck } from './cydScenes.ts'
+const sceneType = 'zaagdaw/scenes'
 export type CydFeedback = { phase: number; level: number; flags: number; fx: number }
 export type CydAppearance = { rotation: number; invert: boolean; colors: string[] }
 const effect = 'zaagdaw/feedback'
@@ -64,6 +66,7 @@ export async function readCydV1(
   labels: () => [string, string],
   feedback?: () => CydFeedback,
   appearance?: () => CydAppearance,
+  bank?: CydDeck,
 ) {
   if (signal.aborted) return
   if (!port.readable || !port.writable) throw Error('Open both serial streams to use WebRACK mode.')
@@ -82,6 +85,8 @@ export async function readCydV1(
     type = '',
     timer: ReturnType<typeof setTimeout>,
     ping: ReturnType<typeof setTimeout>
+  let scenes: ReturnType<typeof slotSync> | undefined,
+    nextScene = 0
   let visual: typeof feedback,
     style: typeof appearance,
     previous = '',
@@ -101,7 +106,8 @@ export async function readCydV1(
     clearTimeout(timer)
     timer = setTimeout(() => {
       if (name === 'hello' && attempts++ === 0 && writer.desiredSize !== 0) hello()
-      else if ((name === effect || name === appearanceType) && writer.desiredSize !== 0) stopExtension(name)
+      else if ((name === effect || name === appearanceType || name === sceneType) && writer.desiredSize !== 0)
+        stopExtension(name)
       else fail(Error('CYD ' + name + ' timed out. Check calibration and the selected protocol.'))
     }, 2000)
     writer.write(encoder.encode(JSON.stringify({ version: 1, id, type, payload }) + '\n')).catch(fail)
@@ -112,19 +118,27 @@ export async function readCydV1(
   function stopExtension(name: string) {
     // A rejected display extension must not disable touch or the other extension.
     if (name === effect) visual = undefined
-    else style = undefined
+    else if (name === sceneType) {
+      scenes = undefined
+      bank?.status('rejected')
+    } else style = undefined
     nextHeartbeat = performance.now() + heartbeatMs
     request('telemetry/get')
   }
   function schedule() {
-    const due = Math.min(visual ? nextFrame : Infinity, style ? nextStyle : Infinity, nextHeartbeat)
-    const delay = visual || style ? Math.max(0, Math.ceil(due - performance.now())) : heartbeatMs
+    const due = Math.min(
+      scenes ? nextScene : Infinity,
+      visual ? nextFrame : Infinity,
+      style ? nextStyle : Infinity,
+      nextHeartbeat,
+    )
+    const delay = visual || style || scenes ? Math.max(0, Math.ceil(due - performance.now())) : heartbeatMs
     ping = setTimeout(poll, delay)
   }
   function poll() {
     if (closed || signal.aborted) return
     const now = performance.now()
-    if ((visual || style) && now >= nextHeartbeat) {
+    if ((visual || style || scenes) && now >= nextHeartbeat) {
       nextHeartbeat = now + heartbeatMs
       return request('telemetry/get')
     }
@@ -133,7 +147,21 @@ export async function readCydV1(
       last = JSON.stringify([x, y])
       return request('zaagdaw/axes', { x, y })
     }
-    if (!visual && !style) return request('telemetry/get')
+    if (!visual && !style && !scenes) return request('telemetry/get')
+    if (
+      scenes &&
+      now >= nextScene &&
+      (!visual || nextScene <= nextFrame) &&
+      (!style || nextScene <= nextStyle)
+    ) {
+      nextScene = now + 67
+      try {
+        const packet = scenes.next()
+        if (packet) return request(sceneType, packet)
+      } catch {
+        return stopExtension(sceneType)
+      }
+    }
     // Service the oldest pending display update first on a slow link.
     if (style && now >= nextStyle && (!visual || nextStyle < nextFrame)) {
       nextStyle = now + appearanceMs
@@ -184,7 +212,7 @@ export async function readCydV1(
     type = ''
     clearTimeout(timer)
     if (msg.ok !== true || !fields(data)) {
-      if (reply === effect || reply === appearanceType) return stopExtension(reply)
+      if (reply === effect || reply === appearanceType || reply === sceneType) return stopExtension(reply)
       throw Error('CYD rejected ' + reply)
     }
     if (reply === 'hello') {
@@ -201,8 +229,13 @@ export async function readCydV1(
       nextHeartbeat = performance.now() + heartbeatMs
       enabled = true
       ready(hasFeedback, hasAppearance)
+      if (bank && extensions.includes(sceneType)) {
+        scenes = slotSync(bank)
+        bank.status('loading')
+      } else bank?.status('unsupported')
       poll()
     } else {
+      if (reply === sceneType && !scenes?.ack(data)) return stopExtension(sceneType)
       if (reply === 'zaagdaw/axes' && JSON.stringify([data.x, data.y]) !== last)
         throw Error('CYD axis confirmation did not match')
       if (reply === appearanceType && data.applied !== true) return stopExtension(reply)
@@ -234,6 +267,7 @@ export async function readCydV1(
     await end
   } finally {
     closed = true
+    bank?.status('offline')
     signal.removeEventListener('abort', finish)
     clearTimeout(timer!)
     clearTimeout(ping!)

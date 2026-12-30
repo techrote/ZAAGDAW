@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 #include "look.hpp"
+#include "scene.hpp"
 
 // Two light channels per cell. A 160x120 frame and small scan strips fit on
 // the original CYD without PSRAM. All motion is in milliseconds, never frames.
@@ -164,20 +165,54 @@ class Fields {
   }
 
   int travel=0;
+  #include "fields_bank.inc"
+  #include "prism_bank.inc"
+  #include "sky_bank.inc"
+
+  // Integrate elapsed time separately for the two layers. A live speed edit
+  // changes the slope without jumping to a new point in the animation.
+  uint32_t ticks[2]={}, previousMs=0;
+  void drawLayer(const Layer& p,int index){
+    time=(ticks[index]/100)&0x7fffff;
+    if(p.id<=12)fieldsBank(p.id,p.variant,p.scale,p.bend);
+    else if(p.id<=24)prismBank(p.id,p.variant,p.scale,p.bend);
+    else skyBank(p.id,p.variant,p.scale,p.bend);
+  }
+  void blendScene(const Scene& s,uint32_t dt){
+    ticks[0]+=dt*s.a.speed;
+    ticks[1]+=dt*s.b.speed;
+    if(s.mix<100)drawLayer(s.a,0);
+    if(!s.mix)return;
+    if(s.mix==100){drawLayer(s.b,1);return;}
+    // One scratch plane shared by the single LCD worker, outside its stack.
+    static Light first[160*120];
+    memcpy(first,cells,sizeof cells);
+    memset(cells,0,sizeof cells);
+    drawLayer(s.b,1);
+    int right=(s.mix*256+50)/100,left=256-right;
+    for(int i=0;i<160*120;i++){
+      cells[i].a=(first[i].a*left+cells[i].a*right+128)>>8;
+      cells[i].b=(first[i].b*left+cells[i].b*right+128)>>8;
+    }
+  }
 public:
   Fields(){
     for(int i=0;i<1024;i++)wave[i]=int16_t(256*sinf(i*0.00613592315f));
   }
-  void paint(uint32_t ms,int fx,int x,int y,int strength,int meter,int phase,bool playing,const Look& look){
+  void paint(uint32_t ms,int fx,int x,int y,int strength,int meter,int phase,bool playing,const Look& look,const Scene& scene){
     inks(fx,look);
     time=ms&0x7fffff;cx=x/2;cy=y/2;force=strength;level=meter;
     beat=playing?(255-phase)*(255-phase)/255:0;
     travel=playing?phase:((time/8)&255);
     memset(cells,0,sizeof cells);
-    dust();
-    if(style==1)loom();
-    if(style==2)aurora();
-    if(style==3)vault();
+    if(scene.a.id)blendScene(scene,ms-previousMs);
+    else{
+      dust();
+      if(style==1)loom();
+      if(style==2)aurora();
+      if(style==3)vault();
+    }
+    previousMs=ms;
     // Bloom only around lit cells. Retain tiny stars and the moving geometry.
     for(int j=1;j<H-1;j++)for(int i=1;i<W-1;i++){
       Light c=light[j][i];

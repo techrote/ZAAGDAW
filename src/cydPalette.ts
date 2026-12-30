@@ -2,7 +2,7 @@ import type { CydAppearance } from './cydV1.ts'
 
 // Each half runs from the dark centre out to an emitter. The first three
 // presets also mirror the CYD firmware's standalone palettes.
-const presets = {
+export const presets = {
   Loom: ['#a0ffff', '#16c9da', '#05081a', '#da2c81', '#ffc6ed'],
   Aurora: ['#c1ffde', '#1ed398', '#050820', '#6331bb', '#f095ff'],
   Vault: ['#b7e9ff', '#455bda', '#060516', '#d74b18', '#ffec99'],
@@ -12,8 +12,8 @@ const presets = {
   Orchid: ['#ffe9eb', '#e75494', '#150522', '#8d50ff', '#d2beff'],
   Chrome: ['#ffffff', '#778b98', '#070a0e', '#9b9490', '#fff7ee'],
 }
-const effects = ['Follow pad', 'Loom', 'Aurora', 'Vault']
-const defaults = [presets.Loom, presets.Loom, presets.Aurora, presets.Vault]
+const effects = ['Follow pad', 'Loom', 'Aurora', 'Vault', 'USB library']
+const defaults = [presets.Loom, presets.Loom, presets.Aurora, presets.Vault, presets.Loom]
 const stops = ['Left glow', 'Left tint', 'Background', 'Right tint', 'Right glow']
 const memory = 'zaagdaw:cyd:display:1'
 const isHex = (color: unknown) => typeof color === 'string' && /^#[\da-f]{6}$/i.test(color)
@@ -117,6 +117,7 @@ export function mountCydPalette(el: HTMLElement) {
   const store = get<HTMLButtonElement>('Store')
   const recall = get<HTMLButtonElement>('Recall')
   const effect = () => Number(fx.value)
+  let change: (() => void) | undefined
   const initial = (i: number) => make(defaults[i], i === 0)
   let palettes = effects.map((_, i) => initial(i))
   const favorites: (string[] | undefined)[] = []
@@ -198,12 +199,13 @@ export function mountCydPalette(el: HTMLElement) {
     get('Share').textContent = previous ? 'Undo all' : 'Apply to all'
     get('Share').title = previous
       ? 'Restore the previous gradients'
-      : 'Copy this gradient to Follow pad, Loom, Aurora and Vault'
+      : 'Copy this gradient to all effects and the current library preview'
     get('Hint').textContent = palette.native
       ? 'The pad chooses its colors. Edit the saved gradient to override them.'
       : (i ? 'Saved for ' + effects[i] + ' only.' : 'Follow pad uses this gradient across effects.') +
         ' The center stop sets the background.'
     if (save) {
+      change?.()
       try {
         localStorage.setItem(
           memory,
@@ -273,7 +275,21 @@ export function mountCydPalette(el: HTMLElement) {
   }
   refresh(false)
   return {
-    effect,
+    effect: () => (effect() === 4 ? 0 : effect()),
+    library: () => effect() === 4,
+    onChange(fn: () => void) {
+      change = fn
+    },
+    useScene(colors: string[]) {
+      previous = undefined
+      palettes[4] = make(colors)
+      fx.value = '4'
+      refresh()
+    },
+    leaveScene() {
+      fx.value = '0'
+      refresh()
+    },
     capabilities(feedback?: boolean, appearance?: boolean) {
       fx.disabled = feedback === false
       get<HTMLFieldSetElement>('Appearance').disabled = appearance === false

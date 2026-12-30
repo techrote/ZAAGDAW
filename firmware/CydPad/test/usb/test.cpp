@@ -39,6 +39,115 @@ void point(int id, bool down) {
     if (id == 0) assert(response["type"] == "telemetry");
     assert(data["x"] == 0.25 && data["y"] == 0.75 && data["down"] == down);
 }
+
+constexpr auto scenes="zaagdaw/scenes";
+constexpr auto first=R"({"slot":1,"play":true,"a":[1,0,1,1,0],"b":[36,2,200,100,100],"mix":41,"colors":["#001122","#223344","#445566","#667788","#8899aa"]})";
+constexpr auto second=R"({"slot":8,"play":false,"a":[24,2,82,79,5],"b":[19,1,120,100,11],"mix":100,"colors":["#111111","#abcdef","#555555","#777777","#999999"]})";
+
+void slotReply(int id, int slot, int active, int mask) {
+    auto state=answer(id);
+    assert(state["slot"]==slot && state["active"]==active && state["mask"]==mask);
+    assert(state["uptime"].is<uint32_t>() && state["uptime"]==clockMs);
+    assert(device.bank.active==active && device.bank.mask()==mask);
+}
+
+void firstIntact() {
+    const auto& s=device.bank.slots[1];
+    assert(s.a.id==1 && s.a.variant==0 && s.a.speed==1 && s.a.scale==1 && s.a.bend==0);
+    assert(s.b.id==36 && s.b.variant==2 && s.b.speed==200 && s.b.scale==100 && s.b.bend==100);
+    assert(s.mix==41 && s.colors[0]==0x001122 && s.colors[4]==0x8899aa);
+    assert(device.bank.active==1 && device.bank.mask()==1);
+}
+
+void sceneBank(int& id) {
+    feed(request(id,scenes,R"({"slot":1})"));
+    answer(id++,false); // An empty slot cannot be recalled.
+    const auto load=request(id,scenes,first);
+    feed(load.substr(0,load.size()-1));
+    assert(Serial.output.empty() && !device.bank.active && !device.bank.mask());
+    device.send(.25f,.75f,true);
+    point(0,true); // Touch does not wait for a complete upload.
+    feed("\n");
+    slotReply(id++,1,1,1);
+    firstIntact();
+    device.send(.25f,.75f,false);
+    point(0,false);
+
+    // Truncated JSON and an oversized line produce no partial update or ACK.
+    feed(request(id,scenes,second).substr(0,105)+"\n");
+    feed(request(id,scenes,first).substr(0,95)+std::string(16400,' ')+"}\n");
+    assert(Serial.output.empty());
+    firstIntact();
+    feed(request(id,"telemetry/get"));
+    point(id++,false);
+
+    const auto invalid=[&](const char* payload){
+        feed(request(id,scenes,payload));
+        answer(id++,false);
+        firstIntact();
+    };
+    invalid(R"({"slot":10})");
+    invalid(R"({"slot":-1})");
+    invalid(R"({"slot":0,"clear":true})");
+    invalid(R"({"slot":1,"clear":false})");
+    invalid(R"({"slot":1,"clear":true,"play":true})");
+    invalid(R"({"slot":1,"play":true})");
+
+    // Overwrite a populated slot with a different A and palette. Even a
+    // rejection at the very last colour must preserve its complete contents.
+    auto bad=[&](const char* find,const char* replace){
+        std::string data=second;
+        data.replace(data.find(":8"),2,":1");
+        data.replace(data.find(find),strlen(find),replace);
+        invalid(data.c_str());
+    };
+    bad(":1,",":0,");
+    bad("false","1");
+    bad("[24,2,82,79,5]","[0,2,82,79,5]");
+    bad("19,1,120,100,11","37,1,120,100,11");
+    bad("19,1,120,100,11","19,3,120,100,11");
+    bad("19,1,120,100,11","19,1,201,100,11");
+    bad("19,1,120,100,11","19,1,0,100,11");
+    bad("19,1,120,100,11","19,1,120,0,11");
+    bad("19,1,120,100,11","19,1,120,101,11");
+    bad("19,1,120,100,11","19,1,120,100,101");
+    bad("19,1,120,100,11","19,1,120,100,9.5");
+    bad("19,1,120,100,11","19,1,120,100");
+    bad("19,1,120,100,11","19,1,120,100,0,0");
+    bad("100,\"colors\"","101,\"colors\"");
+    bad("#999999","#99999z");
+
+    ++clockMs;
+    feed(request(id,scenes,second));
+    slotReply(id++,8,1,129);
+    feed(request(id,scenes,R"({"slot":8})"));
+    slotReply(id++,8,8,129);
+    assert(device.bank.slots[8].mix==100 && device.bank.slots[8].colors[1]==0xabcdef);
+    feed(request(id,scenes,R"({"slot":0})"));
+    slotReply(id++,0,0,129);
+
+    // Audition uses slot 9, outside the eight-bit stored-slot mask.
+    std::string preview=first;
+    preview.replace(preview.find(":1,"),3,":9,");
+    feed(request(id,scenes,preview.c_str()));
+    slotReply(id++,9,9,129);
+    feed(request(id,scenes,R"({"slot":9,"clear":true})"));
+    slotReply(id++,9,0,129);
+    int local=3;
+    device.bank.advance(local);assert(device.bank.active==1);
+    device.bank.advance(local);assert(device.bank.active==8);
+    device.bank.advance(local);assert(!device.bank.active && local==1);
+    feed(request(id,scenes,R"({"slot":1})"));
+    slotReply(id++,1,1,129);
+    feed(request(id,scenes,R"({"slot":8,"clear":true})"));
+    slotReply(id++,8,1,1);
+    firstIntact();
+    feed(request(id,scenes,R"({"slot":1,"clear":true})"));
+    slotReply(id++,1,0,0);
+    feed(request(id,scenes,R"({"slot":1})"));
+    answer(id++,false);
+    assert(!device.bank.active && !device.bank.mask());
+}
 }
 
 int main() {
@@ -62,11 +171,13 @@ int main() {
     assert(device.linked() && protocol["protocol"] == "webrack-control" && protocol["version"] == 1);
     feed(request(2, "manifest/get"));
     auto manifest = answer(2);
-    assert(manifest["deviceId"] == "zaagdaw-xy" && manifest["firmware"] == "CYD-R2");
+    assert(manifest["deviceId"] == "zaagdaw-xy" && manifest["firmware"] == "CYD-R3");
     assert(manifest["capabilities"]["telemetry"] == true && manifest["ports"][0]["channels"] == 2);
-    bool supported = false;
-    for (auto ext : manifest["extensions"].as<JsonArray>()) supported |= ext == effect;
-    assert(supported);
+    for(const auto name:{effect,scenes,"zaagdaw/appearance"}){
+        bool supported=false;
+        for (auto ext : manifest["extensions"].as<JsonArray>()) supported |= ext == name;
+        assert(supported);
+    }
     feed(request(3, "zaagdaw/axes", R"({"x":"Tilt","y":"Grain"})"));
     auto labels = answer(3);
     assert(labels["x"] == "Tilt" && labels["y"] == "Grain");
@@ -118,6 +229,7 @@ int main() {
     feed(request(id,appearance,R"({"rotation":3,"invert":false,"colors":[]})"));
     assert(answer(id++)["applied"]==true);
     assert(!device.look.custom && !device.look.invert && device.look.rotation==3);
+    sceneBank(id);
     clockMs += 3501;
     device.tick();
     assert(!device.linked() && !strcmp(device.xTitle(), "X") && !strcmp(device.yTitle(), "Y"));
@@ -125,5 +237,5 @@ int main() {
     feed(request(id, effect, active));
     device.send(.5f, .5f, false);
     assert(Serial.output == "ZXY 2048 2048 0\n");
-    std::puts("CYD-R2 host test passed for ZXY, v1, feedback validation, telemetry and expiry.");
+    std::puts("CYD-R3 passed ZXY, v1, scenes, atomic rejection, recall, clear, telemetry and expiry.");
 }

@@ -1,6 +1,6 @@
 {
   "name": "zaagdaw",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -24,7 +24,7 @@
     "ui:performance": "node test/crosscurrent-browser.mjs && node test/takes-browser.mjs",
     "ui:automation": "node test/automation-browser.mjs",
     "ui:live": "node test/live-browser.mjs",
-    "ui:cyd": "node test/cyd-browser.mjs",
+    "ui:cyd": "node test/cyd-browser.mjs && node test/cyd-library-browser.mjs",
     "ui:motion": "node test/motion-browser.mjs"
   },
   "devDependencies": {
