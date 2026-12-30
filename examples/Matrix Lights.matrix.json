@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "slots": [
+    {
+      "name": "Pilot lights",
+      "a": 0,
+      "b": 4,
+      "mix": 20,
+      "speed": 1,
+      "amount": 0.68,
+      "gain": 1,
+      "colors": [
+        "#a0ffff",
+        "#16c9da",
+        "#05081a",
+        "#da2c81",
+        "#ffc6ed"
+      ]
+    },
+    {
+      "name": "Wrist trail",
+      "a": 2,
+      "b": 5,
+      "mix": 22,
+      "speed": 0.8,
+      "amount": 0.95,
+      "gain": 1,
+      "colors": [
+        "#c1ffde",
+        "#1ed398",
+        "#050820",
+        "#6331bb",
+        "#f095ff"
+      ]
+    },
+    {
+      "name": "Split spectrum",
+      "a": 1,
+      "b": 7,
+      "mix": 18,
+      "speed": 0.9,
+      "amount": 0.88,
+      "gain": 1.45,
+      "colors": [
+        "#e4ff8c",
+        "#99d414",
+        "#050e09",
+        "#2b8f94",
+        "#74fff8"
+      ]
+    },
+    {
+      "name": "Beat radar",
+      "a": 12,
+      "b": 9,
+      "mix": 47,
+      "speed": 1,
+      "amount": 0.8,
+      "gain": 1.2,
+      "colors": [
+        "#b7e9ff",
+        "#455bda",
+        "#060516",
+        "#d74b18",
+        "#ffec99"
+      ]
+    },
+    {
+      "name": "Signal rain",
+      "a": 8,
+      "b": 18,
+      "mix": 28,
+      "speed": 0.85,
+      "amount": 0.7,
+      "gain": 1.65,
+      "colors": [
+        "#f2fcff",
+        "#76a0ff",
+        "#070d20",
+        "#18a7a2",
+        "#d2fff4"
+      ]
+    },
+    {
+      "name": "Hot core",
+      "a": 22,
+      "b": 15,
+      "mix": 38,
+      "speed": 1.2,
+      "amount": 0.92,
+      "gain": 1.25,
+      "colors": [
+        "#fff0b0",
+        "#ec7521",
+        "#160607",
+        "#ce1849",
+        "#ffb48a"
+      ]
+    },
+    {
+      "name": "Orbit",
+      "a": 20,
+      "b": 16,
+      "mix": 35,
+      "speed": 0.75,
+      "amount": 0.7,
+      "gain": 1,
+      "colors": [
+        "#ffe9eb",
+        "#e75494",
+        "#150522",
+        "#8d50ff",
+        "#d2beff"
+      ]
+    },
+    {
+      "name": "Pocket monster",
+      "a": 19,
+      "b": 14,
+      "mix": 21,
+      "speed": 1,
+      "amount": 0.5,
+      "gain": 1.15,
+      "colors": [
+        "#ffffff",
+        "#778b98",
+        "#070a0e",
+        "#9b9490",
+        "#fff7ee"
+      ]
+    }
+  ]
+}

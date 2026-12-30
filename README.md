@@ -6,6 +6,12 @@ Draw a vowel into a distorted kick. Let the body stay low as the grind opens, sp
 
 [Playing guide](docs/WORKBENCH.md) · [Listening decisions](docs/RESULTS.md) · [Voice and distortion measurements](docs/VOICE.md)
 
+## S3 Matrix and WLED · 0.20
+
+Open **Motion**, choose **Split spectrum** and press **Play** to see both halves of the master spectrum. Try **Wrist trail** with a drag on the preview or a tilt on a connected S3. Choose two of 24 effects, blend them, edit five colours and export your own bank. **LEDs off** and **Wi-Fi off** are the startup defaults. On S3-R3, switch on the LEDs independently of motion recording. The firmware limits output and blanks a stalled stream. WLED Audio Sync is optional and only starts on request.
+
+[Matrix controls and setup](docs/MATRIX.md) · [Eight editable presets](examples/Matrix%20Lights.matrix.json) · [S3-R3 firmware](firmware/S3Motion) · [0.19 CYD-R3 snapshot](https://github.com/techrote/ZAAGDAW/tree/0a6bcbc3dd08116d2dece7f805920dc72af3bef6)
+
 ## Live CYD library · 0.19
 
 Open **XY / USB → WebRACK v1** and connect a CYD-R3. Click **Afterglow** to load an eight-slot set while the song plays. Choose any of 108 looks in **Fields**, **Prism** or **Worlds**, then click **B** and choose a second one to blend. The preview has its own RAM slot. [Library guide](docs/CYD.md#load-effects-over-usb-on-cyd-r3) · [Afterglow bank](examples/Afterglow.fx.json)
@@ -198,6 +204,7 @@ npm run ui:automation
 npm run ui:live
 npm run ui:cyd
 npm run ui:motion
+npm run ui:matrix
 npm run ui:compare
 npm run ui:performance
 npm run ui:stereo

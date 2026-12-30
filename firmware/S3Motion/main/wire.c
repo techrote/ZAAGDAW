@@ -1,4 +1,6 @@
 #include "wire.h"
+#include "matrix.h"
+#include "radio.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -16,7 +18,7 @@
 
 static const char manifest[] =
     "{\"version\":1,\"deviceId\":\"zaagdaw-motion\",\"name\":\"ZAAGDAW S3 Motion\","
-    "\"firmware\":\"S3-R2\",\"protocol\":{\"id\":\"webrack-control\",\"version\":1},"
+    "\"firmware\":\"S3-R3\",\"extensions\":[\"zaagdaw/lights\",\"zaagdaw/wled\"],\"protocol\":{\"id\":\"webrack-control\",\"version\":1},"
     "\"ports\":["
     "{\"id\":\"tilt\",\"kind\":\"event\",\"direction\":\"output\",\"channels\":2},"
     "{\"id\":\"touch\",\"kind\":\"event\",\"direction\":\"output\",\"channels\":2},"
@@ -26,12 +28,15 @@ static const char manifest[] =
 
 static uint32_t previous, received_at;
 static bool streaming;
-static char line[512];
+static bool has_matrix, has_radio;
+static char line[768];
 static size_t count;
 static const char *boolean(bool v) { return v ? "true" : "false"; }
 
 void wire_init(void)
 {
+    has_matrix = matrix_init();
+    has_radio = radio_init();
     // Preserve the board's physical identity even after moving it to another port.
     static char serial[13];
     static const char *strings[] = {
@@ -81,6 +86,71 @@ static void send_frame(uint32_t id, const motion_frame_t *f)
     if (n > 0 && (size_t)n < sizeof(values)) send_json(id, values);
 }
 
+// Fixed-length hexadecimal fields keep every byte bounded. The light path
+// never drives GPIO or runs network operations on the 4 ms sensor task.
+static bool hex_bytes(const char *s, uint8_t *out, size_t bytes)
+{
+    if (!s || strlen(s) != 2 * bytes) return false;
+    for (size_t i = 0; i < bytes; i++) {
+        unsigned n = 0;
+        for (int k = 0; k < 2; k++) {
+            int c = (unsigned char)*s++;
+            if (c >= '0' && c <= '9') n = n * 16 + c - '0';
+            else if (c >= 'a' && c <= 'f') n = n * 16 + c - 'a' + 10;
+            else return false;
+        }
+        out[i] = (uint8_t)n;
+    }
+    return true;
+}
+
+static const cJSON *field(const cJSON *p, const char *key)
+{
+    return cJSON_GetObjectItemCaseSensitive(p, key);
+}
+
+static int number(const cJSON *p, const char *key, int max)
+{
+    const cJSON *v = field(p, key);
+    if (!cJSON_IsNumber(v) || !(v->valuedouble >= 0 && v->valuedouble <= max) ||
+        (int)v->valuedouble != v->valuedouble) return -1;
+    return v->valueint;
+}
+
+static bool lights(const cJSON *data)
+{
+    uint8_t pixels[192], bands[16];
+    int limit = number(data, "limit", 64);
+    int raw = number(data, "raw", 255), smooth = number(data, "smooth", 255);
+    int hz = number(data, "hz", 11025), mag = number(data, "mag", 65535);
+    const cJSON *grb = field(data, "grb"), *peak = field(data, "peak");
+    const char *rgb = cJSON_GetStringValue(field(data, "rgb"));
+    if (limit < 0 || raw < 0 || smooth < 0 || hz < 1 || mag < 0 ||
+        !cJSON_IsBool(grb) || !cJSON_IsBool(peak) || !rgb ||
+        !hex_bytes(cJSON_GetStringValue(field(data, "fft")), bands, 16) ||
+        (limit && !hex_bytes(rgb, pixels, sizeof(pixels)))) return false;
+    if (limit) matrix_submit(pixels, limit, cJSON_IsTrue(grb));
+    else matrix_off();
+    radio_send(bands, raw, smooth, cJSON_IsTrue(peak), mag, hz);
+    return true;
+}
+
+static void quiet(void)
+{
+    matrix_off();
+    radio_stop();
+}
+
+static void report(uint32_t id)
+{
+    uint32_t rgb = matrix_status(), station = radio_status();
+    char text[140];
+    snprintf(text, sizeof(text), "{\"max\":%u,\"sum\":%u,\"wifi\":%u,\"sent\":%u,\"matrix\":%s,\"radio\":%s}",
+        (unsigned)(rgb & 255), (unsigned)(rgb >> 8), (unsigned)(station & 255),
+        (unsigned)(station >> 8), boolean(has_matrix), boolean(has_radio));
+    send_json(id, text);
+}
+
 static enum command request(const cJSON *msg, const motion_frame_t *f)
 {
     const cJSON *version = cJSON_GetObjectItemCaseSensitive(msg, "version");
@@ -98,6 +168,7 @@ static enum command request(const cJSON *msg, const motion_frame_t *f)
         const cJSON *v = cJSON_GetArrayItem(versions, 0);
         if (p && !strcmp(p, "webrack-control") && cJSON_IsArray(versions) &&
             cJSON_IsNumber(v) && v->valuedouble == 1) {
+            quiet();
             previous = id;
             received_at = f->ms;
             streaming = false;
@@ -113,6 +184,22 @@ static enum command request(const cJSON *msg, const motion_frame_t *f)
         streaming = true;
     } else if (streaming && !strcmp(type, "telemetry/get")) {
         send_frame(id, f);
+    } else if (streaming && !strcmp(type, "zaagdaw/lights")) {
+        if (lights(data)) report(id);
+        else { matrix_off(); send_json(id, NULL); }
+    } else if (streaming && !strcmp(type, "zaagdaw/wled")) {
+        if (!data->child) {
+            quiet();
+            report(id);
+        } else {
+            const char *ssid = cJSON_GetStringValue(field(data, "ssid"));
+            char *key = cJSON_GetStringValue(field(data, "key"));
+            int port = number(data, "port", 65535);
+            bool ok = has_radio && port > 0 && ssid && key && radio_start(ssid, key, port);
+            if (key) memset(key, 0, strlen(key));
+            if (ok) report(id);
+            else send_json(id, NULL);
+        }
     } else if (streaming && !data->child &&
                (!strcmp(type, "zaagdaw/recenter") || !strcmp(type, "zaagdaw/recover"))) {
         send_json(id, "{}");
@@ -126,8 +213,14 @@ static enum command parse_line(const motion_frame_t *frame)
     // These commands have a flat envelope, payload object and version array.
     // Bound parser recursion before entering cJSON, even with malformed input.
     unsigned opens = 0;
+    bool quoted = false, escaped = false;
     for (size_t i = 0; i < count; ++i) {
-        if (!line[i] || ((line[i] == '{' || line[i] == '[') && ++opens > 4)) return CMD_NONE;
+        char c = line[i];
+        if (!c) return CMD_NONE;
+        if (escaped) { escaped = false; continue; }
+        if (quoted && c == '\\') { escaped = true; continue; }
+        if (c == '"') quoted = !quoted;
+        else if (!quoted && (c == '{' || c == '[') && ++opens > 4) return CMD_NONE;
     }
     line[count] = '\0';
     cJSON *msg = cJSON_ParseWithLengthOpts(line, count + 1, NULL, true);
@@ -141,8 +234,10 @@ enum command wire_step(const motion_frame_t *frame, bool publish)
 {
     // Read DTR-independent CDC traffic for hosts that do not assert DTR.
     if (!tud_ready() || (previous && frame->ms - received_at > 3500)) {
+        if (streaming) quiet();
         streaming = false;
         previous = 0;
+        memset(line, 0, sizeof(line));
         count = 0;
         if (!tud_ready()) return CMD_NONE;
     }
@@ -152,7 +247,9 @@ enum command wire_step(const motion_frame_t *frame, bool publish)
         if (c == '\n') {
             enum command cmd = CMD_NONE;
             if (count && count < sizeof(line)) cmd = parse_line(frame);
+            memset(line, 0, sizeof(line));
             count = 0;
+            if (streaming && publish && cmd == CMD_NONE) send_frame(0, frame);
             return cmd;
         }
         if (count < sizeof(line)) line[count++] = (char)c;

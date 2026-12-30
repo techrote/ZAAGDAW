@@ -7,7 +7,7 @@ const source = process.argv[2]
 if (!source) throw Error('Supply a .zaag.json file to open in the offline studio')
 const project = validate(JSON.parse(readFileSync(resolve(source), 'utf8').replace(/^\uFEFF/, '')))
 const root = resolve(import.meta.dirname, '..')
-const dir = join(root, 'renders', 'Studio 0.19')
+const dir = join(root, 'renders', 'Studio 0.20')
 mkdirSync(dir, { recursive: true })
 const target = join(
   dir,

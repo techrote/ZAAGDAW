@@ -56,6 +56,10 @@ export class Player {
   onEnd = () => {}
   onStart = (_v: BufferView, _offset: number, _when: number) => {}
   onPause = () => {}
+  // Read-only monitor tap. Previewing lights must never initialize or resume audio.
+  get monitor() {
+    return this.master
+  }
   get output() {
     this.unlock()
     return this.master!

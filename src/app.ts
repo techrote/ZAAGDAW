@@ -1684,6 +1684,11 @@ const cyd = mountCyd({
 })
 const motion = mountMotion({
   ...padControls,
+  meter: () => ({
+    master: player.monitor,
+    playing: player.running,
+    phase: player.running ? cydPhase / 256 : 0,
+  }),
   blocked: () => busy() || cyd.el.open || midi.el.open,
   wake: () => void live.wake(),
   value: (key) => live.value(key),

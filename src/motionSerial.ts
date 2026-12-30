@@ -2,7 +2,33 @@ import type { MotionFrame } from './motionLogic.ts'
 import type { Port } from './cyd.ts'
 
 export type MotionSample = MotionFrame & { cal: number; tl: number; tr: number; fault: number; addr: number }
-export type MotionLink = { close(): Promise<void>; recenter(): Promise<void>; recover(): Promise<void> }
+export type LightFrame = {
+  rgb: string
+  limit: number
+  grb: boolean
+  fft: string
+  raw: number
+  smooth: number
+  peak: boolean
+  mag: number
+  hz: number
+}
+export type LightReport = {
+  max: number
+  sum: number
+  wifi: number
+  sent: number
+  matrix: boolean
+  radio: boolean
+}
+export type WifiConfig = { ssid: string; key: string; port: number }
+export type MotionLink = {
+  close(): Promise<void>
+  recenter(): Promise<void>
+  recover(): Promise<void>
+  lights?(f: LightFrame): Promise<LightReport | undefined>
+  wifi?(config?: WifiConfig): Promise<LightReport>
+}
 type Dict = Record<string, unknown>
 const dict = (v: unknown): v is Dict => !!v && typeof v === 'object' && !Array.isArray(v)
 const unsigned = (v: unknown, max = 0xffffffff) =>
@@ -132,13 +158,24 @@ export async function openMotion(
     void close()
     if (enabled) lost(reason)
   }
+  // R3 reads at most 256 bytes per 4 ms tick and has a 512-byte CDC RX
+  // FIFO. A full RGB command exceeds that FIFO. Leave a drain interval
+  // between bounded writes, with only one logical request outstanding.
+  async function writeLine(n: number, bytes: Uint8Array) {
+    const chunk = 384
+    for (let i = 0; i < bytes.length; i += chunk) {
+      if (i) await new Promise((resolve) => setTimeout(resolve, 7))
+      if (closed || pending?.id !== n) return
+      await writer.write(bytes.subarray(i, i + chunk))
+    }
+  }
   function ask(type: string, payload: Dict = {}) {
     return new Promise<Dict>((resolve, reject) => {
       if (closed || pending) return reject(Error(closed ? 'Disconnected' : 'Wait for the current command.'))
       const n = ++id
       const expire = setTimeout(
         () => pending?.cancel(Error('Motion ' + type + ' timed out. Reconnect the S3.')),
-        1800,
+        type === 'zaagdaw/lights' ? 250 : 1800,
       )
       const finish = () => {
         clearTimeout(expire)
@@ -155,9 +192,9 @@ export async function openMotion(
           reject(e)
         },
       }
-      writer
-        .write(encoder.encode(JSON.stringify({ version: 1, id: n, type, payload }) + '\n'))
-        .catch(() => fail('USB write failed'))
+      writeLine(n, encoder.encode(JSON.stringify({ version: 1, id: n, type, payload }) + '\n')).catch(() =>
+        fail('USB write failed'),
+      )
     })
   }
   async function read() {
@@ -196,29 +233,89 @@ export async function openMotion(
   void read().catch(() => fail('Motion input stopped'))
   try {
     const hello = await ask('hello', { protocol: 'webrack-control', versions: [1] })
-    if (hello.protocol !== 'webrack-control' || hello.version !== 1 || !motionDevice(await ask('manifest/get')))
+    if (hello.protocol !== 'webrack-control' || hello.version !== 1)
       throw Error('Choose ZAAGDAW S3 Motion with tilt, touch and gyro inputs.')
+    const manifest = await ask('manifest/get')
+    if (!motionDevice(manifest)) throw Error('Choose ZAAGDAW S3 Motion with tilt, touch and gyro inputs.')
+    const extensions = Array.isArray(manifest.extensions) ? manifest.extensions : []
     const frame = await ask('telemetry/get')
     if (!isMotion(frame) || closed) throw Error('Check S3 motion firmware and data format.')
     enabled = true
     accept(frame)
     // A heartbeat confirms liveness. Never replay its potentially older sample.
-    let heartbeat: Promise<unknown> | undefined
+    let heartbeat: Promise<unknown> | undefined, frameInFlight: Promise<LightReport> | undefined
+    let feedbackAt = -Infinity
+    let reserved = 0,
+      commands = Promise.resolve()
     ping = setInterval(() => {
-      if (!pending && !closed)
+      // An acknowledged light frame also renews the firmware session.
+      // Avoid a redundant full telemetry reply competing with a live sample.
+      if (!pending && !closed && !reserved && performance.now() - feedbackAt >= 800)
         heartbeat = ask('telemetry/get')
           .catch(() => fail('Motion heartbeat lost'))
           .finally(() => {
             heartbeat = undefined
           })
     }, 900)
-    const command = async (name: string) => {
-      // A request for a fresh neutral should not drop the port just because
-      // the scheduled telemetry poll is still crossing the wire.
-      if (heartbeat) await heartbeat
-      await ask(name)
+    // User commands take precedence. Live frames are latest-only, never queued
+    // behind another frame or a neutral capture.
+    const command = (name: string, data: Dict = {}) => {
+      // Serialize the few explicit actions. In particular, a disconnect can
+      // request radio shutdown while a join or recenter is awaiting its ACK.
+      reserved++
+      const result = commands
+        .then(async () => {
+          if (heartbeat) await heartbeat
+          if (frameInFlight) await frameInFlight.catch(() => {})
+          return ask(name, data)
+        })
+        .finally(() => {
+          reserved--
+        })
+      commands = result.then(
+        () => {},
+        () => {},
+      )
+      return result
     }
-    return { close, recenter: () => command('zaagdaw/recenter'), recover: () => command('zaagdaw/recover') }
+    const status = (p: Dict): LightReport => {
+      if (
+        !unsigned(p.max, 64) ||
+        !unsigned(p.sum, 768) ||
+        !unsigned(p.wifi, 3) ||
+        !unsigned(p.sent, 0xffffff) ||
+        typeof p.matrix !== 'boolean' ||
+        typeof p.radio !== 'boolean'
+      )
+        throw Error('Unexpected feedback from the matrix.')
+      feedbackAt = performance.now()
+      return p as LightReport
+    }
+    const link: MotionLink = {
+      close,
+      recenter: async () => {
+        await command('zaagdaw/recenter')
+      },
+      recover: async () => {
+        await command('zaagdaw/recover')
+      },
+    }
+    if (extensions.includes('zaagdaw/lights')) {
+      link.lights = async (f) => {
+        if (pending || reserved || closed) return
+        const current = ask('zaagdaw/lights', f).then(status)
+        frameInFlight = current
+        try {
+          return await current
+        } finally {
+          if (frameInFlight === current) frameInFlight = undefined
+        }
+      }
+      if (extensions.includes('zaagdaw/wled')) {
+        link.wifi = async (config) => status(await command('zaagdaw/wled', config ?? {}))
+      }
+    }
+    return link
   } catch (e) {
     await close()
     throw e

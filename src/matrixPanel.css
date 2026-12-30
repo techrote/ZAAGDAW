@@ -1,0 +1,175 @@
+#motionPanel #motionMatrix {
+  grid-column: 1/-1;
+  background: #151e2b;
+  border: 1px solid #2a394c;
+  border-radius: 9px;
+  padding: 10px;
+  gap: 8px;
+  align-self: start;
+}
+@media (min-width: 1180px) {
+  #motionPanel {
+    width: min(1320px, 98vw);
+  }
+  #motionPanel .s3-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(380px, 1.14fr) minmax(355px, 0.98fr);
+    gap: 12px;
+    align-items: start;
+  }
+  #motionPanel .s3-scope {
+    min-height: 492px;
+  }
+  #motionPanel #motionMatrix {
+    grid-column: auto;
+  }
+}
+#motionMatrix .mx-monitor {
+  display: grid;
+  grid-template-columns: 114px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+#motionMatrix .mx-monitor > div {
+  display: grid;
+  gap: 7px;
+}
+#motionMatrix .mx-row,
+#motionMatrix .mx-row label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  justify-content: space-between;
+  min-width: 0;
+}
+#motionMatrix .mx-row label {
+  cursor: pointer;
+}
+#motionMatrix .mx-row select,
+#motionMatrix .mx-layers label {
+  flex: 1;
+}
+#motionMatrix .mx-layers {
+  gap: 12px;
+}
+#motionMatrix .mx-layers label:first-child {
+  color: var(--signal);
+}
+#motionMatrix .mx-layers label:last-child {
+  color: var(--rise);
+}
+#motionMatrix #matrixPreview {
+  width: 100%;
+  background: #070e16;
+  border-radius: 8px;
+  border: 1px solid #324259;
+  padding: 5px;
+  touch-action: none;
+  cursor: crosshair;
+}
+#matrixBands {
+  width: 100%;
+  height: 22px;
+  background: repeating-linear-gradient(to right, #233247 0 5%, transparent 5% 6.25%);
+}
+#motionMatrix small,
+#matrixStatus,
+#matrixBudget,
+#matrixWifi {
+  font-size: 11px;
+  color: #aebdd0;
+}
+#matrixBudget,
+#matrixWifi,
+#motionMatrix output {
+  font: 11px var(--mono);
+  color: var(--signal);
+}
+#motionMatrix .mx-sliders {
+  display: grid;
+  gap: 7px;
+}
+#motionMatrix .mx-sliders label {
+  display: grid;
+  grid-template-columns: 68px 1fr 54px;
+  gap: 8px;
+  align-items: center;
+  color: #e1eaf5;
+}
+#motionPanel #motionMatrix input[type='range'] {
+  grid-column: auto;
+  width: 100%;
+  accent-color: var(--signal);
+}
+#motionMatrix output {
+  text-align: right;
+}
+#motionMatrix .mx-colors select {
+  min-width: 78px;
+}
+#motionPanel #motionMatrix input[type='color'] {
+  padding: 2px;
+  cursor: pointer;
+  flex: 0 1 12%;
+  height: 30px;
+}
+#motionMatrix input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+#motionMatrix input[type='color']::-webkit-color-swatch {
+  border: 0;
+  border-radius: 4px;
+}
+#matrixNetwork {
+  padding-top: 8px;
+  border-top: 1px solid #304258;
+}
+#matrixNetwork[open] {
+  display: grid;
+  gap: 7px;
+}
+#matrixNetwork summary {
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 22px;
+}
+#matrixWifi {
+  float: right;
+}
+#motionMatrix #matrixNetwork label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  gap: 4px;
+}
+#motionMatrix #matrixNetwork label:last-child {
+  flex: 0 0 62px;
+}
+#matrixNetwork input {
+  width: 100%;
+}
+#matrixNetwork > * + * {
+  margin-top: 7px;
+}
+@media (max-width: 420px) {
+  #motionMatrix .mx-monitor {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 6px;
+  }
+  #motionPanel #motionMatrix button {
+    padding: 3px 5px;
+  }
+  #motionMatrix .mx-monitor strong {
+    font-size: 11px;
+  }
+  #matrixBudget,
+  #motionMatrix small {
+    font-size: 10px;
+  }
+  #motionMatrix .mx-sliders label {
+    gap: 4px;
+  }
+  #motionMatrix .mx-layers {
+    gap: 5px;
+  }
+}

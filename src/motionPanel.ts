@@ -1,3 +1,4 @@
+import { mountMatrix } from './matrixPanel.ts'
 import { clamp, icon } from './design.ts'
 import { mapCyd } from './cyd.ts'
 import { dialRange, displayValue, groups, isInkKey, names, type InkKey } from './parameters.ts'
@@ -13,6 +14,7 @@ import { connectMotion, type MotionLink, type MotionSample } from './motionSeria
 
 type Values = Partial<Record<InkKey, number>>
 export type MotionHost = {
+  meter(): { master: AudioNode | undefined; playing: boolean; phase: number }
   move(values: Values, phase: 'start' | 'move' | 'end'): void
   value(key: InkKey): number
   note(id: number, note: number, down: boolean, velocity: number): void
@@ -189,6 +191,7 @@ function layout() {
       </div>
       <p id="motionHint"></p>
     </section>
+    <section id="motionMatrix" aria-label="Matrix lights and WLED"></section>
   </div>
   <p id="motionStatus" role="status"></p>`
 }
@@ -237,6 +240,21 @@ export function mountMotion(host: MotionHost) {
   let traceKey: InkKey = 'contour',
     lastPoint = -1
   let drawGrip: Side = 'left'
+  const matrix = mountMatrix(get('Matrix'), el, () => {
+    const fresh =
+      sample && performance.now() - lastFrame < 175 && sample.ready && motion.state.ready ? sample : undefined
+    const point = fresh ? tiltPoint(fresh, config) : { x: 0.5, y: 0.5 }
+    return {
+      ...point,
+      ...host.meter(),
+      ready: !!fresh,
+      armed: motion.state.armed,
+      writing: host.writing(),
+      left: !!fresh?.left,
+      right: !!fresh?.right,
+      spin: Math.min(1, Math.max(-1, (fresh?.gz ?? 0) / 250)),
+    }
+  })
   const clutch = () => (config.left === 'clutch' ? 'left' : config.right === 'clutch' ? 'right' : 'always')
   const resetText = serial
     ? 'Select Connect S3 and choose the Waveshare serial port. Rest it until neutral is set.'
@@ -744,6 +762,12 @@ export function mountMotion(host: MotionHost) {
       const pad = get('Pad' + label(side)),
         n = fresh ? (side === 'left' ? fresh.tl : fresh.tr) : 0
       pad.classList.toggle('down', !!fresh?.[side])
+      if (matrix.firmTouch !== pad.classList.contains('firm')) {
+        pad.classList.toggle('firm', matrix.firmTouch)
+        pad.title = matrix.firmTouch
+          ? 'Wi-Fi active · Firm touch at 2.0, release below 1.5'
+          : 'Peak touch level on this group. The group lights when a touch is confirmed.'
+      }
       pad.style.setProperty('--level', clamp(n / 2) * 100 + '%')
       get('Level' + label(side)).textContent = fresh ? n.toFixed(1) : '—'
     }
@@ -780,6 +804,17 @@ export function mountMotion(host: MotionHost) {
       now - lastFrame >= 150 ||
       next.epoch !== sample?.epoch ||
       (sample !== undefined && (next.ms - sample.ms) >>> 0 >= 150)
+    // On the S3, Wi-Fi activity can briefly lift several electrodes past
+    // the dual weak-contact threshold. Use the donor's single firm-contact
+    // threshold with hysteresis, and retain raw levels for the meters.
+    if (matrix.firmTouch) {
+      const hold = !gap && sample?.ready
+      next = {
+        ...next,
+        left: next.left && next.tl >= (hold && sample?.left ? 1.5 : 2),
+        right: next.right && next.tr >= (hold && sample?.right ? 1.5 : 2),
+      }
+    }
     lastFrame = now
     sample = next
     const data = drawing && pen ? { ...next, [drawGrip]: true } : next
@@ -827,6 +862,7 @@ export function mountMotion(host: MotionHost) {
     document.body.classList.remove('motion-active')
     status(message)
     repaint()
+    await matrix.detach()
     await l?.close().catch(() => {})
   }
   async function connect() {
@@ -850,6 +886,7 @@ export function mountMotion(host: MotionHost) {
         return
       }
       link = session
+      matrix.attach(session)
       connecting = false
       document.body.classList.add('motion-active')
       tick = window.setInterval(check, 50)
@@ -884,6 +921,7 @@ export function mountMotion(host: MotionHost) {
     el,
     open: () => {
       el.showModal()
+      matrix.preview()
       repaint()
     },
     disconnect,
