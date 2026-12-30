@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import { validate } from '../src/score.ts'
+import { render } from '../src/engine.ts'
 
 // Real offline Studio, Live worklet, AudioContext and project downloads.
 // Only the Web Serial boundary is simulated. Never record enrollment payloads.
@@ -321,7 +322,15 @@ try {
     assert.ok(points.length >= 64 && Math.max(...points) - Math.min(...points) > 0.2, k + ' recording')
   }
   assert.equal(containsInput(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))), false)
-  console.log('Master audio on WLED-only and combined output, live clutch and both recorded lanes passed')
+  // Both feedback paths are still running. Export through Studio and check
+  // every PCM sample against the renderer without an attached monitor.
+  await click('export')
+  const [audio] = await Promise.all([page.waitForEvent('download'), click('wav')])
+  const wav = await readFile(await audio.path())
+  const expected = render(after).out
+  assert.ok(Buffer.from(expected.buffer).equals(wav.subarray(-expected.byteLength)))
+  assert.equal(containsInput(wav.toString('latin1')), false)
+  console.log('Master on WLED-only and combined output, live clutch, both lanes and bit-exact WAV passed')
   await click('motion')
   await page.click('#matrixStop')
   await page.waitForFunction(() => window.board.stops === 1)

@@ -2,6 +2,8 @@
 
 Open **Gyre** in the offline editor. Press **Motion → Play**. The Matrix section works without hardware. Start with **Split spectrum** to see sixteen bands from the actual master. For **Wrist trail**, drag on the grid to stand in for tilt and left touch while no controller is connected. The preview does not play a note or write automation.
 
+![Gyre playing in the offline editor. The Matrix column blends Spectrum 16 with Peak caps from the master.](matrix-preview.png)
+
 ## Play the board
 
 1. Connect the Waveshare ESP32-S3-Matrix over native USB. Leave the touch groups free and hold still while it finds neutral. Use **Connect S3** in desktop Chrome or Edge. Existing S3-R3 firmware needs no update.

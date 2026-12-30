@@ -93,6 +93,7 @@ for (const f of [
   'examples/Gyre.zaag.json',
   'examples/Afterglow.fx.json',
   'docs/MATRIX.md',
+  'docs/matrix-preview.png',
   'docs/MOTION.md',
   'docs/s3-clutch.png',
   'docs/S3-TELEMETRY.md',
